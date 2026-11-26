@@ -6,7 +6,7 @@ import { estadoDe, getPost } from "@/lib/posts";
 import { all, get } from "@/lib/db";
 import { archivosDe, IDIOMAS, TIPOS } from "@/lib/marca";
 import { CON_FOTO, disenoDe, FONDOS, MAX_LAMINAS, TIPOS_LAMINA } from "@/lib/plantillas";
-import { creditos, hayStock } from "@/lib/stock";
+import { creditos } from "@/lib/stock";
 import { fechaLarga } from "@/lib/fechas";
 import { Badge, RedChip } from "@/components/ui";
 import { ActionButton, AutoRefresh, CopyButton } from "@/components/client";
@@ -90,10 +90,10 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             {p.publicado_en && <div><dt className="inline">Publicado: </dt><dd className="inline">{p.publicado_en}{p.publicado_por ? ` por ${p.publicado_por}` : ""}</dd></div>}
             {deBanco.length > 0 && (
               <div>
-                <dt className="inline">Fotos de Pexels: </dt>
+                <dt className="inline">Fotos de banco libre: </dt>
                 <dd className="inline">
                   {deBanco.map((c, i) => (
-                    <span key={c.url}>{i > 0 && ", "}<a href={c.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-4">{c.autor}</a></span>
+                    <span key={`${c.url}-${i}`}>{i > 0 && ", "}<a href={c.url || undefined} target="_blank" rel="noreferrer noopener" className="underline underline-offset-4">{c.autor}</a></span>
                   ))}
                 </dd>
               </div>
@@ -122,7 +122,6 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             maxLaminas={MAX_LAMINAS}
             pilares={pilares}
             fotos={archivosDe(b.slug, "fotos")}
-            hayBanco={await hayStock()}
             bloqueado={generando}
           />
           <div className="mt-10 flex flex-wrap gap-2 border-t border-line pt-5">

@@ -325,7 +325,6 @@ export async function guardarPost(slug: string, id: number, _: FormState, fd: Fo
     const parsed = DisenoSchema.safeParse(crudo);
     if (!parsed.success) return { error: `Imagen: ${parsed.error.issues[0].message} (${parsed.error.issues[0].path.join(" › ")})` };
     if (parsed.data.laminas.some((l) => l.foto === "buscar" && !l.busqueda)) return { error: "Para buscar una foto en el banco, escribe qué buscar (en inglés)." };
-    if (parsed.data.laminas.some((l) => l.foto === "buscar") && !(await getSecret("pexels_key"))) return { error: "Para buscar fotos falta la llave de Pexels. Agrégala en Ajustes." };
     const { diseno: listo, sinFoto } = await ponerFotos(parsed.data, id);
     const diseno = { data: listo };
     const cambioImagen = JSON.stringify(diseno.data) !== JSON.stringify(disenoDe(p.diseno_json)) || p.imagenes === 0;

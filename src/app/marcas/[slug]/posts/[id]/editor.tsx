@@ -16,7 +16,6 @@ type Props = {
   maxLaminas: number;
   pilares: { id: number; nombre: string }[];
   fotos: string[];
-  hayBanco: boolean;
   bloqueado: boolean;
 };
 
@@ -30,7 +29,7 @@ const AYUDA: Record<string, string> = {
   frase: "Frase de cierre. El texto es el llamado (por ejemplo “Escríbenos”).",
 };
 
-export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto, maxLaminas, pilares, fotos, hayBanco, bloqueado }: Props) {
+export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto, maxLaminas, pilares, fotos, bloqueado }: Props) {
   const [copy, setCopy] = useState(post.copy);
   const [etiqueta, setEtiqueta] = useState(diseno.etiqueta);
   const [laminas, setLaminas] = useState<Lamina[]>(diseno.laminas);
@@ -145,7 +144,7 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
                         <select id={id("foto")} className="select" value={l.foto} onChange={(e) => cambiar(i, { foto: e.target.value })}>
                           <option value="">Sin foto</option>
                           {actual && <option value={actual}>Foto de banco actual</option>}
-                          <option value="buscar" disabled={!hayBanco}>{hayBanco ? "Buscar otra en el banco de fotos" : "Banco de fotos sin conectar (Ajustes)"}</option>
+                          <option value="buscar">Buscar otra en el banco de fotos</option>
                           {fotos.map((f) => <option key={f} value={f}>Marca: {f}</option>)}
                         </select>
                       </div>

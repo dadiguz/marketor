@@ -5,7 +5,7 @@ import { leerArticulo } from "./fuentes";
 import { refsPara } from "./referencias";
 import { archivosDe, IDIOMAS, leerDoc, REDES, redesDe, TIPOS, type Brand, type Red } from "./marca";
 import { CON_FOTO, DisenoSchema, MAX_LAMINAS } from "./plantillas";
-import { hayStock, ponerFotos } from "./stock";
+import { ponerFotos } from "./stock";
 import { renderizar, siguienteHueco } from "./posts";
 
 /**
@@ -64,7 +64,6 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
   const recientes = all<{ titulo: string }>("SELECT titulo FROM posts WHERE brand_id = ? AND estado <> 'fallido' AND titulo <> '' ORDER BY id DESC LIMIT 20", b.id).map((p) => p.titulo);
   const articulo = t.url ? await leerArticulo(t.url) : "";
   const sobreLaMarca = t.tipo === "empresa";
-  const conStock = await hayStock();
 
   const system = [
     `Eres quien redacta las redes sociales de ${doc.nombre}. Escribes en ${IDIOMAS[idioma].toLowerCase()}.`,
@@ -95,7 +94,7 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
     doc.pilares.length ? `Pilares (opcionales): ${doc.pilares.map((p) => p.nombre).join("; ")}` : "No hay pilares: deja 'pilar' vacío.",
     GUIA_LAMINAS,
     fotos.length ? `Fotos de la marca disponibles (úsalas solo si el post es sobre la marca o su equipo): ${fotos.join(", ")}` : "La marca no tiene fotos propias.",
-    conStock ? "Hay banco de fotos: para temas generales usa 'busqueda'." : "No hay banco de fotos conectado: deja 'busqueda' vacío y usa fotos de la marca solo si vienen al caso.",
+    "Hay banco de fotos libres: para temas generales usa 'busqueda', con términos simples y comunes (dos o tres palabras), y varía la búsqueda entre láminas.",
     "Entrega el texto del post y las láminas de su imagen.",
   ].filter(Boolean).join("\n\n");
 
@@ -113,7 +112,7 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
         texto: corta(l.texto, 420),
         puntos: l.puntos.filter((x) => x.trim()).slice(0, 7).map((x) => corta(x.trim(), 170)),
         // "buscar" se resuelve después con el banco de fotos.
-        foto: propia ? l.foto : admite && conStock && l.busqueda.trim() ? "buscar" : "",
+        foto: propia ? l.foto : admite && l.busqueda.trim() ? "buscar" : "",
         busqueda: admite ? corta(l.busqueda, 80) : "",
       };
     }),

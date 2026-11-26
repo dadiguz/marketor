@@ -34,10 +34,10 @@ async function AjustesContent() {
         <OperadorForm operador={settings.operador} />
       </Section>
 
-      <Section title="Banco de fotos (Pexels)" aside={pexels ? <Badge tone="ok">Conectado</Badge> : <Badge tone="warn">Sin conectar</Badge>}>
+      <Section title="Banco de fotos" aside={pexels ? <Badge tone="ok">Pexels conectado</Badge> : <Badge tone="ok">Openverse, sin llave</Badge>}>
         <p className="mb-3 text-sm text-ink-2">
-          Fotos gratuitas para el fondo de las láminas, de uso comercial y sin atribución obligatoria. Crea una cuenta en{" "}
-          <a href="https://www.pexels.com/api/" target="_blank" rel="noreferrer noopener" className="text-accent underline underline-offset-4">pexels.com/api</a>, copia tu llave y pégala aquí. Sin llave, las láminas solo usan las fotos de la marca.
+          Las láminas usan fotos libres de internet. Sin configurar nada se buscan en Openverse, limitadas a fotos de dominio público (CC0) de bancos de stock, que no piden atribución. Opcional: con una llave gratuita de{" "}
+          <a href="https://www.pexels.com/api/" target="_blank" rel="noreferrer noopener" className="text-accent underline underline-offset-4">pexels.com/api</a> se busca primero en Pexels, que tiene más variedad y fotos verticales.
         </p>
         <PexelsForm hasKey={pexels} />
       </Section>
