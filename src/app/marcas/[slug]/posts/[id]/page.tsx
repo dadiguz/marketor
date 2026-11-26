@@ -5,7 +5,8 @@ import { marcaDe } from "@/lib/queries";
 import { estadoDe, getPost } from "@/lib/posts";
 import { all, get } from "@/lib/db";
 import { archivosDe, IDIOMAS, TIPOS } from "@/lib/marca";
-import { disenoDe, PLANTILLAS } from "@/lib/plantillas";
+import { CON_FOTO, disenoDe, FONDOS, MAX_LAMINAS, TIPOS_LAMINA } from "@/lib/plantillas";
+import { creditos, hayStock } from "@/lib/stock";
 import { fechaLarga } from "@/lib/fechas";
 import { Badge, RedChip } from "@/components/ui";
 import { ActionButton, AutoRefresh, CopyButton } from "@/components/client";
@@ -25,6 +26,9 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const pilares = all<{ id: number; nombre: string }>("SELECT id, nombre FROM pillars WHERE brand_id = ? ORDER BY id", b.id);
   const generando = p.estado === "generando";
   const conectada = puedePublicar(conexionDe(b.id), p.red);
+  const diseno = disenoDe(p.diseno_json);
+  const cred = creditos();
+  const deBanco = [...new Set(diseno.laminas.map((l) => l.foto.match(/^stock:(.+)$/)?.[1]).filter((x): x is string => !!x))].map((f) => cred[f]).filter(Boolean);
   const base = `/marcas/${b.slug}`;
 
   return (
@@ -84,6 +88,16 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             <div><dt className="inline">Creado por: </dt><dd className="inline">{p.creado_por || "—"}</dd></div>
             {p.aprobado_por && <div><dt className="inline">Aprobado por: </dt><dd className="inline">{p.aprobado_por}</dd></div>}
             {p.publicado_en && <div><dt className="inline">Publicado: </dt><dd className="inline">{p.publicado_en}{p.publicado_por ? ` por ${p.publicado_por}` : ""}</dd></div>}
+            {deBanco.length > 0 && (
+              <div>
+                <dt className="inline">Fotos de Pexels: </dt>
+                <dd className="inline">
+                  {deBanco.map((c, i) => (
+                    <span key={c.url}>{i > 0 && ", "}<a href={c.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-4">{c.autor}</a></span>
+                  ))}
+                </dd>
+              </div>
+            )}
             {topic && (
               <div>
                 <dt className="inline">Topic: </dt>
@@ -100,11 +114,15 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
           <Editor
             slug={b.slug}
             post={{ id: p.id, titulo: p.titulo, copy: p.copy, tipo: p.tipo, pillar_id: p.pillar_id, fecha: p.fecha, hora: p.hora }}
-            diseno={disenoDe(p.diseno_json)}
+            diseno={diseno}
             tipos={Object.entries(TIPOS)}
-            plantillas={Object.entries(PLANTILLAS)}
+            tiposLamina={Object.entries(TIPOS_LAMINA)}
+            fondos={Object.entries(FONDOS)}
+            conFoto={CON_FOTO}
+            maxLaminas={MAX_LAMINAS}
             pilares={pilares}
             fotos={archivosDe(b.slug, "fotos")}
+            hayBanco={await hayStock()}
             bloqueado={generando}
           />
           <div className="mt-10 flex flex-wrap gap-2 border-t border-line pt-5">

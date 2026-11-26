@@ -158,4 +158,12 @@ ALTER TABLE posts ADD COLUMN intento_en TEXT;
 ALTER TABLE sources ADD COLUMN datos_json TEXT NOT NULL DEFAULT '{}';
 `,
   },
+  {
+    id: 4,
+    name: "estilo_de_marca",
+    sql: /* sql */ `
+-- Decisiones de estilo de las imágenes (por ejemplo, fotos en blanco y negro).
+ALTER TABLE brands ADD COLUMN estilo_json TEXT NOT NULL DEFAULT '{}';
+`,
+  },
 ];

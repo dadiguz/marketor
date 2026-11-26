@@ -33,6 +33,8 @@ export const BrandDocSchema = z.object({
   colores: z.object({ fondo: hex, texto: hex, acento: hex, acento2: hex, claro: hex }).default(COLORES_DEFECTO),
   fuenteTitulos: z.string().trim().max(60).default(""),
   fuenteTexto: z.string().trim().max(60).default(""),
+  /** Las fotos de las imágenes se pasan a blanco y negro. */
+  fotosBn: z.boolean().default(false),
   si: z.array(z.string().trim().min(1)).default([]),
   no: z.array(z.string().trim().min(1)).default([]),
   pilares: z.array(z.object({ nombre: z.string().trim().min(1), descripcion: z.string().trim().default("") })).default([]),
@@ -85,6 +87,9 @@ export function toMarkdown(d: BrandDoc): string {
     "",
     "## Tipografías",
     bullets([`titulos: ${d.fuenteTitulos || "(vacío)"}`, `texto: ${d.fuenteTexto || "(vacío)"}`]),
+    "",
+    "## Estilo",
+    bullets([`fotos: ${d.fotosBn ? "blanco y negro" : "color"}`]),
     "",
     "## Sí afirmar",
     bullets(d.si),
@@ -169,6 +174,7 @@ export function parseMarkdown(md: string): BrandDoc {
     colores: { ...COLORES_DEFECTO, ...Object.fromEntries(Object.entries(colores).filter(([k]) => k in COLORES_DEFECTO)) },
     fuenteTitulos: vacio(tipos.titulos ?? "") ? "" : tipos.titulos,
     fuenteTexto: vacio(tipos.texto ?? "") ? "" : tipos.texto,
+    fotosBn: /blanco/i.test(pares("estilo").fotos ?? ""),
     si: lista("si afirmar"),
     no: lista("no afirmar"),
     pilares: lista("pilares").map((l) => {
@@ -206,7 +212,7 @@ export function parseMarkdown(md: string): BrandDoc {
 
 /* ---------- Base de datos ---------- */
 
-export type Brand = { id: number; slug: string; nombre: string; descripcion: string; voz: string; sitio: string; colores_json: string; fuente_titulos: string; fuente_texto: string };
+export type Brand = { id: number; slug: string; nombre: string; descripcion: string; voz: string; sitio: string; colores_json: string; fuente_titulos: string; fuente_texto: string; estilo_json: string };
 export const getBrand = (slug: string) => get<Brand>("SELECT * FROM brands WHERE slug = ?", slug);
 
 export function coloresDe(b: Pick<Brand, "colores_json">): Colores {
@@ -214,6 +220,14 @@ export function coloresDe(b: Pick<Brand, "colores_json">): Colores {
     return { ...COLORES_DEFECTO, ...JSON.parse(b.colores_json) };
   } catch {
     return COLORES_DEFECTO;
+  }
+}
+
+export function estiloDe(b: Pick<Brand, "estilo_json">): { fotosBn: boolean } {
+  try {
+    return { fotosBn: !!JSON.parse(b.estilo_json).fotosBn };
+  } catch {
+    return { fotosBn: false };
   }
 }
 
@@ -240,6 +254,7 @@ export function leerDoc(b: Brand, conTopics = false): BrandDoc {
     colores: coloresDe(b),
     fuenteTitulos: b.fuente_titulos,
     fuenteTexto: b.fuente_texto,
+    fotosBn: estiloDe(b).fotosBn,
     si: facts.filter((f) => f.tipo === "si_afirmar").map((f) => f.afirmacion),
     no: facts.filter((f) => f.tipo === "no_afirmar").map((f) => f.afirmacion),
     pilares: all<{ nombre: string; descripcion: string }>("SELECT nombre, descripcion FROM pillars WHERE brand_id = ? ORDER BY id", b.id),
@@ -267,6 +282,7 @@ export function guardarDoc(d: BrandDoc, slugExistente?: string): { slug: string;
     } else {
       id = Number(run("INSERT INTO brands (nombre, descripcion, voz, sitio, colores_json, fuente_titulos, fuente_texto, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ...campos, slug).lastInsertRowid);
     }
+    run("UPDATE brands SET estilo_json = ? WHERE id = ?", JSON.stringify({ fotosBn: d.fotosBn }), id);
     run("DELETE FROM brand_facts WHERE brand_id = ?", id);
     for (const a of d.si) run("INSERT INTO brand_facts (brand_id, tipo, afirmacion) VALUES (?, 'si_afirmar', ?)", id, a);
     for (const a of d.no) run("INSERT INTO brand_facts (brand_id, tipo, afirmacion) VALUES (?, 'no_afirmar', ?)", id, a);

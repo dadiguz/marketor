@@ -5,13 +5,14 @@ import { getSecret, mask } from "@/lib/secrets";
 import { dataDir } from "@/lib/paths";
 import { all } from "@/lib/db";
 import { PageTitle, Section, Badge, Fold } from "@/components/ui";
-import { ApiKeyForm, BlobForm, DatosButtons, OperadorForm, SourceTokenForm } from "./forms";
+import { PexelsForm, ApiKeyForm, BlobForm, DatosButtons, OperadorForm, SourceTokenForm } from "./forms";
 
 async function AjustesContent() {
   await io();
   const settings = readSettings();
   const key = await getSecret("anthropic_api_key");
   const blob = Boolean(await getSecret("vercel_blob"));
+  const pexels = Boolean(await getSecret("pexels_key"));
   const dailydev = Boolean(await getSecret("dailydev_token"));
   const xBearer = Boolean(await getSecret("x_bearer"));
   const uso = all<{ modelo: string; llamadas: number; costo: number }>(
@@ -31,6 +32,14 @@ async function AjustesContent() {
       <Section title="Quién opera">
         <p className="mb-3 text-sm text-ink-2">Este nombre queda en cada post que se crea o se aprueba desde este equipo.</p>
         <OperadorForm operador={settings.operador} />
+      </Section>
+
+      <Section title="Banco de fotos (Pexels)" aside={pexels ? <Badge tone="ok">Conectado</Badge> : <Badge tone="warn">Sin conectar</Badge>}>
+        <p className="mb-3 text-sm text-ink-2">
+          Fotos gratuitas para el fondo de las láminas, de uso comercial y sin atribución obligatoria. Crea una cuenta en{" "}
+          <a href="https://www.pexels.com/api/" target="_blank" rel="noreferrer noopener" className="text-accent underline underline-offset-4">pexels.com/api</a>, copia tu llave y pégala aquí. Sin llave, las láminas solo usan las fotos de la marca.
+        </p>
+        <PexelsForm hasKey={pexels} />
       </Section>
 
       <Section title="Almacenamiento para Instagram" aside={blob ? <Badge tone="ok">Conectado</Badge> : <Badge>Sin conectar</Badge>}>

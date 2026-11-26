@@ -3,26 +3,51 @@
 import { useState } from "react";
 import { guardarPost } from "@/app/actions";
 import { FormMessage, StatefulForm } from "@/components/client";
-import type { Diseno } from "@/lib/plantillas";
+import type { Diseno, Lamina } from "@/lib/plantillas";
 
 type Props = {
   slug: string;
   post: { id: number; titulo: string; copy: string; tipo: string; pillar_id: number | null; fecha: string | null; hora: string | null };
   diseno: Diseno;
   tipos: [string, string][];
-  plantillas: [string, string][];
+  tiposLamina: [string, string][];
+  fondos: [string, string][];
+  conFoto: string[];
+  maxLaminas: number;
   pilares: { id: number; nombre: string }[];
   fotos: string[];
+  hayBanco: boolean;
   bloqueado: boolean;
 };
 
-export function Editor({ slug, post, diseno, tipos, plantillas, pilares, fotos, bloqueado }: Props) {
-  const [plantilla, setPlantilla] = useState(diseno.plantilla);
+const AYUDA: Record<string, string> = {
+  portada: "Titular grande. El texto es la frase de apoyo.",
+  puntos: "Título y lista de puntos. Con foto, la foto ocupa media lámina.",
+  numerada: "Un paso de una secuencia. El número lo pone la plantilla.",
+  tarjeta: "Tarjeta blanca con foto, título y puntos.",
+  lista: "Lista de verificación: cada punto es una fila.",
+  comparacion: "Dos columnas. En el texto van sus títulos: “Antes | Después”. Cada punto es “izquierda | derecha”.",
+  frase: "Frase de cierre. El texto es el llamado (por ejemplo “Escríbenos”).",
+};
+
+export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto, maxLaminas, pilares, fotos, hayBanco, bloqueado }: Props) {
   const [copy, setCopy] = useState(post.copy);
+  const [etiqueta, setEtiqueta] = useState(diseno.etiqueta);
+  const [laminas, setLaminas] = useState<Lamina[]>(diseno.laminas);
+  const cambiar = (i: number, c: Partial<Lamina>) => setLaminas((xs) => xs.map((l, k) => (k === i ? { ...l, ...c } : l)));
+  const mover = (i: number, d: -1 | 1) =>
+    setLaminas((xs) => {
+      const ys = [...xs];
+      [ys[i], ys[i + d]] = [ys[i + d], ys[i]];
+      return ys;
+    });
+  const nueva: Lamina = { tipo: "puntos", fondo: "claro", titulo: "", texto: "", puntos: [], foto: "", busqueda: "" };
+
   return (
     <StatefulForm action={guardarPost.bind(null, slug, post.id)} className="space-y-8">
       {(state, pending) => (
         <fieldset disabled={bloqueado || pending} className="space-y-8">
+          <input type="hidden" name="diseno" value={JSON.stringify({ etiqueta, laminas })} />
           <div className="space-y-4">
             <h2 className="text-sm font-medium uppercase tracking-wider text-ink-2">Texto y fecha</h2>
             <div>
@@ -59,49 +84,81 @@ export function Editor({ slug, post, diseno, tipos, plantillas, pilares, fotos, 
           </div>
 
           <div className="space-y-4">
-            <h2 className="text-sm font-medium uppercase tracking-wider text-ink-2">Imagen</h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="label" htmlFor="plantilla">Plantilla</label>
-                <select id="plantilla" name="plantilla" className="select" value={plantilla} onChange={(e) => setPlantilla(e.target.value as Diseno["plantilla"])}>
-                  {plantillas.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="label" htmlFor="etiqueta">Etiqueta de arriba</label>
-                <input id="etiqueta" name="etiqueta" className="input" defaultValue={diseno.etiqueta} maxLength={60} />
-              </div>
-            </div>
+            <h2 className="text-sm font-medium uppercase tracking-wider text-ink-2">Imagen: {laminas.length === 1 ? "una lámina" : `carrusel de ${laminas.length} láminas`}</h2>
             <div>
-              <label className="label" htmlFor="titular">Titular (las palabras entre *asteriscos* van en el color de acento)</label>
-              <textarea id="titular" name="titular" className="textarea" rows={2} defaultValue={diseno.titular} maxLength={220} />
+              <label className="label" htmlFor="etiqueta">Etiqueta del tema (esquina de cada lámina)</label>
+              <input id="etiqueta" className="input" value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} maxLength={60} />
             </div>
-            <div>
-              <label className="label" htmlFor="cuerpo">Frase de apoyo (opcional)</label>
-              <textarea id="cuerpo" name="cuerpo" className="textarea" rows={2} defaultValue={diseno.cuerpo} maxLength={420} />
-            </div>
-            <div className={plantilla === "foto" ? "" : "hidden"}>
-              <label className="label" htmlFor="foto">Foto de la marca</label>
-              <select id="foto" name="foto" className="select" defaultValue={diseno.foto}>
-                <option value="">Elige una foto</option>
-                {fotos.map((f) => <option key={f} value={f}>{f}</option>)}
-              </select>
-              {fotos.length === 0 && <p className="mt-1 text-xs text-ink-3">La marca no tiene fotos. Súbelas en “Marca y redes”.</p>}
-            </div>
-            <div className={plantilla === "carrusel" ? "space-y-3" : "hidden"}>
-              <p className="text-sm text-ink-2">Láminas del carrusel (de 2 a 8). Deja en blanco el título de las que no uses.</p>
-              {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-                <div key={i} className="grid gap-2 sm:grid-cols-[2rem_1fr_1.6fr]">
-                  <span className="pt-2 text-xs text-ink-3">{String(i + 1).padStart(2, "0")}</span>
-                  <input name={`lamina_titulo_${i}`} aria-label={`Título de la lámina ${i + 1}`} className="input" placeholder="Título" defaultValue={diseno.laminas[i]?.titulo ?? ""} maxLength={90} />
-                  <input name={`lamina_texto_${i}`} aria-label={`Texto de la lámina ${i + 1}`} className="input" placeholder="Texto" defaultValue={diseno.laminas[i]?.texto ?? ""} maxLength={320} />
-                </div>
-              ))}
-              <div>
-                <label className="label" htmlFor="cierre">Frase de la última lámina</label>
-                <input id="cierre" name="cierre" className="input" defaultValue={diseno.cierre} maxLength={120} />
-              </div>
-            </div>
+            <p className="text-xs text-ink-3">En los títulos, las palabras entre *asteriscos* salen resaltadas.</p>
+
+            {laminas.map((l, i) => {
+              const id = (c: string) => `l${i}-${c}`;
+              const admiteFoto = conFoto.includes(l.tipo);
+              const actual = l.foto.startsWith("stock:") ? l.foto : "";
+              return (
+                <fieldset key={i} className="card space-y-3 p-4">
+                  <legend className="sr-only">Lámina {i + 1}</legend>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="mr-auto text-sm font-medium">Lámina {i + 1}</span>
+                    <button type="button" className="btn btn-sm btn-quiet" disabled={i === 0} onClick={() => mover(i, -1)}>Subir</button>
+                    <button type="button" className="btn btn-sm btn-quiet" disabled={i === laminas.length - 1} onClick={() => mover(i, 1)}>Bajar</button>
+                    <button type="button" className="btn btn-sm btn-quiet" disabled={laminas.length === 1} onClick={() => setLaminas((xs) => xs.filter((_, k) => k !== i))}>Quitar</button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="label" htmlFor={id("tipo")}>Tipo de lámina</label>
+                      <select id={id("tipo")} className="select" value={l.tipo} onChange={(e) => cambiar(i, { tipo: e.target.value as Lamina["tipo"] })}>
+                        {tiposLamina.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="label" htmlFor={id("fondo")}>Fondo</label>
+                      <select id={id("fondo")} className="select" value={l.fondo} onChange={(e) => cambiar(i, { fondo: e.target.value as Lamina["fondo"] })}>
+                        {fondos.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <p className="text-xs text-ink-3">{AYUDA[l.tipo]}</p>
+                  <div>
+                    <label className="label" htmlFor={id("titulo")}>Título</label>
+                    <textarea id={id("titulo")} className="textarea" rows={2} value={l.titulo} maxLength={180} onChange={(e) => cambiar(i, { titulo: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor={id("texto")}>{l.tipo === "comparacion" ? "Títulos de las columnas: “A | B”" : l.tipo === "frase" ? "Llamado" : "Texto de apoyo (opcional)"}</label>
+                    <textarea id={id("texto")} className="textarea" rows={2} value={l.texto} maxLength={420} onChange={(e) => cambiar(i, { texto: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor={id("puntos")}>{l.tipo === "comparacion" ? "Filas, una por línea: “izquierda | derecha”" : "Puntos, uno por línea (máximo 7)"}</label>
+                    <textarea
+                      id={id("puntos")}
+                      className="textarea"
+                      rows={Math.max(3, l.puntos.length + 1)}
+                      defaultValue={l.puntos.join("\n")}
+                      key={`${i}-${laminas.length}-${l.tipo}`}
+                      onChange={(e) => cambiar(i, { puntos: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 7) })}
+                    />
+                  </div>
+                  {admiteFoto && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="label" htmlFor={id("foto")}>Foto</label>
+                        <select id={id("foto")} className="select" value={l.foto} onChange={(e) => cambiar(i, { foto: e.target.value })}>
+                          <option value="">Sin foto</option>
+                          {actual && <option value={actual}>Foto de banco actual</option>}
+                          <option value="buscar" disabled={!hayBanco}>{hayBanco ? "Buscar otra en el banco de fotos" : "Banco de fotos sin conectar (Ajustes)"}</option>
+                          {fotos.map((f) => <option key={f} value={f}>Marca: {f}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="label" htmlFor={id("busqueda")}>Qué buscar en el banco (en inglés)</label>
+                        <input id={id("busqueda")} className="input" value={l.busqueda} maxLength={80} placeholder="team meeting office" onChange={(e) => cambiar(i, { busqueda: e.target.value })} />
+                      </div>
+                    </div>
+                  )}
+                </fieldset>
+              );
+            })}
+            <button type="button" className="btn" disabled={laminas.length >= maxLaminas} onClick={() => setLaminas((xs) => [...xs, nueva])}>Agregar lámina</button>
           </div>
 
           <div className="flex flex-wrap items-center gap-4">

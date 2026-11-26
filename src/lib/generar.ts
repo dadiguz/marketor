@@ -4,7 +4,8 @@ import { errorLegible, extract } from "./llm";
 import { leerArticulo } from "./fuentes";
 import { refsPara } from "./referencias";
 import { archivosDe, IDIOMAS, leerDoc, REDES, redesDe, TIPOS, type Brand, type Red } from "./marca";
-import { DisenoSchema } from "./plantillas";
+import { CON_FOTO, DisenoSchema, MAX_LAMINAS } from "./plantillas";
+import { hayStock, ponerFotos } from "./stock";
 import { renderizar, siguienteHueco } from "./posts";
 
 /**
@@ -24,15 +25,37 @@ const GUIA: Record<Red, string> = {
 const Salida = z.object({
   titulo_interno: z.string().describe("Nombre corto del post para el calendario (máx. 60 caracteres)"),
   copy: z.string().describe("Texto del post, listo para publicar, con sus hashtags. Sin enlaces."),
-  plantilla: z.enum(["titular", "claro", "foto", "carrusel"]).describe("titular: frase fuerte sobre fondo oscuro. claro: lo mismo sobre fondo claro. foto: foto de la marca con titular (solo para temas de la empresa o su equipo). carrusel: de 3 a 6 láminas para explicar algo paso a paso."),
-  etiqueta: z.string().describe("2 o 3 palabras que van arriba de la imagen, por ejemplo 'Actualidad tech'"),
-  titular: z.string().describe("Frase principal de la imagen, máx. 110 caracteres. Marca 1 a 3 palabras clave entre *asteriscos*."),
-  cuerpo: z.string().describe("Una o dos frases de apoyo bajo el titular, máx. 220 caracteres. Puede ir vacío."),
-  foto: z.string().describe("Nombre exacto de un archivo de la lista de fotos, o vacío"),
-  laminas: z.array(z.object({ titulo: z.string().describe("máx. 60 caracteres"), texto: z.string().describe("máx. 200 caracteres") })).describe("Solo para carrusel: de 3 a 6 láminas. Vacío en las demás plantillas."),
-  cierre: z.string().describe("Solo para carrusel: frase de la última lámina, máx. 80 caracteres"),
+  etiqueta: z.string().describe("2 o 3 palabras que identifican el tema; van en la esquina de cada lámina, por ejemplo 'Gobernanza de IA'"),
+  laminas: z
+    .array(
+      z.object({
+        tipo: z.enum(["portada", "puntos", "numerada", "tarjeta", "lista", "comparacion", "frase"]),
+        fondo: z.enum(["oscuro", "claro", "acento"]).describe("Alterna fondos entre láminas para dar ritmo; 'acento' con moderación"),
+        titulo: z.string().describe("Título de la lámina, máx. 90 caracteres. Marca 1 a 3 palabras clave entre *asteriscos* para resaltarlas."),
+        texto: z.string().describe("Texto de apoyo, máx. 200 caracteres; puede ir vacío. En 'frase' es el llamado a la acción. En 'comparacion' son los títulos de las dos columnas: 'Título A | Título B'."),
+        puntos: z.array(z.string()).describe("De 0 a 5 puntos de máx. 80 caracteres. En 'lista' son las filas. En 'comparacion' cada punto es 'izquierda | derecha'."),
+        foto: z.string().describe("Nombre exacto de un archivo de las fotos de la marca, o vacío"),
+        busqueda: z.string().describe("Si la lámina lleva foto y no usas una de la marca: 2 a 4 palabras EN INGLÉS para buscar una foto de banco (escenas genéricas: 'team meeting office', 'laptop code screen'). Sin marcas ni nombres propios. Vacío si no lleva foto."),
+      }),
+    )
+    .describe("Las láminas de la imagen, en orden"),
   pilar: z.string().describe("Nombre exacto de un pilar de la lista si el post encaja en uno; vacío si no"),
 });
+
+const GUIA_LAMINAS = `Cómo armar la imagen. Tú eliges el tipo de cada lámina y escribes su texto; el diseño lo pone la plantilla.
+Tipos de lámina:
+- portada: titular grande sobre foto. Abre casi todos los posts.
+- puntos: título y de 2 a 4 puntos cortos, con foto a media lámina.
+- numerada: un paso de una secuencia (el número lo pone la plantilla, no lo escribas), con título corto EN MAYÚSCULAS, una explicación y foto.
+- tarjeta: tarjeta blanca con foto, título y de 2 a 4 puntos. Para presentar un servicio o un concepto.
+- lista: lista de verificación de 3 a 5 filas cortas. Sin foto.
+- comparacion: dos columnas enfrentadas (antes/después, A contra B) con 3 o 4 filas. Sin foto.
+- frase: frase de cierre y un llamado corto. Cierra los carruseles.
+Formato:
+- Carrusel de 4 a 7 láminas cuando el tema se explica por pasos o partes: portada, desarrollo (varía los tipos, no repitas el mismo tres veces seguidas) y una 'frase' de cierre.
+- Una sola lámina cuando el mensaje cabe en una idea: una 'portada', 'lista', 'comparacion' o 'tarjeta'.
+- Poco texto por lámina: se lee en dos segundos.
+- Las láminas con foto se ven mejor: en portada, puntos, numerada, tarjeta y frase pon foto de la marca o una búsqueda.`;
 
 async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
   const doc = leerDoc(b);
@@ -41,6 +64,7 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
   const recientes = all<{ titulo: string }>("SELECT titulo FROM posts WHERE brand_id = ? AND estado <> 'fallido' AND titulo <> '' ORDER BY id DESC LIMIT 20", b.id).map((p) => p.titulo);
   const articulo = t.url ? await leerArticulo(t.url) : "";
   const sobreLaMarca = t.tipo === "empresa";
+  const conStock = await hayStock();
 
   const system = [
     `Eres quien redacta las redes sociales de ${doc.nombre}. Escribes en ${IDIOMAS[idioma].toLowerCase()}.`,
@@ -69,21 +93,30 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
         .join("\n")}`,
     recientes.length && `Posts recientes (no repitas su enfoque):\n${recientes.map((x) => `- ${x}`).join("\n")}`,
     doc.pilares.length ? `Pilares (opcionales): ${doc.pilares.map((p) => p.nombre).join("; ")}` : "No hay pilares: deja 'pilar' vacío.",
-    fotos.length ? `Fotos de la marca disponibles: ${fotos.join(", ")}` : "No hay fotos: no uses la plantilla 'foto'.",
-    "Entrega el texto del post y el contenido de su imagen.",
+    GUIA_LAMINAS,
+    fotos.length ? `Fotos de la marca disponibles (úsalas solo si el post es sobre la marca o su equipo): ${fotos.join(", ")}` : "La marca no tiene fotos propias.",
+    conStock ? "Hay banco de fotos: para temas generales usa 'busqueda'." : "No hay banco de fotos conectado: deja 'busqueda' vacío y usa fotos de la marca solo si vienen al caso.",
+    "Entrega el texto del post y las láminas de su imagen.",
   ].filter(Boolean).join("\n\n");
 
-  const s = await extract({ tier: "alto", paso: `post_${red}`, system, prompt, schema: Salida, maxTokens: 8000 });
+  const s = await extract({ tier: "alto", paso: `post_${red}`, system, prompt, schema: Salida, maxTokens: 12000 });
   const corta = (x: string, n: number) => (x.length > n ? x.slice(0, n - 1).trimEnd() + "…" : x);
-  const plantilla = s.plantilla === "foto" && !fotos.includes(s.foto) ? "titular" : s.plantilla === "carrusel" && s.laminas.length < 2 ? "titular" : s.plantilla;
   const diseno = DisenoSchema.parse({
-    plantilla,
     etiqueta: corta(s.etiqueta, 60),
-    titular: corta(s.titular, 220),
-    cuerpo: corta(s.cuerpo, 420),
-    foto: fotos.includes(s.foto) ? s.foto : "",
-    laminas: plantilla === "carrusel" ? s.laminas.slice(0, 8).map((l) => ({ titulo: corta(l.titulo, 90), texto: corta(l.texto, 320) })) : [],
-    cierre: corta(s.cierre, 120),
+    laminas: (s.laminas.length ? s.laminas : [{ tipo: "portada" as const, fondo: "oscuro" as const, titulo: t.titulo, texto: "", puntos: [], foto: "", busqueda: "" }]).slice(0, MAX_LAMINAS).map((l) => {
+      const admite = CON_FOTO.includes(l.tipo);
+      const propia = admite && fotos.includes(l.foto);
+      return {
+        tipo: l.tipo,
+        fondo: l.fondo,
+        titulo: corta(l.titulo, 180),
+        texto: corta(l.texto, 420),
+        puntos: l.puntos.filter((x) => x.trim()).slice(0, 7).map((x) => corta(x.trim(), 170)),
+        // "buscar" se resuelve después con el banco de fotos.
+        foto: propia ? l.foto : admite && conStock && l.busqueda.trim() ? "buscar" : "",
+        busqueda: admite ? corta(l.busqueda, 80) : "",
+      };
+    }),
   });
   const pilar = s.pilar ? get<{ id: number }>("SELECT id FROM pillars WHERE brand_id = ? AND nombre = ?", b.id, s.pilar)?.id : undefined;
   return { titulo: corta(s.titulo_interno, 80), copy: s.copy.trim(), diseno, pillarId: pilar ?? t.pillar_id };
@@ -109,8 +142,9 @@ export function generarPosts(b: Brand, topicId: number, redes: Red[], quien: str
     void (async () => {
       try {
         const r = await redactar(b, t, red, idioma);
-        run("UPDATE posts SET titulo = ?, copy = ?, diseno_json = ?, pillar_id = ?, actualizado_en = datetime('now') WHERE id = ?", r.titulo, r.copy, JSON.stringify(r.diseno), r.pillarId ?? null, id);
-        await renderizar(id, b, r.diseno);
+        const { diseno } = await ponerFotos(r.diseno, id);
+        run("UPDATE posts SET titulo = ?, copy = ?, diseno_json = ?, pillar_id = ?, actualizado_en = datetime('now') WHERE id = ?", r.titulo, r.copy, JSON.stringify(diseno), r.pillarId ?? null, id);
+        await renderizar(id, b, diseno);
         // Sin aprobación humana en esa red, el post queda aprobado de una vez.
         const auto = c && !c.aprobacion;
         run("UPDATE posts SET estado = ?, aprobado_por = ?, error = NULL, actualizado_en = datetime('now') WHERE id = ? AND estado = 'generando'", auto ? "aprobado" : "borrador", auto ? "Automático (la red no pide aprobación)" : null, id);

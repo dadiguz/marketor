@@ -49,7 +49,8 @@ The repo ships with no brands. A brand is a package: a `.zip` with
 - **Topics**: what to post about. Add them by hand or from sources. A topic can link to its source article; Claude then writes from that article instead of from memory.
 - **Sources**: RSS from any blog or outlet (free), your daily.dev account (personal token; free accounts get 200 requests per 30 days), or an X list or account (your app's Bearer Token; X charges per post read). Tokens go in **Ajustes**. Sources are read only when you click **Leer**, never on their own.
 - **Referencias**: screenshots of posts you like. Claude reads each one once and uses its tone and structure as a style guide. They are never republished.
-- **Posts**: one per network, in that network's language. The image comes from fixed HTML templates filled with the brand's colors, fonts, logo and photos; Claude only writes the text that goes in them. Images are 1080×1350 JPEG; carousels also come as a PDF.
+- **Posts**: one per network, in that network's language. The image is one slide or a carousel. Claude picks a layout for each slide (cover, bullet points, numbered step, card, checklist, two-column comparison, closing line) and writes its text; fixed HTML templates draw it with the brand's colors, fonts, logo and photos. Images are 1080×1350 JPEG; carousels also come as a PDF.
+- **Photos**: slides use the brand's own photos or free stock photos from Pexels (paste a free API key in **Ajustes**). A brand can ask for all photos in black and white.
 - **Calendario**: each network has its posting days. New posts take the next free day.
 - **Pendientes**: what needs doing today, in order.
 

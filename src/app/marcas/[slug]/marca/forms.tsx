@@ -69,6 +69,10 @@ export function IdentidadForm({ slug, doc }: { slug: string; doc: BrandDoc }) {
               <input id="fuenteTexto" name="fuenteTexto" className="input" defaultValue={doc.fuenteTexto} placeholder="Por ejemplo Plus Jakarta Sans" />
             </div>
           </div>
+          <label className="flex items-start gap-2.5 text-sm">
+            <input type="checkbox" name="fotosBn" defaultChecked={doc.fotosBn} className="mt-1 accent-[var(--accent)]" />
+            <span>Poner en blanco y negro las fotos de las imágenes</span>
+          </label>
           <div className="flex flex-wrap items-center gap-4">
             <button className="btn btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar identidad"}</button>
             <FormMessage state={state} />

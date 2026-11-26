@@ -1,6 +1,6 @@
 "use client";
 
-import { removeApiKey, removeBlobToken, removeSourceToken, saveApiKey, saveBlobToken, saveSettings, saveSourceToken } from "@/app/actions";
+import { removePexelsKey, savePexelsKey, removeApiKey, removeBlobToken, removeSourceToken, saveApiKey, saveBlobToken, saveSettings, saveSourceToken } from "@/app/actions";
 import { useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/toaster";
@@ -119,6 +119,28 @@ export function SourceTokenForm({ cual, hasToken, label }: { cual: "dailydev_tok
       {hasToken && (
         <ActionButton action={removeSourceToken.bind(null, cual)} className="btn btn-quiet" confirm="¿Borrar este token de este equipo?">
           Borrar token
+        </ActionButton>
+      )}
+    </div>
+  );
+}
+
+export function PexelsForm({ hasKey }: { hasKey: boolean }) {
+  return (
+    <div className="space-y-3">
+      <StatefulForm action={savePexelsKey} className="flex flex-wrap items-start gap-2">
+        {(state, pending) => (
+          <>
+            <label className="sr-only" htmlFor="pexels">Llave de la API de Pexels</label>
+            <input id="pexels" name="token" type="password" autoComplete="off" className="input min-w-0 flex-1 font-mono" placeholder={hasKey ? "Pega una llave nueva para reemplazarla" : "Llave de la API de Pexels"} />
+            <button className="btn" disabled={pending}>{pending ? "Probando…" : hasKey ? "Reemplazar" : "Conectar"}</button>
+            <div className="w-full"><FormMessage state={state} /></div>
+          </>
+        )}
+      </StatefulForm>
+      {hasKey && (
+        <ActionButton action={removePexelsKey} className="btn btn-quiet" confirm="¿Borrar la llave de Pexels de este equipo?">
+          Borrar llave
         </ActionButton>
       )}
     </div>

@@ -19,6 +19,7 @@ import { borrarPost, getPost, huecos, renderizar, siguienteHueco } from "@/lib/p
 import { DisenoSchema, disenoDe } from "@/lib/plantillas";
 import { conexionDe, desconectar, guardarAuto, guardarConexion, paginasDe, puedePublicar } from "@/lib/meta";
 import { probarAlmacen } from "@/lib/almacen";
+import { ponerFotos, probarPexels } from "@/lib/stock";
 import { publicar } from "@/lib/agenda";
 
 export type FormState = { ok?: boolean; error?: string; message?: string } | null;
@@ -86,6 +87,7 @@ export async function guardarMarca(slug: string, _: FormState, fd: FormData): Pr
       colores: Object.fromEntries(Object.keys(actual.colores).map((k) => [k, texto(fd, `color_${k}`)])),
       fuenteTitulos: texto(fd, "fuenteTitulos"),
       fuenteTexto: texto(fd, "fuenteTexto"),
+      fotosBn: fd.get("fotosBn") === "on",
       si: lineas(fd, "si"),
       no: lineas(fd, "no"),
       pilares: lineas(fd, "pilares").map((l) => {
@@ -291,7 +293,7 @@ export async function crearPostManual(slug: string, _: FormState, fd: FormData):
   const id = Number(
     run(
       "INSERT INTO posts (brand_id, red, idioma, tipo, titulo, diseno_json, fecha, hora, creado_por) VALUES (?, ?, ?, 'empresa', 'Post nuevo', ?, ?, ?, ?)",
-      b.id, red, cfg?.idioma ?? "es", JSON.stringify(DisenoSchema.parse({ titular: "Escribe aquí el *titular*" })), hueco?.fecha ?? null, hueco?.hora ?? null, operador(),
+      b.id, red, cfg?.idioma ?? "es", JSON.stringify(DisenoSchema.parse({ laminas: [{ tipo: "portada", titulo: "Escribe aquí el *titular*" }] })), hueco?.fecha ?? null, hueco?.hora ?? null, operador(),
     ).lastInsertRowid,
   );
   try {
@@ -314,19 +316,18 @@ export async function guardarPost(slug: string, id: number, _: FormState, fd: Fo
     if (hora && !/^\d{2}:\d{2}$/.test(hora)) return { error: "La hora no es válida." };
     const tipo = texto(fd, "tipo");
     if (!(tipo in TIPOS)) return { error: "Elige un tipo de post." };
-    const laminas = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ titulo: texto(fd, `lamina_titulo_${i}`), texto: texto(fd, `lamina_texto_${i}`) })).filter((l) => l.titulo);
-    const diseno = DisenoSchema.safeParse({
-      plantilla: texto(fd, "plantilla"),
-      etiqueta: texto(fd, "etiqueta"),
-      titular: texto(fd, "titular"),
-      cuerpo: texto(fd, "cuerpo"),
-      foto: texto(fd, "foto"),
-      laminas,
-      cierre: texto(fd, "cierre"),
-    });
-    if (!diseno.success) return { error: `Imagen: ${diseno.error.issues[0].message} (${diseno.error.issues[0].path.join(" › ")})` };
-    if (diseno.data.plantilla === "carrusel" && laminas.length < 2) return { error: "Un carrusel necesita al menos 2 láminas con título." };
-    if (diseno.data.plantilla === "foto" && !diseno.data.foto) return { error: "Elige una foto para esa plantilla." };
+    let crudo: unknown;
+    try {
+      crudo = JSON.parse(texto(fd, "diseno"));
+    } catch {
+      return { error: "No se pudo leer el diseño de la imagen." };
+    }
+    const parsed = DisenoSchema.safeParse(crudo);
+    if (!parsed.success) return { error: `Imagen: ${parsed.error.issues[0].message} (${parsed.error.issues[0].path.join(" › ")})` };
+    if (parsed.data.laminas.some((l) => l.foto === "buscar" && !l.busqueda)) return { error: "Para buscar una foto en el banco, escribe qué buscar (en inglés)." };
+    if (parsed.data.laminas.some((l) => l.foto === "buscar") && !(await getSecret("pexels_key"))) return { error: "Para buscar fotos falta la llave de Pexels. Agrégala en Ajustes." };
+    const { diseno: listo, sinFoto } = await ponerFotos(parsed.data, id);
+    const diseno = { data: listo };
     const cambioImagen = JSON.stringify(diseno.data) !== JSON.stringify(disenoDe(p.diseno_json)) || p.imagenes === 0;
     run(
       "UPDATE posts SET titulo = ?, copy = ?, tipo = ?, pillar_id = ?, fecha = ?, hora = ?, diseno_json = ?, actualizado_en = datetime('now') WHERE id = ?",
@@ -335,6 +336,7 @@ export async function guardarPost(slug: string, id: number, _: FormState, fd: Fo
     if (cambioImagen) await renderizar(id, b, diseno.data);
     audit(operador(), "post_editado", String(id));
     refresh();
+    if (sinFoto) return { ok: true, message: `Guardado. No se encontró foto para ${sinFoto} lámina(s); prueba con otra búsqueda.` };
     return { ok: true, message: cambioImagen ? "Guardado. La imagen se volvió a generar." : "Guardado." };
   } catch (e) {
     return fallo(e);
@@ -500,4 +502,21 @@ export async function removeSourceToken(cual: "dailydev_token" | "x_bearer"): Pr
   await deleteSecret(cual);
   refresh();
   return { ok: true, message: "Token borrado de este equipo." };
+}
+
+export async function savePexelsKey(_: FormState, fd: FormData): Promise<FormState> {
+  const k = texto(fd, "token");
+  if (!k) return { error: "Pega la llave de Pexels." };
+  const v = await probarPexels(k);
+  if (!v.ok) return { error: v.error };
+  await setSecret("pexels_key", k);
+  audit(operador(), "pexels_guardado");
+  refresh();
+  return { ok: true, message: "Banco de fotos conectado y probado." };
+}
+
+export async function removePexelsKey(): Promise<FormState> {
+  await deleteSecret("pexels_key");
+  refresh();
+  return { ok: true, message: "Llave borrada de este equipo." };
 }

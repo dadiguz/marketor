@@ -5,47 +5,79 @@ import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 import sharp from "sharp";
 import { z } from "zod";
-import { carpetaMarca, carpetaPost } from "./paths";
-import { archivosDe, coloresDe, type Brand } from "./marca";
+import { carpetaMarca, carpetaPost, dataDir } from "./paths";
+import { archivosDe, coloresDe, estiloDe, type Brand } from "./marca";
 import { esc } from "./text";
 
 /**
- * Assets de un post: una plantilla HTML con la marca (colores, tipografías, logo y fotos propias)
- * que Chrome convierte en imágenes de 1080×1350 (formato 4:5, válido en Instagram, Facebook y LinkedIn).
- * Las imágenes salen en JPEG porque Instagram no acepta PNG. Los carruseles también salen en PDF,
- * que es como LinkedIn publica un carrusel orgánico.
+ * Assets de un post: láminas HTML con la marca (colores, tipografías, logo y fotos) que Chrome convierte en
+ * imágenes de 1080×1350 (formato 4:5, válido en Instagram, Facebook y LinkedIn). Un post es una lámina o
+ * varias (carrusel). Las imágenes salen en JPEG porque Instagram no acepta PNG; los carruseles también
+ * salen en PDF, que es como LinkedIn publica un carrusel orgánico.
+ * Claude no dibuja: elige el tipo de cada lámina y escribe su texto; el diseño lo ponen estas plantillas.
  */
 const run = promisify(execFile);
 export const ANCHO = 1080;
 export const ALTO = 1350;
 
-export const PLANTILLAS = {
-  titular: "Titular sobre fondo oscuro",
-  claro: "Titular sobre fondo claro",
-  foto: "Foto de la marca con titular",
-  carrusel: "Carrusel de varias láminas",
+export const TIPOS_LAMINA = {
+  portada: "Portada: titular grande",
+  puntos: "Puntos: título y lista",
+  numerada: "Paso numerado",
+  tarjeta: "Tarjeta con foto y lista",
+  lista: "Lista de verificación",
+  comparacion: "Comparación en dos columnas",
+  frase: "Frase de cierre con llamado",
 } as const;
+export type TipoLamina = keyof typeof TIPOS_LAMINA;
+export const FONDOS = { oscuro: "Oscuro", claro: "Claro", acento: "Color de la marca" } as const;
+/** Tipos de lámina que pueden llevar foto. */
+export const CON_FOTO: TipoLamina[] = ["portada", "puntos", "numerada", "tarjeta", "frase"];
+export const MAX_LAMINAS = 10;
+
+export const LaminaSchema = z.object({
+  tipo: z.enum(["portada", "puntos", "numerada", "tarjeta", "lista", "comparacion", "frase"]).default("portada"),
+  fondo: z.enum(["oscuro", "claro", "acento"]).default("oscuro"),
+  /** Las palabras entre *asteriscos* van resaltadas. */
+  titulo: z.string().trim().max(180).default(""),
+  /** portada/puntos/numerada/tarjeta: texto de apoyo. frase: el llamado. comparacion: "Título A | Título B". */
+  texto: z.string().trim().max(420).default(""),
+  /** Lista. En comparacion cada punto es "izquierda | derecha". */
+  puntos: z.array(z.string().trim().min(1).max(170)).max(7).default([]),
+  /** Archivo de las fotos de la marca, "stock:<archivo>" (foto de banco ya descargada), "buscar" o vacío. */
+  foto: z.string().trim().max(200).default(""),
+  /** Qué buscar en el banco de fotos (en inglés). */
+  busqueda: z.string().trim().max(80).default(""),
+});
+export type Lamina = z.infer<typeof LaminaSchema>;
 
 export const DisenoSchema = z.object({
-  plantilla: z.enum(["titular", "claro", "foto", "carrusel"]).default("titular"),
   etiqueta: z.string().trim().max(60).default(""),
-  /** Las palabras entre *asteriscos* van en el color de acento. */
-  titular: z.string().trim().max(220).default(""),
-  cuerpo: z.string().trim().max(420).default(""),
-  foto: z.string().trim().default(""),
-  laminas: z.array(z.object({ titulo: z.string().trim().max(90), texto: z.string().trim().max(320).default("") })).max(8).default([]),
-  cierre: z.string().trim().max(120).default(""),
+  laminas: z.array(LaminaSchema).min(1).max(MAX_LAMINAS).default([LaminaSchema.parse({})]),
 });
 export type Diseno = z.infer<typeof DisenoSchema>;
-export const disenoDe = (json: string): Diseno => {
+
+/** Lee el diseño guardado. Convierte el formato anterior (una plantilla por post) al de láminas. */
+export function disenoDe(json: string): Diseno {
   try {
-    return DisenoSchema.parse(JSON.parse(json));
+    const raw = JSON.parse(json) as Record<string, unknown>;
+    if (typeof raw.plantilla === "string") {
+      const s = (k: string) => (typeof raw[k] === "string" ? (raw[k] as string) : "");
+      const fondo = raw.plantilla === "claro" ? "claro" : "oscuro";
+      const viejas = Array.isArray(raw.laminas) ? (raw.laminas as { titulo?: string; texto?: string }[]) : [];
+      const laminas: unknown[] = [{ tipo: "portada", fondo, titulo: s("titular"), texto: s("cuerpo"), foto: raw.plantilla === "foto" ? s("foto") : "" }];
+      if (raw.plantilla === "carrusel") {
+        viejas.forEach((l, i) => laminas.push({ tipo: "puntos", fondo: i % 2 ? "oscuro" : "claro", titulo: l.titulo ?? "", texto: l.texto ?? "" }));
+        if (s("cierre")) laminas.push({ tipo: "frase", fondo: "oscuro", titulo: s("cierre") });
+      }
+      return DisenoSchema.parse({ etiqueta: s("etiqueta"), laminas });
+    }
+    return DisenoSchema.parse(raw);
   } catch {
     return DisenoSchema.parse({});
   }
-};
-/** Cuántas imágenes produce un diseño. */
-export const cuantas = (d: Diseno) => (d.plantilla === "carrusel" ? d.laminas.length + 2 : 1);
+}
+export const cuantas = (d: Diseno) => d.laminas.length;
 
 /* ---------- Marca: logo, fotos y tipografías ---------- */
 
@@ -54,17 +86,19 @@ const familia = (archivo: string) => archivo.replace(/\.[a-z0-9]+$/i, "").split(
 
 function tipografias(b: Brand): { css: string; enlace: string; titulos: string; texto: string } {
   const dir = carpetaMarca(b.slug, "fuentes");
-  const locales = archivosDe(b.slug, "fuentes");
-  const caras = locales.map((f) => {
+  const caras = archivosDe(b.slug, "fuentes").map((f) => {
     const peso = PESOS.find(([re]) => re.test(f))?.[1];
     const fam = familia(f);
     return { fam, css: `@font-face{font-family:"${fam}";src:url("${pathToFileURL(path.join(dir, f)).href}");font-weight:${peso ?? "100 900"};font-display:block}` };
   });
-  const tiene = (nombre: string) => caras.some((c) => c.fam.replace(/\s/g, "") === nombre.toLowerCase().replace(/\s/g, ""));
+  const igual = (a: string, n: string) => a.replace(/\s/g, "") === n.toLowerCase().replace(/\s/g, "");
+  const local = (n: string) => caras.find((c) => igual(c.fam, n));
   // Lo que no esté en la carpeta de fuentes se pide a Google Fonts (sin conexión se usa la tipografía del sistema).
-  const deGoogle = [...new Set([b.fuente_titulos, b.fuente_texto, "JetBrains Mono"].filter((n) => n && !tiene(n)))];
-  const enlace = `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${deGoogle.map((n) => `family=${encodeURIComponent(n).replace(/%20/g, "+")}:wght@400;500;600;700;800`).join("&")}&display=block">`;
-  const pila = (n: string) => `${n ? `"${tiene(n) ? caras.find((c) => c.fam.replace(/\s/g, "") === n.toLowerCase().replace(/\s/g, ""))!.fam : n}", ` : ""}-apple-system, "Helvetica Neue", Arial, sans-serif`;
+  const deGoogle = [...new Set([b.fuente_titulos, b.fuente_texto].filter((n) => n && !local(n)))];
+  const enlace = deGoogle.length
+    ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${deGoogle.map((n) => `family=${encodeURIComponent(n).replace(/%20/g, "+")}:wght@400;500;600;700;800`).join("&")}&display=block">`
+    : "";
+  const pila = (n: string) => `${n ? `"${local(n)?.fam ?? n}", ` : ""}-apple-system, "Helvetica Neue", Arial, sans-serif`;
   return { css: caras.map((c) => c.css).join("\n"), enlace, titulos: pila(b.fuente_titulos), texto: pila(b.fuente_texto || b.fuente_titulos) };
 }
 
@@ -79,77 +113,162 @@ function logos(b: Brand) {
   return { oscuro: url("logo"), claro: url("logo-claro"), isotipo: url("isotipo") };
 }
 
+export const carpetaStock = () => {
+  const dir = path.join(dataDir(), "stock");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+};
+
+/** Dirección de archivo de la foto de una lámina, o null si no tiene o ya no existe. */
+function fotoDe(b: Brand, l: Lamina): string | null {
+  if (!l.foto || !CON_FOTO.includes(l.tipo)) return null;
+  const stock = l.foto.match(/^stock:([a-z0-9-]+\.jpg)$/)?.[1];
+  const f = stock ? path.join(carpetaStock(), stock) : archivosDe(b.slug, "fotos").includes(l.foto) ? path.join(carpetaMarca(b.slug, "fotos"), l.foto) : null;
+  return f && fs.existsSync(f) ? pathToFileURL(f).href : null;
+}
+
 /* ---------- HTML ---------- */
 
-const acentuar = (s: string) => esc(s).replace(/\*([^*]+)\*/g, "<em>$1</em>");
-const tamano = (s: string, escala = 1) => {
+const resaltar = (s: string) => esc(s).replace(/\*([^*]+)\*/g, "<mark>$1</mark>");
+const tam = (s: string, escala = 1) => {
   const n = s.replace(/\*/g, "").length;
-  return Math.round((n < 34 ? 124 : n < 60 ? 104 : n < 90 ? 86 : n < 130 ? 72 : 60) * escala);
+  return Math.round((n < 26 ? 122 : n < 44 ? 104 : n < 70 ? 88 : n < 110 ? 74 : 62) * escala);
 };
 const dominio = (sitio: string) => sitio.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "");
+const lista = (xs: string[]) => (xs.length ? `<ul>${xs.map((x) => `<li>${resaltar(x)}</li>`).join("")}</ul>` : "");
+const partir = (s: string): [string, string] => {
+  const i = s.indexOf("|");
+  return i < 0 ? [s.trim(), ""] : [s.slice(0, i).trim(), s.slice(i + 1).trim()];
+};
 
 export function renderHtml(b: Brand, d: Diseno): string {
   const c = coloresDe(b);
   const t = tipografias(b);
-  const l = logos(b);
-  const fotoPath = d.foto && archivosDe(b.slug, "fotos").includes(d.foto) ? pathToFileURL(path.join(carpetaMarca(b.slug, "fotos"), d.foto)).href : null;
+  const lg = logos(b);
+  const bn = estiloDe(b).fotosBn ? "filter:grayscale(1) contrast(1.05);" : "";
+  const total = d.laminas.length;
+  let paso = 0;
 
-  const marca = (oscuro: boolean) => {
-    const src = oscuro ? l.oscuro : (l.claro ?? null);
-    if (src) return `<img class="logo" src="${src}" alt="">`;
-    return `<span class="logo-txt">${l.isotipo ? `<img src="${l.isotipo}" alt="">` : ""}${esc(b.nombre)}</span>`;
+  const lamina = (l: Lamina, i: number): string => {
+    const foto = fotoDe(b, l);
+    const oscuro = l.fondo !== "claro";
+    const src = oscuro ? lg.oscuro : (lg.claro ?? null);
+    const marca = src ? `<img class="logo" src="${src}" alt="">` : `<span class="logo-txt">${lg.isotipo ? `<img src="${lg.isotipo}" alt="">` : ""}${esc(b.nombre)}</span>`;
+    const cabeza = `<header>${marca}${d.etiqueta && l.tipo !== "tarjeta" ? `<span class="tag">${esc(d.etiqueta)}</span>` : ""}</header>`;
+    const dom = dominio(b.sitio);
+    const pie = `<footer>${dom ? `<span class="dom">${esc(dom)}</span>` : "<span></span>"}${total > 1 ? `<span class="pag">${i + 1} / ${total}${i < total - 1 ? '<i class="flecha">→</i>' : ""}</span>` : ""}</footer>`;
+    const img = (cls: string) => (foto ? `<div class="${cls}" style="background-image:url('${foto}')"></div>` : "");
+    let clases = `l ${l.fondo} t-${l.tipo}`;
+    let cuerpo = "";
+
+    if (l.tipo === "puntos") {
+      const lado = i % 2 ? "izq" : "der";
+      if (foto) clases += ` split ${lado}`;
+      cuerpo = `${img("mitad")}<div class="centro"><h2 style="font-size:${tam(l.titulo, foto ? 0.62 : 0.78)}px">${resaltar(l.titulo)}</h2>${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}${lista(l.puntos)}</div>`;
+    } else if (l.tipo === "numerada") {
+      paso++;
+      cuerpo = `<div class="centro">${img("tira")}<div class="fila"><span class="num">${paso}</span><h2 style="font-size:${tam(l.titulo, 0.6)}px">${resaltar(l.titulo)}</h2></div>${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}${lista(l.puntos)}</div>`;
+    } else if (l.tipo === "tarjeta") {
+      cuerpo = `${img("bg")}<div class="centro"><div class="card">${d.etiqueta ? `<span class="chip">${esc(d.etiqueta)}</span>` : ""}${img("img")}<h2>${resaltar(l.titulo)}</h2>${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}${lista(l.puntos)}</div></div>`;
+    } else if (l.tipo === "lista") {
+      cuerpo = `<div class="centro"><h2 style="font-size:${tam(l.titulo, 0.7)}px">${resaltar(l.titulo)}</h2>${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}<div class="filas">${l.puntos.map((x) => `<div><i class="si"></i><span>${resaltar(x)}</span></div>`).join("")}</div></div>`;
+    } else if (l.tipo === "comparacion") {
+      const [a, z] = partir(l.texto);
+      const col = (titulo: string, k: 0 | 1, cls: string) =>
+        `<div class="col ${cls}"><b>${esc(titulo)}</b>${l.puntos.map((x) => `<span>${resaltar(partir(x)[k])}</span>`).join("")}</div>`;
+      cuerpo = `<div class="centro"><h2 style="font-size:${tam(l.titulo, 0.66)}px">${resaltar(l.titulo)}</h2><div class="cols">${col(a, 0, "a")}${col(z, 1, "z")}</div></div>`;
+    } else if (l.tipo === "frase") {
+      cuerpo = `${img("bg")}<div class="centro"><h1 style="font-size:${tam(l.titulo, 0.74)}px">${resaltar(l.titulo)}</h1>${lista(l.puntos)}${l.texto ? `<span class="cta">${esc(l.texto)}</span>` : ""}</div>`;
+    } else {
+      cuerpo = `${img("bg")}<div class="centro"><h1 style="font-size:${tam(l.titulo)}px">${resaltar(l.titulo)}</h1>${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}${lista(l.puntos)}</div>`;
+    }
+    return `<section class="${clases}">${cabeza}${cuerpo}${pie}</section>`;
   };
-  const pie = (oscuro: boolean, extra = "") => `<footer>${marca(oscuro)}<span class="mono">${esc(extra || dominio(b.sitio))}</span></footer>`;
-  const cabeza = (etiqueta: string) => `<header><span class="mono">${esc(etiqueta)}</span>${l.isotipo ? `<img class="iso" src="${l.isotipo}" alt="">` : ""}</header>`;
-  const bloque = (titular: string, cuerpo: string, escala = 1) =>
-    `<div class="centro"><i class="barra"></i><h1 style="font-size:${tamano(titular, escala)}px">${acentuar(titular)}</h1>${cuerpo ? `<p>${esc(cuerpo)}</p>` : ""}</div>`;
 
-  const laminas: string[] = [];
-  if (d.plantilla === "foto" && fotoPath) {
-    laminas.push(`<section class="l oscuro foto"><div class="img" style="background-image:url('${fotoPath}')"></div>${cabeza(d.etiqueta)}${bloque(d.titular, d.cuerpo, 0.9)}${pie(true)}</section>`);
-  } else if (d.plantilla === "carrusel") {
-    const total = d.laminas.length + 2;
-    laminas.push(`<section class="l oscuro">${cabeza(d.etiqueta)}${bloque(d.titular, d.cuerpo)}${pie(true, `1 / ${total}  →`)}</section>`);
-    d.laminas.forEach((x, i) => {
-      const oscuro = i % 2 === 1;
-      laminas.push(
-        `<section class="l ${oscuro ? "oscuro" : "claro"}">${cabeza(d.etiqueta)}<div class="centro"><span class="num">${String(i + 1).padStart(2, "0")}</span><h2>${acentuar(x.titulo)}</h2>${x.texto ? `<p>${esc(x.texto)}</p>` : ""}</div>${pie(oscuro, `${i + 2} / ${total}  →`)}</section>`,
-      );
-    });
-    laminas.push(`<section class="l oscuro cierre">${cabeza(d.etiqueta)}${bloque(d.cierre || b.nombre, "", 0.85)}${pie(true, dominio(b.sitio))}</section>`);
-  } else {
-    const oscuro = d.plantilla !== "claro";
-    laminas.push(`<section class="l ${oscuro ? "oscuro" : "claro"}">${cabeza(d.etiqueta)}${bloque(d.titular, d.cuerpo)}${pie(oscuro)}</section>`);
-  }
-
+  const TINTA = "#1c1c1c";
   return `<!doctype html><html><head><meta charset="utf-8">${t.enlace}<style>
 ${t.css}
 @page{size:${ANCHO}px ${ALTO}px;margin:0}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:${ANCHO}px;background:${c.fondo}}
-.l{position:relative;width:${ANCHO}px;height:${ALTO}px;padding:84px;display:flex;flex-direction:column;overflow:hidden;page-break-after:always;font-family:${t.texto}}
+.l{position:relative;width:${ANCHO}px;height:${ALTO}px;padding:72px 80px;display:flex;flex-direction:column;overflow:hidden;page-break-after:always;font-family:${t.texto}}
 .oscuro{background:${c.fondo};color:${c.texto}}
-.claro{background:${c.claro};color:${c.fondo}}
-header,footer{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2}
-.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:24px;letter-spacing:.22em;text-transform:uppercase;opacity:.62}
-.iso{height:46px}
-.logo{height:76px;max-width:420px;object-fit:contain;object-position:left}
-.logo-txt{display:flex;align-items:center;gap:18px;font-family:${t.titulos};font-weight:800;font-size:44px;letter-spacing:-.01em}
+.claro{background:${c.claro};color:${TINTA}}
+.acento{background:${c.acento2};color:#fff}
+header,footer{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2;min-height:76px;gap:24px}
+.logo{height:72px;max-width:400px;object-fit:contain;object-position:left}
+.logo-txt{display:flex;align-items:center;gap:16px;font-family:${t.titulos};font-weight:800;font-size:44px}
 .logo-txt img{height:60px}
-.centro{flex:1;display:flex;flex-direction:column;justify-content:center;position:relative;z-index:2;padding:40px 0}
-.barra{display:block;width:132px;height:9px;background:${c.acento};margin-bottom:52px}
-.claro .barra{background:${c.acento2}}
-h1,h2{font-family:${t.titulos};font-weight:600;letter-spacing:-.025em;line-height:1.04;text-wrap:balance}
-h2{font-size:82px}
-h1 em,h2 em{font-style:normal;color:${c.acento}}
-.claro h1 em,.claro h2 em{color:inherit;font-weight:800}
-p{margin-top:44px;font-size:39px;line-height:1.42;opacity:.78;max-width:880px;text-wrap:pretty}
-.num{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:34px;font-weight:600;color:${c.fondo};background:${c.acento};align-self:flex-start;padding:10px 20px;margin-bottom:48px}
-.foto .img{position:absolute;inset:0;background-size:cover;background-position:center}
-.foto .img::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,${c.fondo}b3 0%,${c.fondo}33 26%,${c.fondo}e6 62%,${c.fondo} 82%)}
-.foto .centro{justify-content:flex-end;padding-bottom:70px}
-.cierre .centro{align-items:flex-start}
-</style></head><body>${laminas.join("\n")}
+.tag{font-size:23px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;opacity:.66;text-align:right}
+.dom{border:3px solid ${c.acento};border-radius:999px;padding:10px 28px;font-size:29px;font-weight:600}
+.claro .dom{background:#fff}
+.acento .dom{border-color:#fff}
+.pag{display:flex;align-items:center;gap:20px;font-size:27px;font-weight:500;opacity:.9}
+.flecha{font-style:normal;width:66px;height:66px;border-radius:50%;background:${c.acento2};color:${TINTA};display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:700}
+.acento .flecha{background:#fff}
+.centro{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;position:relative;z-index:2;padding:40px 0}
+h1,h2{font-family:${t.titulos};font-weight:600;letter-spacing:-.02em;line-height:1.14;text-wrap:balance}
+mark{background:${c.acento2};color:${TINTA};padding:.02em .22em;border-radius:.18em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.claro mark{color:#fff}
+.acento mark{background:${TINTA};color:#fff}
+p{font-size:38px;line-height:1.42;margin-top:34px;opacity:.88;text-wrap:pretty}
+p mark,li mark,.filas mark,.col mark{background:none;color:inherit;font-weight:700;padding:0}
+ul{list-style:none;margin-top:38px;display:flex;flex-direction:column;gap:20px}
+li{font-size:37px;line-height:1.32;padding-left:44px;position:relative}
+li::before{content:"";position:absolute;left:4px;top:.48em;width:15px;height:15px;border-radius:50%;background:${c.acento}}
+.acento li::before{background:#fff}
+.bg{position:absolute;inset:0;background-size:cover;background-position:center;${bn}}
+.oscuro .bg{opacity:.3}
+.claro .bg{opacity:.13}
+.acento .bg{opacity:.2;mix-blend-mode:multiply}
+/* puntos con foto: la foto ocupa media lámina */
+.mitad{position:absolute;top:0;bottom:0;width:43%;background-size:cover;background-position:center;${bn}}
+.split.der .mitad{right:0}
+.split.izq .mitad{left:0}
+.split.der{padding-right:calc(43% + 56px)}
+.split.izq{padding-left:calc(43% + 56px)}
+.split .tag{display:none}
+.split li{font-size:33px}
+.split p{font-size:34px}
+/* paso numerado */
+.tira{height:390px;border-radius:30px;background-size:cover;background-position:center;margin-bottom:52px;flex:none;${bn}}
+.fila{display:flex;align-items:center;gap:30px}
+.num{flex:none;width:108px;height:108px;border-radius:50%;background:linear-gradient(135deg,${c.acento2},${c.acento});color:#fff;font-family:${t.titulos};font-weight:700;font-size:58px;display:flex;align-items:center;justify-content:center}
+.acento .num{background:#fff;color:${c.acento2}}
+/* tarjeta */
+.t-tarjeta .centro{padding-top:70px}
+.card{position:relative;background:#fff;color:${TINTA};border-radius:44px;padding:46px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
+.chip{position:absolute;top:-34px;left:40px;background:${c.acento2};color:#fff;font-weight:700;font-size:31px;letter-spacing:.03em;text-transform:uppercase;padding:13px 28px;border-radius:18px}
+.card .img{height:330px;border-radius:24px;background-size:cover;background-position:center;margin-bottom:38px;${bn}}
+.card h2{font-size:56px;font-weight:700}
+.card p{font-size:34px;margin-top:20px}
+.card ul{margin-top:26px;gap:14px}
+.card li{font-size:34px;padding-left:38px}
+.card li::before{background:${TINTA};width:12px;height:12px}
+.card mark{background:none;color:${c.acento2};padding:0}
+/* lista de verificación */
+.t-lista h2,.t-comparacion h2{text-align:center}
+.t-lista p{text-align:center}
+.filas{margin-top:54px;border-radius:34px;overflow:hidden;background:#fff;color:${TINTA}}
+.claro .filas{background:${c.fondo};color:${c.texto}}
+.filas div{display:flex;align-items:center;gap:30px;padding:30px 40px;font-size:38px;line-height:1.25;border-top:2px solid rgba(128,128,128,.28)}
+.filas div:first-child{border-top:0}
+.si{flex:none;width:92px;height:50px;border-radius:999px;background:${c.acento2};position:relative}
+.si::after{content:"";position:absolute;right:5px;top:5px;width:40px;height:40px;border-radius:50%;background:#fff}
+/* comparación */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:56px}
+.col{background:#fff;color:${TINTA};border-radius:30px;overflow:hidden;display:flex;flex-direction:column}
+.col b{display:block;padding:24px 16px;text-align:center;font-family:${t.titulos};font-size:38px;font-weight:700;color:#fff}
+.col.a b{background:${c.acento}}
+.col.z b{background:${c.acento2}}
+.col span{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:28px 22px;font-size:32px;line-height:1.28;border-top:2px solid #e6e6e6}
+/* frase de cierre */
+.t-frase .centro{align-items:center;text-align:center}
+.t-frase h1{font-weight:700}
+.t-frase ul{align-items:center}
+.cta{margin-top:52px;background:${c.acento2};color:#fff;font-weight:600;font-size:37px;line-height:1.3;padding:24px 44px;border-radius:24px;max-width:860px}
+.acento .cta{background:${TINTA}}
+</style></head><body>${d.laminas.map(lamina).join("\n")}
 <script>
 // ?p=N deja visible solo la lámina N (para capturarla); sin parámetro se imprimen todas (PDF).
 const p = Number(new URLSearchParams(location.search).get("p"));
@@ -185,8 +304,8 @@ export async function generarImagenes(postId: number, b: Brand, d: Diseno): Prom
     fs.writeFileSync(path.join(tmp, "post.html"), renderHtml(b, d));
     const bin = chrome();
     const url = pathToFileURL(path.join(tmp, "post.html")).href;
-    const base = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--virtual-time-budget=6000"];
-    const n = d.plantilla === "foto" && !d.foto ? 1 : cuantas(d);
+    const base = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--allow-file-access-from-files", "--virtual-time-budget=6000"];
+    const n = cuantas(d);
     for (let i = 1; i <= n; i++) {
       const png = path.join(tmp, `${i}.png`);
       await run(bin, [...base, "--force-device-scale-factor=1", `--window-size=${ANCHO},${ALTO}`, `--screenshot=${png}`, `${url}?p=${i}`], { timeout: 60_000 });
