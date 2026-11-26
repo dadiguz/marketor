@@ -1,6 +1,6 @@
 "use client";
 
-import { removeApiKey, removeBlobToken, saveApiKey, saveBlobToken, saveSettings } from "@/app/actions";
+import { removeApiKey, removeBlobToken, removeSourceToken, saveApiKey, saveBlobToken, saveSettings, saveSourceToken } from "@/app/actions";
 import { useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/toaster";
@@ -96,6 +96,28 @@ export function BlobForm({ hasToken }: { hasToken: boolean }) {
       </StatefulForm>
       {hasToken && (
         <ActionButton action={removeBlobToken} className="btn btn-quiet" confirm="¿Borrar el token de Vercel Blob de este equipo?">
+          Borrar token
+        </ActionButton>
+      )}
+    </div>
+  );
+}
+
+export function SourceTokenForm({ cual, hasToken, label }: { cual: "dailydev_token" | "x_bearer"; hasToken: boolean; label: string }) {
+  return (
+    <div className="space-y-3">
+      <StatefulForm action={saveSourceToken.bind(null, cual)} className="flex flex-wrap items-start gap-2">
+        {(state, pending) => (
+          <>
+            <label className="sr-only" htmlFor={cual}>{label}</label>
+            <input id={cual} name="token" type="password" autoComplete="off" className="input min-w-0 flex-1 font-mono" placeholder={hasToken ? "Pega un token nuevo para reemplazarlo" : label} />
+            <button className="btn" disabled={pending}>{pending ? "Guardando…" : hasToken ? "Reemplazar" : "Guardar"}</button>
+            <div className="w-full"><FormMessage state={state} /></div>
+          </>
+        )}
+      </StatefulForm>
+      {hasToken && (
+        <ActionButton action={removeSourceToken.bind(null, cual)} className="btn btn-quiet" confirm="¿Borrar este token de este equipo?">
           Borrar token
         </ActionButton>
       )}

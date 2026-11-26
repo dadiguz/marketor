@@ -12,7 +12,7 @@ import { carpetaMarca } from "@/lib/paths";
 import { esFecha, fechaLarga, hoy } from "@/lib/fechas";
 import { slugify } from "@/lib/text";
 import { BrandDocSchema, borrarMarca, docVacio, getBrand, guardarDoc, leerDoc, REDES, redesDe, TIPOS, type Brand, type Red } from "@/lib/marca";
-import { leerFuentes, urlPublica } from "@/lib/fuentes";
+import { DAILYDEV, leerFuentes, refDeX, urlPublica } from "@/lib/fuentes";
 import { analizarPendientes, borrarRef } from "@/lib/referencias";
 import { generarPosts } from "@/lib/generar";
 import { borrarPost, getPost, huecos, renderizar, siguienteHueco } from "@/lib/posts";
@@ -171,15 +171,43 @@ export async function estadoTopic(slug: string, id: number, estado: "nuevo" | "d
 export async function agregarFuente(slug: string, _: FormState, fd: FormData): Promise<FormState> {
   try {
     const b = marca(slug);
-    const url = texto(fd, "url");
-    if (!urlPublica(url)) return { error: "Pega la dirección del RSS (debe empezar con http)." };
+    const tipo = texto(fd, "tipo");
+    const valor = texto(fd, "valor");
+    let url: string;
+    let nombre = texto(fd, "nombre");
+    if (tipo === "rss") {
+      if (!urlPublica(valor)) return { error: "Pega la dirección del RSS (debe empezar con http)." };
+      url = valor;
+      nombre ||= new URL(valor).hostname.replace(/^www\./, "");
+    } else if (tipo === "dailydev") {
+      const que = texto(fd, "dailydev");
+      if (!(await getSecret("dailydev_token"))) return { error: "Primero agrega tu token de daily.dev en Ajustes." };
+      if (que === "tag") {
+        const tag = valor.replace(/^#/, "").toLowerCase();
+        if (!/^[a-z0-9.+#-]{1,40}$/.test(tag)) return { error: "Escribe el tag de daily.dev, por ejemplo “ai” o “react”." };
+        url = `tag/${tag}`;
+        nombre ||= `daily.dev: #${tag}`;
+      } else if (que in DAILYDEV) {
+        url = que;
+        nombre ||= `daily.dev: ${DAILYDEV[que as keyof typeof DAILYDEV]}`;
+      } else return { error: "Elige qué leer de daily.dev." };
+    } else if (tipo === "x") {
+      if (!(await getSecret("x_bearer"))) return { error: "Primero agrega el Bearer Token de X en Ajustes." };
+      const ref = refDeX(valor);
+      if (!ref) return { error: "Pega el enlace de una lista de X o escribe una cuenta, por ejemplo @usuario." };
+      url = ref;
+      nombre ||= ref.startsWith("lista/") ? `X: lista ${ref.slice(6)}` : `X: @${ref.slice(7)}`;
+    } else return { error: "Elige el tipo de fuente." };
     if (get("SELECT 1 FROM sources WHERE brand_id = ? AND url = ?", b.id, url)) return { error: "Esa fuente ya está agregada." };
-    const nombre = texto(fd, "nombre") || new URL(url).hostname.replace(/^www\./, "");
-    run("INSERT INTO sources (brand_id, nombre, url) VALUES (?, ?, ?)", b.id, nombre, url);
-    const r = await leerFuentes(b.id);
+    const id = Number(run("INSERT INTO sources (brand_id, nombre, tipo, url) VALUES (?, ?, ?, ?)", b.id, nombre, tipo, url).lastInsertRowid);
+    // X cobra por lectura: no se lee al agregar, solo cuando alguien lo pide.
+    if (tipo === "x") {
+      refresh();
+      return { ok: true, message: "Fuente de X agregada. Se lee cuando pulses “Leer”; cada lectura tiene costo." };
+    }
+    const r = await leerFuentes(b.id, id);
     refresh();
-    const err = r.errores.find((e) => e.startsWith(`${nombre}:`));
-    return err ? { error: `Fuente agregada, pero no se pudo leer. ${err}` } : { ok: true, message: `Fuente agregada: ${r.nuevos} topics nuevos.` };
+    return r.errores.length ? { error: `Fuente agregada, pero no se pudo leer. ${r.errores[0]}` } : { ok: true, message: `Fuente agregada: ${r.nuevos} topics nuevos.` };
   } catch (e) {
     return fallo(e);
   }
@@ -191,11 +219,27 @@ export async function quitarFuente(slug: string, id: number): Promise<FormState>
   return { ok: true, message: "Fuente quitada. Sus topics se conservan." };
 }
 
-export async function leerFuentesAhora(slug: string): Promise<FormState> {
-  const r = await leerFuentes(marca(slug).id);
+export async function leerFuentesAhora(slug: string, soloId?: number): Promise<FormState> {
+  const r = await leerFuentes(marca(slug).id, soloId);
   refresh();
   if (r.errores.length) return { error: `${r.nuevos} topics nuevos. No se pudo leer: ${r.errores.join(" · ")}` };
   return { ok: true, message: r.nuevos ? `${r.nuevos} topics nuevos.` : "Sin novedades en las fuentes." };
+}
+
+/** Lee todas las fuentes que no cobran por lectura (RSS y daily.dev). Las de X se leen una por una, con confirmación. */
+export async function leerGratis(slug: string): Promise<FormState> {
+  const b = marca(slug);
+  const ids = all<{ id: number }>("SELECT id FROM sources WHERE brand_id = ? AND activa = 1 AND tipo <> 'x'", b.id);
+  let nuevos = 0;
+  const errores: string[] = [];
+  for (const { id } of ids) {
+    const r = await leerFuentes(b.id, id);
+    nuevos += r.nuevos;
+    errores.push(...r.errores);
+  }
+  refresh();
+  if (errores.length) return { error: `${nuevos} topics nuevos. No se pudo leer: ${errores.join(" · ")}` };
+  return { ok: true, message: nuevos ? `${nuevos} topics nuevos.` : "Sin novedades en las fuentes." };
 }
 
 /* ---------- Generar ---------- */
@@ -430,6 +474,30 @@ export async function saveBlobToken(_: FormState, fd: FormData): Promise<FormSta
 
 export async function removeBlobToken(): Promise<FormState> {
   await deleteSecret("vercel_blob");
+  refresh();
+  return { ok: true, message: "Token borrado de este equipo." };
+}
+
+/* ---------- Tokens de fuentes ---------- */
+
+export async function saveSourceToken(cual: "dailydev_token" | "x_bearer", _: FormState, fd: FormData): Promise<FormState> {
+  const t = texto(fd, "token");
+  if (!t) return { error: "Pega el token." };
+  if (cual === "dailydev_token") {
+    // Una solicitud de prueba (cuenta contra la cuota de daily.dev).
+    const res = await fetch("https://api.daily.dev/public/v1/profile/", { headers: { Authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    if (!res) return { error: "No hubo conexión con daily.dev." };
+    if (res.status === 401 || res.status === 403) return { error: "daily.dev no aceptó ese token." };
+    if (!res.ok && res.status !== 429) return { error: `daily.dev respondió ${res.status}.` };
+  }
+  await setSecret(cual, t);
+  audit(operador(), "token_de_fuente_guardado", cual);
+  refresh();
+  return { ok: true, message: cual === "dailydev_token" ? "Token de daily.dev guardado y probado." : "Bearer Token de X guardado. No se probó, porque en X cada lectura cuesta." };
+}
+
+export async function removeSourceToken(cual: "dailydev_token" | "x_bearer"): Promise<FormState> {
+  await deleteSecret(cual);
   refresh();
   return { ok: true, message: "Token borrado de este equipo." };
 }

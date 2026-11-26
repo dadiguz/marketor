@@ -34,7 +34,7 @@ After `git pull`, run `npm run servicio -- actualizar`. Other commands: `estado`
 
 The repo ships with no brands. A brand is a package: a `.zip` with
 
-- `marca.md`: description, voice, what it can and cannot claim, colors, font names, optional content pillars, networks (language, days, time, approval), RSS sources and unused topics;
+- `marca.md`: description, voice, what it can and cannot claim, colors, font names, optional content pillars, networks (language, days, time, approval), sources and unused topics;
 - `logos/`: `logo.*` (for dark backgrounds), `logo-claro.*` (for light backgrounds), `isotipo.*`;
 - `fotos/`: the brand's own photos, with descriptive file names;
 - `fuentes/`: font files, only if the fonts are not on Google Fonts;
@@ -46,7 +46,8 @@ The repo ships with no brands. A brand is a package: a `.zip` with
 
 ## How it works
 
-- **Topics**: what to post about. Add them by hand or from RSS feeds. A topic can link to its source article; Claude then writes from that article instead of from memory.
+- **Topics**: what to post about. Add them by hand or from sources. A topic can link to its source article; Claude then writes from that article instead of from memory.
+- **Sources**: RSS from any blog or outlet (free), your daily.dev account (personal token; free accounts get 200 requests per 30 days), or an X list or account (your app's Bearer Token; X charges per post read). Tokens go in **Ajustes**. Sources are read only when you click **Leer**, never on their own.
 - **Referencias**: screenshots of posts you like. Claude reads each one once and uses its tone and structure as a style guide. They are never republished.
 - **Posts**: one per network, in that network's language. The image comes from fixed HTML templates filled with the brand's colors, fonts, logo and photos; Claude only writes the text that goes in them. Images are 1080×1350 JPEG; carousels also come as a PDF.
 - **Calendario**: each network has its posting days. New posts take the next free day.

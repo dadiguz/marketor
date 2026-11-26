@@ -150,4 +150,12 @@ ALTER TABLE posts ADD COLUMN publicado_por TEXT;
 ALTER TABLE posts ADD COLUMN intento_en TEXT;
 `,
   },
+  {
+    id: 3,
+    name: "fuentes_con_tipo",
+    sql: /* sql */ `
+-- Datos propios de cada fuente (por ejemplo, hasta qué post de X ya se leyó).
+ALTER TABLE sources ADD COLUMN datos_json TEXT NOT NULL DEFAULT '{}';
+`,
+  },
 ];

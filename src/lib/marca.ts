@@ -48,7 +48,10 @@ export const BrandDocSchema = z.object({
       }),
     )
     .default([]),
-  fuentes: z.array(z.object({ nombre: z.string().trim().min(1), url: z.string().trim().url() })).default([]),
+  /** rss: la dirección del feed. dailydev y x: una referencia como "bookmarks" o "lista/123" (ver lib/fuentes.ts). */
+  fuentes: z
+    .array(z.object({ nombre: z.string().trim().min(1), tipo: z.enum(["rss", "dailydev", "x"]).default("rss"), url: z.string().trim().min(1) }))
+    .default([]),
   topics: z
     .array(z.object({ titulo: z.string().trim().min(1), tipo: z.enum(["empresa", "actualidad", "opinion", "efemeride"]).default("actualidad"), url: z.string().trim().default(""), notas: z.string().trim().default("") }))
     .default([]),
@@ -100,7 +103,7 @@ export function toMarkdown(d: BrandDoc): string {
     ),
     "",
     "## Fuentes",
-    bullets(d.fuentes.map((f) => `${limpio(f.nombre)} [rss: ${f.url}]`)),
+    bullets(d.fuentes.map((f) => `${limpio(f.nombre)} [${f.tipo}: ${f.url}]`)),
     "",
     "## Topics",
     bullets(d.topics.map((t) => `${limpio(t.titulo)} [tipo: ${t.tipo}]${t.url ? ` [url: ${t.url}]` : ""}${t.notas ? ` [notas: ${limpio(t.notas)}]` : ""}`)),
@@ -118,7 +121,7 @@ export const PLANTILLA_MD = toMarkdown({
   si: ["Algo que la marca sí puede decir de sí misma (un servicio, una ubicación, un dato real)."],
   no: ["Algo que nunca debe afirmar (cifras sin respaldo, clientes sin permiso, promesas)."],
   pilares: [{ nombre: "Pilar opcional", descripcion: "tema del que la marca habla seguido" }],
-  fuentes: [{ nombre: "Blog de ejemplo", url: "https://ejemplo.com/rss.xml" }],
+  fuentes: [{ nombre: "Blog de ejemplo", tipo: "rss", url: "https://ejemplo.com/rss.xml" }],
   topics: [{ titulo: "Un tema del que quieres publicar", tipo: "actualidad", url: "", notas: "ángulo o datos a incluir" }],
 });
 
@@ -185,7 +188,8 @@ export function parseMarkdown(md: string): BrandDoc {
     }),
     fuentes: lista("fuentes").map((l) => {
       const { texto: nombre, tags } = conEtiquetas(l);
-      return { nombre: nombre || tags.rss, url: tags.rss ?? "" };
+      const tipo = (["rss", "dailydev", "x"] as const).find((t) => tags[t]) ?? "rss";
+      return { nombre: nombre || tags[tipo], tipo, url: tags[tipo] ?? "" };
     }),
     topics: lista("topics").map((l) => {
       const { texto: t, tags } = conEtiquetas(l);
@@ -240,7 +244,7 @@ export function leerDoc(b: Brand, conTopics = false): BrandDoc {
     no: facts.filter((f) => f.tipo === "no_afirmar").map((f) => f.afirmacion),
     pilares: all<{ nombre: string; descripcion: string }>("SELECT nombre, descripcion FROM pillars WHERE brand_id = ? ORDER BY id", b.id),
     redes: redesDe(b.id),
-    fuentes: all<{ nombre: string; url: string }>("SELECT nombre, url FROM sources WHERE brand_id = ? ORDER BY id", b.id),
+    fuentes: all<{ nombre: string; tipo: "rss" | "dailydev" | "x"; url: string }>("SELECT nombre, tipo, url FROM sources WHERE brand_id = ? ORDER BY id", b.id),
     topics: conTopics
       ? all<{ titulo: string; tipo: Tipo; url: string; notas: string }>("SELECT titulo, tipo, url, notas FROM topics WHERE brand_id = ? AND estado = 'nuevo' AND source_id IS NULL ORDER BY id", b.id)
       : [],
@@ -286,7 +290,7 @@ export function guardarDoc(d: BrandDoc, slugExistente?: string): { slug: string;
     const urls = new Set(d.fuentes.map((f) => f.url));
     for (const s of all<{ id: number; url: string }>("SELECT id, url FROM sources WHERE brand_id = ?", id)) if (!urls.has(s.url)) run("DELETE FROM sources WHERE id = ?", s.id);
     for (const f of d.fuentes) {
-      run("INSERT INTO sources (brand_id, nombre, url) VALUES (?, ?, ?) ON CONFLICT (brand_id, url) DO UPDATE SET nombre = excluded.nombre", id, f.nombre, f.url);
+      run("INSERT INTO sources (brand_id, nombre, tipo, url) VALUES (?, ?, ?, ?) ON CONFLICT (brand_id, url) DO UPDATE SET nombre = excluded.nombre, tipo = excluded.tipo", id, f.nombre, f.tipo, f.url);
     }
 
     // Topics del archivo: se agregan los que no existan ya con el mismo título.

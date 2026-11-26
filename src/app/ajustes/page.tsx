@@ -5,13 +5,15 @@ import { getSecret, mask } from "@/lib/secrets";
 import { dataDir } from "@/lib/paths";
 import { all } from "@/lib/db";
 import { PageTitle, Section, Badge, Fold } from "@/components/ui";
-import { ApiKeyForm, BlobForm, DatosButtons, OperadorForm } from "./forms";
+import { ApiKeyForm, BlobForm, DatosButtons, OperadorForm, SourceTokenForm } from "./forms";
 
 async function AjustesContent() {
   await io();
   const settings = readSettings();
   const key = await getSecret("anthropic_api_key");
   const blob = Boolean(await getSecret("vercel_blob"));
+  const dailydev = Boolean(await getSecret("dailydev_token"));
+  const xBearer = Boolean(await getSecret("x_bearer"));
   const uso = all<{ modelo: string; llamadas: number; costo: number }>(
     "SELECT modelo, COUNT(*) llamadas, SUM(costo_usd) costo FROM usage_log WHERE fecha >= date('now','-30 day') GROUP BY modelo ORDER BY costo DESC",
   );
@@ -36,6 +38,20 @@ async function AjustesContent() {
           Instagram no recibe el archivo de la imagen: la descarga de una dirección pública. Marketor sube la imagen a Vercel Blob justo antes de publicar y la borra al terminar. En Vercel crea un almacén Blob de acceso público y copia su token de lectura y escritura. Facebook no lo necesita.
         </p>
         <BlobForm hasToken={blob} />
+      </Section>
+
+      <Section title="daily.dev como fuente de topics" aside={dailydev ? <Badge tone="ok">Conectado</Badge> : <Badge>Sin conectar</Badge>}>
+        <p className="mb-3 text-sm text-ink-2">
+          Opcional. Crea un token personal en daily.dev (Ajustes → API) y pégalo aquí. Las cuentas gratis tienen 200 solicitudes cada 30 días; cada lectura de una fuente gasta una. Sin token también puedes usar el RSS de tus marcadores como fuente RSS.
+        </p>
+        <SourceTokenForm cual="dailydev_token" hasToken={dailydev} label="Token personal de daily.dev" />
+      </Section>
+
+      <Section title="X como fuente de topics" aside={xBearer ? <Badge tone="ok">Conectado</Badge> : <Badge>Sin conectar</Badge>}>
+        <p className="mb-3 text-sm text-ink-2">
+          Opcional y de paga. X cobra por cada post leído, con créditos que compras en su consola de desarrollador. Crea una app ahí y pega su Bearer Token. Marketor solo lee X cuando pulsas “Leer” en una fuente, y te muestra antes el costo estimado.
+        </p>
+        <SourceTokenForm cual="x_bearer" hasToken={xBearer} label="Bearer Token de la app de X" />
       </Section>
 
       <Section title="Redes">

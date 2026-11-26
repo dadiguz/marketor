@@ -14,7 +14,7 @@ import { dataDir } from "./paths";
  */
 const SERVICE = "Marketor";
 /** meta:<marca> guarda en JSON los tokens de Facebook e Instagram de esa marca. */
-export type SecretName = "anthropic_api_key" | "vercel_blob" | `meta:${string}`;
+export type SecretName = "anthropic_api_key" | "vercel_blob" | "dailydev_token" | "x_bearer" | `meta:${string}`;
 
 async function keyring() {
   try {

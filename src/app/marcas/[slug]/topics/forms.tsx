@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { agregarFuente, crearTopic, generar } from "@/app/actions";
 import { FormMessage, StatefulForm } from "@/components/client";
 
@@ -63,17 +64,48 @@ export function GenerarForm({ slug, topicId, redes }: { slug: string; topicId: n
   );
 }
 
-export function NuevaFuente({ slug }: { slug: string }) {
+const AYUDA: Record<string, { placeholder: string; nota: string }> = {
+  rss: { placeholder: "Dirección del RSS: https://…", nota: "Gratis. Sirve cualquier blog o medio, y también el RSS de tus marcadores de daily.dev." },
+  dailydev: { placeholder: "Tag (solo si eliges “Un tag”), por ejemplo ai", nota: "Usa tu token de daily.dev (Ajustes). Las cuentas gratis tienen 200 solicitudes cada 30 días; cada lectura gasta una." },
+  x: { placeholder: "Enlace de una lista de X, o una cuenta: @usuario", nota: "Usa el Bearer Token de tu app de X (Ajustes). X cobra por cada post leído, así que estas fuentes solo se leen cuando lo pides." },
+};
+
+export function NuevaFuente({ slug, dailydev }: { slug: string; dailydev: [string, string][] }) {
+  const [tipo, setTipo] = useState("rss");
+  const [que, setQue] = useState("bookmarks");
+  const sinValor = tipo === "dailydev" && que !== "tag";
   return (
-    <StatefulForm action={agregarFuente.bind(null, slug)} className="flex flex-wrap items-start gap-2">
+    <StatefulForm action={agregarFuente.bind(null, slug)} className="space-y-2">
       {(state, pending) => (
         <>
-          <label className="sr-only" htmlFor="f-nombre">Nombre de la fuente</label>
-          <input id="f-nombre" name="nombre" className="input w-44" placeholder="Nombre (opcional)" />
-          <label className="sr-only" htmlFor="f-url">Dirección del RSS</label>
-          <input id="f-url" name="url" type="url" className="input min-w-0 flex-1" placeholder="Dirección del RSS: https://…" required />
-          <button className="btn" disabled={pending}>{pending ? "Leyendo…" : "Agregar fuente"}</button>
-          <div className="w-full"><FormMessage state={state} /></div>
+          <div className="flex flex-wrap items-start gap-2">
+            <label className="sr-only" htmlFor="f-tipo">Tipo de fuente</label>
+            <select id="f-tipo" name="tipo" className="select w-36" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+              <option value="rss">RSS</option>
+              <option value="dailydev">daily.dev</option>
+              <option value="x">X</option>
+            </select>
+            {tipo === "dailydev" && (
+              <>
+                <label className="sr-only" htmlFor="f-dailydev">Qué leer de daily.dev</label>
+                <select id="f-dailydev" name="dailydev" className="select w-48" value={que} onChange={(e) => setQue(e.target.value)}>
+                  {dailydev.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  <option value="tag">Un tag</option>
+                </select>
+              </>
+            )}
+            {!sinValor && (
+              <>
+                <label className="sr-only" htmlFor="f-valor">{AYUDA[tipo].placeholder}</label>
+                <input id="f-valor" name="valor" className="input min-w-0 flex-1" placeholder={AYUDA[tipo].placeholder} required />
+              </>
+            )}
+            <label className="sr-only" htmlFor="f-nombre">Nombre de la fuente</label>
+            <input id="f-nombre" name="nombre" className="input w-44" placeholder="Nombre (opcional)" />
+            <button className="btn" disabled={pending}>{pending ? "Agregando…" : "Agregar fuente"}</button>
+          </div>
+          <p className="text-xs text-ink-3">{AYUDA[tipo].nota}</p>
+          <FormMessage state={state} />
         </>
       )}
     </StatefulForm>

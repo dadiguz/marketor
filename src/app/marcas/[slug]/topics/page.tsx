@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
 import { all } from "@/lib/db";
 import { REDES, redesDe, TIPOS } from "@/lib/marca";
+import { DAILYDEV, POR_LECTURA, X_USD_POR_POST } from "@/lib/fuentes";
 import { PageTitle, Section, Empty, Badge, Fold } from "@/components/ui";
 import { ActionButton } from "@/components/client";
-import { estadoTopic, leerFuentesAhora, quitarFuente } from "@/app/actions";
+import { estadoTopic, leerFuentesAhora, leerGratis as leerTodas, quitarFuente } from "@/app/actions";
 import { GenerarForm, NuevaFuente, NuevoTopic } from "./forms";
 
 type Topic = { id: number; titulo: string; notas: string; tipo: string; url: string; estado: string; creado_por: string; pilar: string | null; posts: number };
@@ -22,7 +23,9 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
   const nuevos = topics.filter((t) => t.estado === "nuevo");
   const otros = topics.filter((t) => t.estado !== "nuevo");
   const pilares = all<{ id: number; nombre: string }>("SELECT id, nombre FROM pillars WHERE brand_id = ? ORDER BY id", b.id);
-  const fuentes = all<{ id: number; nombre: string; url: string; ultima_lectura: string | null; ultimo_error: string | null }>("SELECT id, nombre, url, ultima_lectura, ultimo_error FROM sources WHERE brand_id = ? ORDER BY id", b.id);
+  const fuentes = all<{ id: number; nombre: string; tipo: string; url: string; ultima_lectura: string | null; ultimo_error: string | null }>("SELECT id, nombre, tipo, url, ultima_lectura, ultimo_error FROM sources WHERE brand_id = ? ORDER BY id", b.id);
+  const gratis = fuentes.filter((f) => f.tipo !== "x");
+  const TIPO_FUENTE: Record<string, string> = { rss: "RSS", dailydev: "daily.dev", x: "X" };
   const redes = redesDe(b.id).filter((r) => r.activa).map((r) => ({ red: r.red, nombre: REDES[r.red] }));
   const tipo = (t: string) => TIPOS[t as keyof typeof TIPOS] ?? t;
 
@@ -66,25 +69,35 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
       </Section>
 
       <Section
-        title={`Fuentes RSS (${fuentes.length})`}
-        aside={fuentes.length > 0 ? <ActionButton action={leerFuentesAhora.bind(null, b.slug)} className="btn btn-sm" pendingLabel="Leyendo…">Leer fuentes ahora</ActionButton> : undefined}
+        title={`Fuentes (${fuentes.length})`}
+        aside={gratis.length > 0 ? <ActionButton action={leerTodas.bind(null, b.slug)} className="btn btn-sm" pendingLabel="Leyendo…">Leer fuentes sin costo</ActionButton> : undefined}
       >
-        <p className="mb-3 text-sm text-ink-2">Cualquier blog o medio con RSS. Cada lectura trae como topics las 10 entradas más recientes que no tengas.</p>
+        <p className="mb-3 text-sm text-ink-2">
+          De aquí llegan topics solos: RSS de cualquier blog o medio, tu cuenta de daily.dev, o una lista o cuenta de X. Cada lectura trae hasta {POR_LECTURA} entradas nuevas por fuente. Nada se lee sin que lo pidas.
+        </p>
         {fuentes.length > 0 && (
           <ul className="card mb-4 divide-y divide-line">
             {fuentes.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">{f.nombre}</p>
-                  <p className="truncate text-xs text-ink-3">{f.url}</p>
-                  {f.ultimo_error ? <p className="text-xs text-bad">No se pudo leer: {f.ultimo_error}</p> : f.ultima_lectura && <p className="text-xs text-ink-3">Última lectura: {f.ultima_lectura} (UTC)</p>}
+                  <p className="flex items-center gap-2 font-medium"><Badge>{TIPO_FUENTE[f.tipo] ?? f.tipo}</Badge> {f.nombre}</p>
+                  <p className="truncate text-xs text-ink-3">{f.tipo === "rss" ? f.url : f.tipo === "x" ? `${f.url} · cada lectura cuesta hasta US$${(POR_LECTURA * X_USD_POR_POST).toFixed(2)} (estimado)` : f.url}</p>
+                  {f.ultimo_error ? <p className="text-xs text-bad">No se pudo leer: {f.ultimo_error}</p> : f.ultima_lectura ? <p className="text-xs text-ink-3">Última lectura: {f.ultima_lectura} (UTC)</p> : <p className="text-xs text-ink-3">Todavía no se ha leído.</p>}
                 </div>
+                <ActionButton
+                  action={leerFuentesAhora.bind(null, b.slug, f.id)}
+                  className="btn btn-sm"
+                  pendingLabel="Leyendo…"
+                  confirm={f.tipo === "x" ? `¿Leer “${f.nombre}” ahora? X cobra por cada post leído (hasta US$${(POR_LECTURA * X_USD_POR_POST).toFixed(2)} estimado).` : undefined}
+                >
+                  Leer
+                </ActionButton>
                 <ActionButton action={quitarFuente.bind(null, b.slug, f.id)} className="btn btn-sm btn-quiet" confirm={`¿Quitar la fuente “${f.nombre}”?`}>Quitar</ActionButton>
               </li>
             ))}
           </ul>
         )}
-        <NuevaFuente slug={b.slug} />
+        <NuevaFuente slug={b.slug} dailydev={Object.entries(DAILYDEV)} />
       </Section>
 
       {otros.length > 0 && (
