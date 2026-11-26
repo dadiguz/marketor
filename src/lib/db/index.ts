@@ -1,0 +1,87 @@
+import { DatabaseSync } from "node:sqlite";
+import { dbPath } from "../paths";
+import { migrations } from "./migrations";
+
+type Db = DatabaseSync;
+const g = globalThis as unknown as { __marketorDb?: Db; __marketorMigrated?: number };
+
+function migrate(db: Db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS _migrations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+  const applied = new Set(
+    (db.prepare("SELECT id FROM _migrations").all() as { id: number }[]).map((r) => r.id),
+  );
+  for (const m of migrations) {
+    if (applied.has(m.id)) continue;
+    db.exec("BEGIN");
+    try {
+      db.exec(m.sql);
+      db.prepare("INSERT INTO _migrations (id, name) VALUES (?, ?)").run(m.id, m.name);
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+}
+
+/** Conexión única por proceso. Las migraciones corren al abrir. */
+export function db(): Db {
+  if (!g.__marketorDb) {
+    const conn = new DatabaseSync(dbPath());
+    conn.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+    g.__marketorDb = conn;
+  }
+  // También con la conexión ya abierta (recargas en desarrollo): aplica migraciones nuevas.
+  if (g.__marketorMigrated !== migrations.length) {
+    migrate(g.__marketorDb);
+    g.__marketorMigrated = migrations.length;
+  }
+  return g.__marketorDb;
+}
+
+/** Cierra la conexión (para reemplazar el archivo de la base); la siguiente llamada a db() la reabre y migra. */
+export function closeDb() {
+  g.__marketorDb?.close();
+  g.__marketorDb = undefined;
+  g.__marketorMigrated = undefined;
+}
+
+export function tx<T>(fn: () => T): T {
+  const d = db();
+  d.exec("BEGIN");
+  try {
+    const r = fn();
+    d.exec("COMMIT");
+    return r;
+  } catch (e) {
+    d.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+// node:sqlite devuelve filas sin prototipo; React no las deja pasar a componentes de cliente.
+// Se copian a objetos normales aquí para que ninguna pantalla tenga que acordarse.
+export function all<T>(sql: string, ...params: SqlParam[]): T[] {
+  return db().prepare(sql).all(...params).map((r) => ({ ...r })) as T[];
+}
+export function get<T>(sql: string, ...params: SqlParam[]): T | undefined {
+  const r = db().prepare(sql).get(...params);
+  return (r ? { ...r } : undefined) as T | undefined;
+}
+export function run(sql: string, ...params: SqlParam[]) {
+  return db().prepare(sql).run(...params);
+}
+export type SqlParam = string | number | bigint | null | Uint8Array;
+
+export function audit(quien: string, que: string, detalle = "") {
+  run("INSERT INTO audit_log (quien, que, detalle) VALUES (?, ?, ?)", quien, que, detalle);
+}
+
+export const json = <T>(s: string | null | undefined, fallback: T): T => {
+  if (!s) return fallback;
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return fallback;
+  }
+};

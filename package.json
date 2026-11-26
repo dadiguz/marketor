@@ -1,0 +1,38 @@
+{
+  "name": "marketor",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 4331",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p 4331",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "servicio": "bash scripts/servicio.sh"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.10.0",
+    "@napi-rs/keyring": "^2.1.2",
+    "@vercel/blob": "^2.9.0",
+    "lucide-react": "1.66.0",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "sharp": "0.35.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

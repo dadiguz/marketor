@@ -1,0 +1,71 @@
+import type { ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
+
+export function PageTitle({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="mb-6">
+      <h1 className="font-serif text-4xl leading-tight tracking-tight">{children}</h1>
+      {sub && <div className="mt-2 max-w-2xl text-ink-2">{sub}</div>}
+    </div>
+  );
+}
+
+export function Section({ title, children, aside, id }: { title: string; children: ReactNode; aside?: ReactNode; id?: string }) {
+  return (
+    <section id={id} className="mb-10 scroll-mt-6">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 className="text-sm font-medium uppercase tracking-wider text-ink-2">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function Fold({ title, children, open }: { title: ReactNode; children: ReactNode; open?: boolean }) {
+  return (
+    <details className="group border-t border-line py-3" open={open}>
+      <summary className="flex items-center justify-between text-sm text-ink-2 hover:text-ink">
+        <span>{title}</span>
+        <ChevronRight size={16} strokeWidth={1.7} className="text-ink-3 transition group-open:rotate-90" aria-hidden />
+      </summary>
+      <div className="pt-3">{children}</div>
+    </details>
+  );
+}
+
+const TONES = {
+  neutral: "bg-[#f1efe8] text-ink-2",
+  ok: "bg-ok-soft text-ok",
+  bad: "bg-bad-soft text-bad",
+  warn: "bg-warn-soft text-warn",
+  accent: "bg-accent-soft text-accent",
+} as const;
+export type Tone = keyof typeof TONES;
+
+export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: Tone }) {
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}>{children}</span>;
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="rounded-xl border border-dashed border-line-strong px-5 py-8 text-center text-sm text-ink-2">{children}</p>;
+}
+
+/** Color de cada red, para distinguirlas en el calendario. Siempre va junto al nombre escrito. */
+export const RED_COLOR: Record<string, { bg: string; fg: string }> = {
+  linkedin: { bg: "#E1EAF5", fg: "#33568A" },
+  instagram: { bg: "#F7E1E6", fg: "#9A3D55" },
+  facebook: { bg: "#E3E6F5", fg: "#3B4A91" },
+  x: { bg: "#E7E8EB", fg: "#4B5160" },
+};
+const RED_NOMBRE: Record<string, string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook", x: "X" };
+
+export function RedChip({ red }: { red: string }) {
+  const s = RED_COLOR[red] ?? RED_COLOR.x;
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium" style={{ background: s.bg, color: s.fg }}>
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.fg }} aria-hidden="true" />
+      {RED_NOMBRE[red] ?? red}
+    </span>
+  );
+}

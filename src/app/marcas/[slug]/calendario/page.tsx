@@ -1,0 +1,104 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { marcaDe } from "@/lib/queries";
+import { estadoDe, listarPosts, postsEntre } from "@/lib/posts";
+import { redesDe, REDES } from "@/lib/marca";
+import { deIso, diaIso, hoy, iso, nombreMes, sumar } from "@/lib/fechas";
+import { PageTitle, Section, RED_COLOR } from "@/components/ui";
+import { AutoRefresh } from "@/components/client";
+import { PostCard } from "@/components/post-card";
+
+const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+
+async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/calendario">) {
+  const { slug } = await params;
+  const sp = await searchParams;
+  const b = await marcaDe(slug);
+  if (!b) notFound();
+  const mes = typeof sp.mes === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes) ? sp.mes : hoy().slice(0, 7);
+  const primero = `${mes}-01`;
+  const inicio = sumar(primero, 1 - diaIso(primero));
+  const d = deIso(primero);
+  const ultimo = iso(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+  const fin = sumar(ultimo, 7 - diaIso(ultimo));
+  const dias: string[] = [];
+  for (let f = inicio; f <= fin; f = sumar(f, 1)) dias.push(f);
+  const posts = postsEntre(b.id, inicio, fin);
+  const cadencia = redesDe(b.id).filter((r) => r.activa);
+  const sinFecha = listarPosts(b.id).filter((p) => !p.fecha && p.estado !== "publicado");
+  const base = `/marcas/${b.slug}`;
+  const otroMes = (n: number) => iso(new Date(d.getFullYear(), d.getMonth() + n, 1)).slice(0, 7);
+
+  return (
+    <>
+      {posts.some((p) => p.estado === "generando") && <AutoRefresh seconds={4} />}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <PageTitle sub="Para mover un post, ábrelo y cambia su fecha.">
+          {nombreMes(primero)}
+        </PageTitle>
+        <nav className="flex gap-2" aria-label="Cambiar de mes">
+          <Link href={`${base}/calendario?mes=${otroMes(-1)}`} className="btn">← Mes anterior</Link>
+          <Link href={`${base}/calendario`} className="btn">Hoy</Link>
+          <Link href={`${base}/calendario?mes=${otroMes(1)}`} className="btn">Mes siguiente →</Link>
+        </nav>
+      </div>
+
+      <div className="-mx-4 overflow-x-auto px-4 lg:-mx-0 lg:px-0">
+        <div className="card min-w-[760px] overflow-hidden">
+          <div className="grid grid-cols-7 border-b border-line bg-[#f5f3ec] text-xs font-medium uppercase tracking-wider text-ink-2">
+            {DIAS.map((x) => <div key={x} className="px-2 py-2">{x}</div>)}
+          </div>
+          <div className="grid grid-cols-7">
+            {dias.map((f) => {
+              const delDia = posts.filter((p) => p.fecha === f);
+              const fuera = f.slice(0, 7) !== mes;
+              const faltan = f >= hoy() ? cadencia.filter((r) => r.dias.includes(diaIso(f)) && !delDia.some((p) => p.red === r.red && p.estado !== "fallido")) : [];
+              return (
+                <div key={f} className={`min-h-28 border-b border-r border-line p-1.5 [&:nth-child(7n)]:border-r-0 ${fuera ? "bg-[#faf9f5] text-ink-3" : ""}`}>
+                  <div className="mb-1 flex items-center justify-between px-0.5">
+                    <span className={`text-xs ${f === hoy() ? "rounded-full bg-accent px-1.5 py-0.5 font-medium text-white" : ""}`}>
+                      {f === hoy() ? `Hoy ${deIso(f).getDate()}` : deIso(f).getDate()}
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    {delDia.map((p) => {
+                      const e = estadoDe(p);
+                      const c = RED_COLOR[p.red] ?? RED_COLOR.x;
+                      return (
+                        <Link key={p.id} href={`${base}/posts/${p.id}`} className="block rounded-md px-1.5 py-1 text-[11px] leading-snug hover:brightness-95" style={{ background: c.bg, color: c.fg }}>
+                          <span className="font-medium">{REDES[p.red]} {p.hora ?? ""}</span>
+                          <span className="block truncate">{p.titulo || "Sin título"}</span>
+                          <span className="block opacity-80">{e.label}</span>
+                        </Link>
+                      );
+                    })}
+                    {faltan.map((r) => (
+                      <div key={r.red} className="rounded-md border border-dashed border-line-strong px-1.5 py-1 text-[11px] text-ink-3">Falta {REDES[r.red]}</div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {sinFecha.length > 0 && (
+        <div className="mt-10">
+          <Section title={`Sin fecha (${sinFecha.length})`}>
+            <div className="space-y-3">{sinFecha.map((p) => <PostCard key={p.id} slug={b.slug} post={p} />)}</div>
+          </Section>
+        </div>
+      )}
+    </>
+  );
+}
+
+export default function Page(props: PageProps<"/marcas/[slug]/calendario">) {
+  return (
+    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+      <Contenido {...props} />
+    </Suspense>
+  );
+}

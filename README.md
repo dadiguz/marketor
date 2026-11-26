@@ -1,0 +1,64 @@
+# Marketor
+
+A local tool for planning social media posts. You load a brand (voice, colors, logos, photos), give it topics, and it drafts one post per network with a branded image. You review, approve and schedule them on a calendar.
+
+The interface is in Spanish. Everything runs on your computer. Your brand, your posts and your keys never go into this repository.
+
+## What you need
+
+- Node.js 22.13 or newer
+- Google Chrome (it turns the post templates into images)
+- A Claude API key (from console.anthropic.com), for drafting posts and reading reference screenshots
+
+## Setup
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://127.0.0.1:4331 and:
+
+1. **Ajustes → API key de Claude**: paste your key. It is checked and saved in your system keychain.
+2. **Inicio → Importar una marca**: import a brand package, or create a brand and fill it in.
+
+## Keep it running (Mac)
+
+```bash
+npm run servicio -- instalar
+```
+
+After `git pull`, run `npm run servicio -- actualizar`. Other commands: `estado`, `logs`, `reiniciar`, `desinstalar`. On Windows or Linux use `npm run build && npm start`.
+
+## Brands
+
+The repo ships with no brands. A brand is a package: a `.zip` with
+
+- `marca.md`: description, voice, what it can and cannot claim, colors, font names, optional content pillars, networks (language, days, time, approval), RSS sources and unused topics;
+- `logos/`: `logo.*` (for dark backgrounds), `logo-claro.*` (for light backgrounds), `isotipo.*`;
+- `fotos/`: the brand's own photos, with descriptive file names;
+- `fuentes/`: font files, only if the fonts are not on Google Fonts;
+- `referencias/` and `referencias.json`: reference screenshots and what Claude read from them.
+
+- **Import**: on the home page, choose the `.zip` (or just a `marca.md`) and click **Importar marca**. Importing again updates the brand and keeps its posts.
+- **Start from scratch**: click **Descargar plantilla marca.md**, fill it in and import it, or create the brand in the app.
+- **Share**: on **Marca y redes**, click **Exportar marca (.zip)**. The package has no posts.
+
+## How it works
+
+- **Topics**: what to post about. Add them by hand or from RSS feeds. A topic can link to its source article; Claude then writes from that article instead of from memory.
+- **Referencias**: screenshots of posts you like. Claude reads each one once and uses its tone and structure as a style guide. They are never republished.
+- **Posts**: one per network, in that network's language. The image comes from fixed HTML templates filled with the brand's colors, fonts, logo and photos; Claude only writes the text that goes in them. Images are 1080×1350 JPEG; carousels also come as a PDF.
+- **Calendario**: each network has its posting days. New posts take the next free day.
+- **Pendientes**: what needs doing today, in order.
+
+## Publishing
+
+- **Facebook and Instagram**: connected per brand in **Marca y redes**, with your own Meta app (the page shows the steps). You paste the App ID, the App Secret and a user token from the Graph API Explorer; Marketor keeps the page token in your keychain. Approved posts get a **Publicar ahora** button. Automatic publishing is off until you turn it on per network; then approved posts go out at their date and time while the app is running. A post more than a day late is not published on its own.
+- **Instagram needs public image hosting**: it downloads the image from a public URL. Create a public Vercel Blob store and paste its read-write token in **Ajustes**. Images are uploaded right before publishing and deleted afterwards.
+- **The Meta app must be in Live mode**, or only people with a role on the app can see the posts.
+- **LinkedIn and X**: manual for now. Download the post package (images, carousel PDF and text), post it, and mark it as published.
+
+## Where your data lives
+
+Outside the repo, in `~/.marketor` (Mac/Linux) or `%APPDATA%\Marketor` (Windows): the database, the brand files and the post images. The Claude key and the network tokens are stored in the system keychain. **Ajustes → Exportar todo** downloads everything except keys and tokens as one `.zip`, and **Importar todo** restores it on another machine.

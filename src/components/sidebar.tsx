@@ -1,0 +1,143 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { SidebarBrand } from "@/lib/queries";
+import { AppLogo } from "./logo";
+import { CalendarDays, Check, ChevronDown, House, Images, Lightbulb, ListChecks, Menu, Palette, Plus, Settings, SquarePen } from "lucide-react";
+
+const ic = { size: 18, strokeWidth: 1.6, "aria-hidden": true } as const;
+
+const LAST = "ultima-marca";
+const readLast = () => {
+  try {
+    return localStorage.getItem(LAST);
+  } catch {
+    return null;
+  }
+};
+const subscribeLast = (cb: () => void) => {
+  window.addEventListener(LAST, cb);
+  return () => window.removeEventListener(LAST, cb);
+};
+const writeLast = (slug: string) => {
+  try {
+    if (localStorage.getItem(LAST) === slug) return;
+    localStorage.setItem(LAST, slug);
+    window.dispatchEvent(new Event(LAST));
+  } catch {
+    /* sin almacenamiento */
+  }
+};
+
+function Item({ href, icon, label, active, count, tone, onNavigate }: { href: string; icon: ReactNode; label: string; active: boolean; count?: number; tone?: "accent"; onNavigate?: () => void }) {
+  return (
+    <Link
+      href={href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${active ? "bg-surface font-medium text-ink shadow-[0_0_0_1px_var(--line)]" : "text-ink-2 hover:bg-[#efede5] hover:text-ink"}`}
+    >
+      <span className={active ? "text-accent" : "text-ink-3"}>{icon}</span>
+      <span className="flex-1 truncate">{label}</span>
+      {count ? <span className={`rounded-full px-1.5 text-xs ${tone === "accent" ? "bg-accent text-white" : "bg-[#e9e6dc] text-ink-2"}`}>{count}</span> : null}
+    </Link>
+  );
+}
+
+export function Sidebar({ brands }: { brands: SidebarBrand[] }) {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false); // cajón en pantallas angostas
+  const [picker, setPicker] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const fromPath = pathname.match(/^\/marcas\/([^/]+)/)?.[1];
+  // Última marca abierta: así Ajustes o Inicio siguen mostrando el menú de esa marca.
+  const last = useSyncExternalStore(subscribeLast, readLast, () => null);
+  const slugActual = fromPath ? decodeURIComponent(fromPath) : last;
+  const actual = brands.find((b) => b.slug === slugActual) ?? brands[0];
+
+  useEffect(() => {
+    if (fromPath) writeLast(decodeURIComponent(fromPath));
+  }, [fromPath]);
+
+  useEffect(() => {
+    if (!picker) return;
+    const close = (e: MouseEvent) => !pickerRef.current?.contains(e.target as Node) && setPicker(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [picker]);
+
+  const cerrar = () => setOpen(false);
+  const base = actual ? `/marcas/${actual.slug}` : "";
+  const is = (p: string) => pathname === p;
+  const starts = (p: string) => pathname.startsWith(p);
+
+  const contenido = (
+    <div className="flex h-full flex-col gap-6 px-3 py-5">
+      <Link href="/" onClick={cerrar} className="flex items-center gap-2.5 px-3 font-serif text-2xl tracking-tight text-ink">
+        <AppLogo size={26} />
+        Marketor
+      </Link>
+
+      {brands.length > 0 && (
+        <div ref={pickerRef} className="relative">
+          <span className="mb-1 block px-3 text-[11px] font-medium uppercase tracking-wider text-ink-3">Marca</span>
+          <button type="button" onClick={() => setPicker((v) => !v)} aria-expanded={picker} className="flex w-full items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-sm hover:border-line-strong">
+            <span className="flex-1 truncate font-medium">{actual?.nombre}</span>
+            <ChevronDown size={14} strokeWidth={1.8} className="text-ink-3" aria-hidden />
+          </button>
+          {picker && (
+            <div className="absolute inset-x-0 top-full z-50 mt-1 rounded-xl border border-line bg-surface p-1 shadow-lg">
+              {brands.map((b) => (
+                <Link key={b.slug} href={`/marcas/${b.slug}`} onClick={() => { setPicker(false); cerrar(); }} className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-[#f3f1ea] ${b.slug === actual?.slug ? "font-medium" : ""}`}>
+                  <span className="flex-1 truncate">{b.nombre}</span>
+                  {b.slug === actual?.slug && <Check size={15} strokeWidth={2} className="text-accent" aria-hidden />}
+                </Link>
+              ))}
+              <div className="my-1 border-t border-line" />
+              <Link href="/#nueva" onClick={() => { setPicker(false); cerrar(); }} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-ink-2 hover:bg-[#f3f1ea]">
+                <Plus {...ic} /> Nueva marca o importar
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
+
+      {actual && (
+        <nav className="space-y-0.5" aria-label={`Secciones de ${actual.nombre}`}>
+          <Item href={base} icon={<ListChecks {...ic} />} label="Pendientes" active={is(base)} count={actual.hoy || undefined} tone="accent" onNavigate={cerrar} />
+          <Item href={`${base}/calendario`} icon={<CalendarDays {...ic} />} label="Calendario" active={starts(`${base}/calendario`)} onNavigate={cerrar} />
+          <Item href={`${base}/posts`} icon={<SquarePen {...ic} />} label="Posts" active={starts(`${base}/posts`)} count={actual.borradores || undefined} tone="accent" onNavigate={cerrar} />
+          <Item href={`${base}/topics`} icon={<Lightbulb {...ic} />} label="Topics" active={starts(`${base}/topics`)} count={actual.topics || undefined} onNavigate={cerrar} />
+          <Item href={`${base}/referencias`} icon={<Images {...ic} />} label="Referencias" active={starts(`${base}/referencias`)} onNavigate={cerrar} />
+          <Item href={`${base}/marca`} icon={<Palette {...ic} />} label="Marca y redes" active={starts(`${base}/marca`)} onNavigate={cerrar} />
+        </nav>
+      )}
+
+      <nav className="mt-auto space-y-0.5 border-t border-line pt-4" aria-label="General">
+        <Item href="/" icon={<House {...ic} />} label="Todas las marcas" active={is("/")} onNavigate={cerrar} />
+        <Item href="/ajustes" icon={<Settings {...ic} />} label="Ajustes" active={starts("/ajustes")} onNavigate={cerrar} />
+      </nav>
+    </div>
+  );
+
+  return (
+    <>
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 border-r border-line bg-[#f5f3ec] lg:block">{contenido}</aside>
+      <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur lg:hidden">
+        <button type="button" className="btn btn-quiet btn-icon" aria-label="Abrir menú" onClick={() => setOpen(true)}>
+          <Menu {...ic} />
+        </button>
+        <Link href="/" className="flex items-center gap-2 font-serif text-xl tracking-tight"><AppLogo size={22} />Marketor</Link>
+        {actual && <span className="truncate text-sm text-ink-2">· {actual.nombre}</span>}
+      </div>
+      {open && (
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menú">
+          <button type="button" className="absolute inset-0 bg-black/20" aria-label="Cerrar menú" onClick={cerrar} />
+          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-line bg-[#f5f3ec] shadow-lg">{contenido}</aside>
+        </div>
+      )}
+    </>
+  );
+}

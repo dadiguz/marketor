@@ -1,0 +1,435 @@
+"use server";
+
+import fs from "node:fs";
+import path from "node:path";
+import { redirect } from "next/navigation";
+import { refresh } from "next/cache";
+import { all, audit, get, run } from "@/lib/db";
+import { operador, readSettings, SettingsSchema, writeSettings } from "@/lib/profile";
+import { deleteSecret, getSecret, setSecret } from "@/lib/secrets";
+import { validateApiKey } from "@/lib/llm";
+import { carpetaMarca } from "@/lib/paths";
+import { esFecha, fechaLarga, hoy } from "@/lib/fechas";
+import { slugify } from "@/lib/text";
+import { BrandDocSchema, borrarMarca, docVacio, getBrand, guardarDoc, leerDoc, REDES, redesDe, TIPOS, type Brand, type Red } from "@/lib/marca";
+import { leerFuentes, urlPublica } from "@/lib/fuentes";
+import { analizarPendientes, borrarRef } from "@/lib/referencias";
+import { generarPosts } from "@/lib/generar";
+import { borrarPost, getPost, huecos, renderizar, siguienteHueco } from "@/lib/posts";
+import { DisenoSchema, disenoDe } from "@/lib/plantillas";
+import { conexionDe, desconectar, guardarAuto, guardarConexion, paginasDe, puedePublicar } from "@/lib/meta";
+import { probarAlmacen } from "@/lib/almacen";
+import { publicar } from "@/lib/agenda";
+
+export type FormState = { ok?: boolean; error?: string; message?: string } | null;
+
+const texto = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+const lineas = (fd: FormData, k: string) => texto(fd, k).split(/\r?\n/).map((l) => l.replace(/^\s*[-*]\s*/, "").trim()).filter(Boolean);
+const esRed = (r: string): r is Red => r in REDES;
+const fallo = (e: unknown): FormState => ({ error: e instanceof Error ? e.message : String(e) });
+
+function marca(slug: string): Brand {
+  const b = getBrand(slug);
+  if (!b) throw new Error("Marca no encontrada.");
+  return b;
+}
+
+/* ---------- Ajustes ---------- */
+
+export async function saveApiKey(_: FormState, fd: FormData): Promise<FormState> {
+  const key = texto(fd, "apiKey");
+  if (!key) return { error: "Pega tu API key." };
+  const v = await validateApiKey(key);
+  if (!v.ok) return { error: v.error };
+  const where = await setSecret("anthropic_api_key", key);
+  audit(operador(), "api_key_guardada", where);
+  refresh();
+  return { ok: true, message: where === "llavero" ? "Conectada. Guardada en el llavero del sistema." : "Conectada. Guardada en un archivo cifrado (no hay llavero disponible)." };
+}
+
+export async function removeApiKey(): Promise<FormState> {
+  await deleteSecret("anthropic_api_key");
+  audit(operador(), "api_key_borrada");
+  refresh();
+  return { ok: true, message: "Llave borrada de este equipo." };
+}
+
+export async function saveSettings(_: FormState, fd: FormData): Promise<FormState> {
+  const parsed = SettingsSchema.safeParse({ ...readSettings(), operador: texto(fd, "operador") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  writeSettings(parsed.data);
+  refresh();
+  return { ok: true, message: "Ajustes guardados." };
+}
+
+/* ---------- Marca ---------- */
+
+export async function crearMarca(_: FormState, fd: FormData): Promise<FormState> {
+  const nombre = texto(fd, "nombre");
+  if (!nombre) return { error: "Escribe el nombre de la marca." };
+  if (getBrand(slugify(nombre))) return { error: "Ya existe una marca con ese nombre." };
+  const { slug } = guardarDoc(docVacio(nombre));
+  audit(operador(), "marca_creada", slug);
+  redirect(`/marcas/${slug}/marca`);
+}
+
+export async function guardarMarca(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const actual = leerDoc(b);
+    const parsed = BrandDocSchema.safeParse({
+      ...actual,
+      nombre: texto(fd, "nombre"),
+      descripcion: texto(fd, "descripcion"),
+      voz: texto(fd, "voz"),
+      sitio: texto(fd, "sitio"),
+      colores: Object.fromEntries(Object.keys(actual.colores).map((k) => [k, texto(fd, `color_${k}`)])),
+      fuenteTitulos: texto(fd, "fuenteTitulos"),
+      fuenteTexto: texto(fd, "fuenteTexto"),
+      si: lineas(fd, "si"),
+      no: lineas(fd, "no"),
+      pilares: lineas(fd, "pilares").map((l) => {
+        const i = l.indexOf(":");
+        return i < 0 ? { nombre: l, descripcion: "" } : { nombre: l.slice(0, i).trim(), descripcion: l.slice(i + 1).trim() };
+      }),
+    });
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    guardarDoc(parsed.data, slug);
+    audit(operador(), "marca_guardada", slug);
+    refresh();
+    return { ok: true, message: "Marca guardada." };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function guardarRedes(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const parsed = BrandDocSchema.safeParse({
+      ...leerDoc(b),
+      redes: (Object.keys(REDES) as Red[]).map((red) => ({
+        red,
+        activa: fd.get(`${red}_activa`) === "on",
+        idioma: texto(fd, `${red}_idioma`) || "es",
+        dias: [1, 2, 3, 4, 5, 6, 7].filter((d) => fd.get(`${red}_dia_${d}`) === "on"),
+        hora: texto(fd, `${red}_hora`) || "10:00",
+        aprobacion: texto(fd, `${red}_aprobacion`) !== "automatica",
+      })),
+    });
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    guardarDoc(parsed.data, slug);
+    audit(operador(), "redes_guardadas", slug);
+    refresh();
+    return { ok: true, message: "Redes guardadas." };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function borrarArchivo(slug: string, carpeta: "logos" | "fotos" | "fuentes", nombre: string): Promise<FormState> {
+  marca(slug);
+  if (nombre.includes("/") || nombre.includes("\\") || nombre.startsWith(".")) return { error: "Nombre no válido." };
+  fs.rmSync(path.join(carpetaMarca(slug, carpeta), nombre), { force: true });
+  refresh();
+  return { ok: true, message: `Se quitó ${nombre}.` };
+}
+
+export async function eliminarMarca(slug: string): Promise<FormState> {
+  borrarMarca(slug);
+  await deleteSecret(`meta:${slug}`);
+  audit(operador(), "marca_eliminada", slug);
+  redirect("/");
+}
+
+/* ---------- Topics y fuentes ---------- */
+
+export async function crearTopic(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const titulo = texto(fd, "titulo");
+    const url = texto(fd, "url");
+    const tipo = texto(fd, "tipo");
+    if (!titulo) return { error: "Escribe el tema." };
+    if (url && !urlPublica(url)) return { error: "El enlace debe ser una dirección pública que empiece con http." };
+    if (!(tipo in TIPOS)) return { error: "Elige un tipo de post." };
+    const pilar = Number(fd.get("pilar")) || null;
+    run("INSERT INTO topics (brand_id, titulo, notas, tipo, pillar_id, url, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?)", b.id, titulo.slice(0, 200), texto(fd, "notas"), tipo, pilar, url, operador());
+    refresh();
+    return { ok: true, message: `Topic agregado: “${titulo.slice(0, 60)}”.` };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function estadoTopic(slug: string, id: number, estado: "nuevo" | "descartado"): Promise<FormState> {
+  run("UPDATE topics SET estado = ? WHERE id = ? AND brand_id = ?", estado, id, marca(slug).id);
+  refresh();
+  return { ok: true, message: estado === "descartado" ? "Topic descartado." : "Topic restaurado." };
+}
+
+export async function agregarFuente(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const url = texto(fd, "url");
+    if (!urlPublica(url)) return { error: "Pega la dirección del RSS (debe empezar con http)." };
+    if (get("SELECT 1 FROM sources WHERE brand_id = ? AND url = ?", b.id, url)) return { error: "Esa fuente ya está agregada." };
+    const nombre = texto(fd, "nombre") || new URL(url).hostname.replace(/^www\./, "");
+    run("INSERT INTO sources (brand_id, nombre, url) VALUES (?, ?, ?)", b.id, nombre, url);
+    const r = await leerFuentes(b.id);
+    refresh();
+    const err = r.errores.find((e) => e.startsWith(`${nombre}:`));
+    return err ? { error: `Fuente agregada, pero no se pudo leer. ${err}` } : { ok: true, message: `Fuente agregada: ${r.nuevos} topics nuevos.` };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function quitarFuente(slug: string, id: number): Promise<FormState> {
+  run("DELETE FROM sources WHERE id = ? AND brand_id = ?", id, marca(slug).id);
+  refresh();
+  return { ok: true, message: "Fuente quitada. Sus topics se conservan." };
+}
+
+export async function leerFuentesAhora(slug: string): Promise<FormState> {
+  const r = await leerFuentes(marca(slug).id);
+  refresh();
+  if (r.errores.length) return { error: `${r.nuevos} topics nuevos. No se pudo leer: ${r.errores.join(" · ")}` };
+  return { ok: true, message: r.nuevos ? `${r.nuevos} topics nuevos.` : "Sin novedades en las fuentes." };
+}
+
+/* ---------- Generar ---------- */
+
+const SIN_LLAVE = "Falta conectar Claude. Pega tu API key en Ajustes y vuelve a intentarlo.";
+
+export async function generar(slug: string, topicId: number, _: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const redes = (Object.keys(REDES) as Red[]).filter((r) => fd.get(`red_${r}`) === "on");
+    if (!redes.length) return { error: "Marca al menos una red." };
+    if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
+    const ids = generarPosts(b, topicId, redes, operador());
+    audit(operador(), "posts_generados", `topic ${topicId}: ${redes.join(", ")}`);
+    refresh();
+    return { ok: true, message: `Generando ${ids.length} post(s). Aparecen en Posts en menos de un minuto.` };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/** Llena los días de la próxima semana que tocan según la cadencia, con los topics sin usar más recientes. */
+export async function llenarSemana(slug: string): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const faltan = huecos(b.id, 7).filter((h) => h.fecha > hoy());
+    if (!faltan.length) return { ok: true, message: "La próxima semana ya está completa." };
+    if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
+    const topics = all<{ id: number }>("SELECT id FROM topics WHERE brand_id = ? AND estado = 'nuevo' ORDER BY id DESC LIMIT ?", b.id, faltan.length);
+    if (!topics.length) return { error: `Hay ${faltan.length} día(s) sin post, pero no quedan topics sin usar. Agrega topics primero.` };
+    faltan.slice(0, topics.length).forEach((h, i) => generarPosts(b, topics[i].id, [h.red], operador()));
+    audit(operador(), "semana_llenada", `${topics.length} posts`);
+    refresh();
+    const resto = faltan.length - topics.length;
+    return { ok: true, message: `Generando ${topics.length} post(s).${resto > 0 ? ` Faltaron topics para ${resto} día(s).` : ""}` };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/* ---------- Posts ---------- */
+
+export async function crearPostManual(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  const b = marca(slug);
+  const red = texto(fd, "red");
+  if (!esRed(red)) return { error: "Elige una red." };
+  const cfg = redesDe(b.id).find((r) => r.red === red);
+  const hueco = siguienteHueco(b.id, red);
+  const id = Number(
+    run(
+      "INSERT INTO posts (brand_id, red, idioma, tipo, titulo, diseno_json, fecha, hora, creado_por) VALUES (?, ?, ?, 'empresa', 'Post nuevo', ?, ?, ?, ?)",
+      b.id, red, cfg?.idioma ?? "es", JSON.stringify(DisenoSchema.parse({ titular: "Escribe aquí el *titular*" })), hueco?.fecha ?? null, hueco?.hora ?? null, operador(),
+    ).lastInsertRowid,
+  );
+  try {
+    await renderizar(id, b);
+  } catch {
+    /* sin Chrome: el post queda sin imagen y el editor lo avisa */
+  }
+  redirect(`/marcas/${slug}/posts/${id}`);
+}
+
+export async function guardarPost(slug: string, id: number, _: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const p = getPost(id);
+    if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
+    if (p.estado === "generando") return { error: "Espera a que termine de generarse." };
+    const fecha = texto(fd, "fecha");
+    const hora = texto(fd, "hora");
+    if (fecha && !esFecha(fecha)) return { error: "La fecha no es válida." };
+    if (hora && !/^\d{2}:\d{2}$/.test(hora)) return { error: "La hora no es válida." };
+    const tipo = texto(fd, "tipo");
+    if (!(tipo in TIPOS)) return { error: "Elige un tipo de post." };
+    const laminas = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ titulo: texto(fd, `lamina_titulo_${i}`), texto: texto(fd, `lamina_texto_${i}`) })).filter((l) => l.titulo);
+    const diseno = DisenoSchema.safeParse({
+      plantilla: texto(fd, "plantilla"),
+      etiqueta: texto(fd, "etiqueta"),
+      titular: texto(fd, "titular"),
+      cuerpo: texto(fd, "cuerpo"),
+      foto: texto(fd, "foto"),
+      laminas,
+      cierre: texto(fd, "cierre"),
+    });
+    if (!diseno.success) return { error: `Imagen: ${diseno.error.issues[0].message} (${diseno.error.issues[0].path.join(" › ")})` };
+    if (diseno.data.plantilla === "carrusel" && laminas.length < 2) return { error: "Un carrusel necesita al menos 2 láminas con título." };
+    if (diseno.data.plantilla === "foto" && !diseno.data.foto) return { error: "Elige una foto para esa plantilla." };
+    const cambioImagen = JSON.stringify(diseno.data) !== JSON.stringify(disenoDe(p.diseno_json)) || p.imagenes === 0;
+    run(
+      "UPDATE posts SET titulo = ?, copy = ?, tipo = ?, pillar_id = ?, fecha = ?, hora = ?, diseno_json = ?, actualizado_en = datetime('now') WHERE id = ?",
+      texto(fd, "titulo").slice(0, 80) || "Sin título", texto(fd, "copy"), tipo, Number(fd.get("pilar")) || null, fecha || null, fecha ? hora || "10:00" : null, JSON.stringify(diseno.data), id,
+    );
+    if (cambioImagen) await renderizar(id, b, diseno.data);
+    audit(operador(), "post_editado", String(id));
+    refresh();
+    return { ok: true, message: cambioImagen ? "Guardado. La imagen se volvió a generar." : "Guardado." };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function cambiarEstado(slug: string, id: number, a: "aprobado" | "borrador" | "publicado"): Promise<FormState> {
+  const b = marca(slug);
+  const p = getPost(id);
+  if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
+  if (p.estado === "generando") return { error: "Espera a que termine de generarse." };
+  if (a === "aprobado") {
+    if (!p.copy.trim()) return { error: "No se puede aprobar: el post no tiene texto." };
+    if (!p.imagenes) return { error: "No se puede aprobar: el post no tiene imagen. Guárdalo para generarla." };
+    run("UPDATE posts SET estado = 'aprobado', aprobado_por = ?, error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", operador(), id);
+  } else if (a === "publicado") {
+    run("UPDATE posts SET estado = 'publicado', publicado_en = datetime('now','localtime'), publicado_por = ?, fecha = COALESCE(fecha, ?), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", `${operador()} (a mano)`, hoy(), id);
+  } else {
+    run("UPDATE posts SET estado = 'borrador', aprobado_por = NULL, publicado_en = NULL, publicado_por = NULL, enlace = NULL, error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", id);
+  }
+  audit(operador(), `post_${a}`, String(id));
+  refresh();
+  const fresco = getPost(id)!;
+  return {
+    ok: true,
+    message:
+      a === "aprobado" ? (fresco.fecha ? `Aprobado y agendado: ${fechaLarga(fresco.fecha)} a las ${fresco.hora}.` : "Aprobado. Ponle fecha para agendarlo.") : a === "publicado" ? "Marcado como publicado." : "Regresó a borrador.",
+  };
+}
+
+/** Vuelve a pedirle el post a Claude con el mismo topic, red y fecha. */
+export async function regenerar(slug: string, id: number): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const p = getPost(id);
+    if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
+    if (!p.topic_id) return { error: "Este post no viene de un topic; edítalo a mano." };
+    if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
+    const [nuevo] = generarPosts(b, p.topic_id, [p.red], operador());
+    run("UPDATE posts SET fecha = ?, hora = ? WHERE id = ?", p.fecha, p.hora, nuevo);
+    borrarPost(id);
+    redirect(`/marcas/${slug}/posts/${nuevo}`);
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e) throw e; // redirect
+    return fallo(e);
+  }
+}
+
+export async function eliminarPost(slug: string, id: number): Promise<FormState> {
+  const p = getPost(id);
+  if (p && p.brand_id === marca(slug).id) {
+    borrarPost(id);
+    audit(operador(), "post_eliminado", String(id));
+  }
+  redirect(`/marcas/${slug}/posts`);
+}
+
+/* ---------- Referencias ---------- */
+
+export async function leerReferencias(slug: string): Promise<FormState> {
+  const b = marca(slug);
+  const n = analizarPendientes(b.id, slug);
+  refresh();
+  return n ? { ok: true, message: `Leyendo ${n} referencia(s) con Claude.` } : { ok: true, message: "Todas las referencias ya están leídas." };
+}
+
+export async function quitarReferencia(slug: string, id: number): Promise<FormState> {
+  borrarRef(marca(slug).id, slug, id);
+  refresh();
+  return { ok: true, message: "Referencia quitada." };
+}
+
+/* ---------- Publicación ---------- */
+
+export async function publicarAhora(slug: string, id: number): Promise<FormState> {
+  const b = marca(slug);
+  const p = getPost(id);
+  if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
+  const r = await publicar(id, operador());
+  refresh();
+  return r.ok ? { ok: true, message: "Publicado." } : { error: r.error };
+}
+
+/** Paso 1: valida las credenciales y, si solo hay una página, la conecta; si hay varias, pide elegir con "pagina". */
+export async function conectarMeta(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const appId = texto(fd, "appId");
+    const appSecret = texto(fd, "appSecret");
+    const token = texto(fd, "token");
+    if (!/^\d{5,}$/.test(appId)) return { error: "El App ID son solo números." };
+    if (!appSecret || !token) return { error: "Pega el App Secret y el token de usuario." };
+    const { userToken, paginas } = await paginasDe(appId, appSecret, token);
+    if (!paginas.length) return { error: "Ese token no administra ninguna página. Al generarlo, marca los permisos de páginas y elige tu página." };
+    const elegida = texto(fd, "pagina");
+    const p = paginas.length === 1 ? paginas[0] : paginas.find((x) => x.id === elegida || x.nombre.toLowerCase() === elegida.toLowerCase());
+    if (!p) return { error: `El token administra varias páginas. Escribe en “Página” el nombre exacto de una: ${paginas.map((x) => x.nombre).join(" · ")}` };
+    await guardarConexion(b.id, slug, { appId, appSecret, userToken }, p);
+    audit(operador(), "meta_conectada", `${slug}: ${p.nombre}`);
+    refresh();
+    return { ok: true, message: `Conectada la página “${p.nombre}”${p.igUsuario ? ` y la cuenta de Instagram @${p.igUsuario}` : " (sin Instagram vinculado)"}.` };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function desconectarMeta(slug: string): Promise<FormState> {
+  await desconectar(marca(slug).id, slug);
+  audit(operador(), "meta_desconectada", slug);
+  refresh();
+  return { ok: true, message: "Cuenta desconectada. Los tokens se borraron de este equipo." };
+}
+
+export async function guardarPublicacion(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  const b = marca(slug);
+  const c = conexionDe(b.id);
+  if (!c) return { error: "Primero conecta la cuenta." };
+  const auto = { facebook: fd.get("auto_facebook") === "on", instagram: fd.get("auto_instagram") === "on" && puedePublicar(c, "instagram") };
+  if (auto.instagram && !(await getSecret("vercel_blob"))) return { error: "Para publicar solo en Instagram falta el token de Vercel Blob. Agrégalo en Ajustes." };
+  guardarAuto(b.id, auto);
+  audit(operador(), "publicacion_automatica", `${slug}: facebook ${auto.facebook ? "sí" : "no"}, instagram ${auto.instagram ? "sí" : "no"}`);
+  refresh();
+  const on = [auto.facebook && "Facebook", auto.instagram && "Instagram"].filter(Boolean);
+  return { ok: true, message: on.length ? `Publicación automática encendida en ${on.join(" e ")}.` : "Publicación automática apagada: todo se publica a mano." };
+}
+
+export async function saveBlobToken(_: FormState, fd: FormData): Promise<FormState> {
+  const t = texto(fd, "blobToken");
+  if (!t) return { error: "Pega el token de Vercel Blob." };
+  const v = await probarAlmacen(t);
+  if (!v.ok) return { error: v.error };
+  await setSecret("vercel_blob", t);
+  audit(operador(), "blob_guardado");
+  refresh();
+  return { ok: true, message: "Almacenamiento conectado y probado." };
+}
+
+export async function removeBlobToken(): Promise<FormState> {
+  await deleteSecret("vercel_blob");
+  refresh();
+  return { ok: true, message: "Token borrado de este equipo." };
+}

@@ -1,0 +1,170 @@
+"use client";
+
+import { useActionState, useEffect, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import type { FormState } from "@/app/actions";
+import { toast } from "./toaster";
+
+/** Botón que llama una acción del servidor con argumentos y muestra el resultado. */
+export function ActionButton({
+  action,
+  children,
+  className = "btn",
+  confirm,
+  pendingLabel = "…",
+}: {
+  action: () => Promise<FormState | void>;
+  children: ReactNode;
+  className?: string;
+  confirm?: string;
+  pendingLabel?: string;
+}) {
+  const [pending, start] = useTransition();
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <button
+        type="button"
+        className={className}
+        disabled={pending}
+        onClick={() => {
+          if (confirm && !window.confirm(confirm)) return;
+          start(async () => {
+            const r = (await action()) ?? null;
+            // Todo va a un aviso que se puede cerrar.
+            if (r?.message) toast(r.message);
+            if (r?.error) toast(r.error, "error");
+          });
+        }}
+      >
+        {pending ? pendingLabel : children}
+      </button>
+    </span>
+  );
+}
+
+/** Formulario con estado (errores y avisos en línea). */
+export function StatefulForm({
+  action,
+  children,
+  className,
+}: {
+  action: (s: FormState, fd: FormData) => Promise<FormState>;
+  children: (state: FormState, pending: boolean) => ReactNode;
+  className?: string;
+}) {
+  const [state, formAction, pending] = useActionState(action, null);
+  return (
+    <form action={formAction} className={className}>
+      {children(state, pending)}
+    </form>
+  );
+}
+
+export function FormMessage({ state }: { state: FormState }) {
+  if (!state) return null;
+  if (state.error) return <p className="text-sm text-bad">{state.error}</p>;
+  if (state.message) return <p className="text-sm text-ok">{state.message}</p>;
+  return null;
+}
+
+export function CopyButton({ text, label = "Copiar", className = "btn" }: { text: string; label?: string; className?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={async () => {
+        await navigator.clipboard.writeText(text);
+        setDone(true);
+        setTimeout(() => setDone(false), 1500);
+      }}
+    >
+      {done ? "Copiado" : label}
+    </button>
+  );
+}
+
+/** Refresca la vista mientras algo se está generando. */
+export function AutoRefresh({ seconds = 5 }: { seconds?: number }) {
+  const router = useRouter();
+  useEffect(() => {
+    const t = setInterval(() => router.refresh(), seconds * 1000);
+    return () => clearInterval(t);
+  }, [router, seconds]);
+  return null;
+}
+
+/**
+ * Sube archivos a una ruta de la app. Acepta arrastrar y soltar, y también un botón para elegirlos
+ * (así se puede usar sin arrastrar).
+ */
+export function Subir({
+  url,
+  campos,
+  accept,
+  multiple = true,
+  label,
+  ayuda,
+  compacto,
+}: {
+  url: string;
+  campos: Record<string, string>;
+  accept: string;
+  multiple?: boolean;
+  label: string;
+  ayuda?: string;
+  compacto?: boolean;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [sobre, setSobre] = useState(false);
+  const subir = (files: File[]) => {
+    if (!files.length) return;
+    start(async () => {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries(campos)) fd.append(k, v);
+      for (const f of files) fd.append("archivos", f);
+      const r = await fetch(url, { method: "POST", body: fd })
+        .then((x) => x.json())
+        .catch(() => ({ error: "No se pudo subir." }));
+      if (r.error) toast(r.error, "error");
+      else {
+        if (r.guardados) toast(`${r.guardados} archivo(s) subido(s).`);
+        if (r.rechazados?.length) toast(`No se aceptaron: ${r.rechazados.join(", ")}`, "error");
+        router.refresh();
+      }
+    });
+  };
+  const input = (
+    <input
+      type="file"
+      accept={accept}
+      multiple={multiple}
+      className="sr-only"
+      disabled={pending}
+      onChange={(e) => {
+        subir([...(e.target.files ?? [])]);
+        e.target.value = "";
+      }}
+    />
+  );
+  if (compacto) return <label className="btn btn-sm cursor-pointer">{pending ? "Subiendo…" : label}{input}</label>;
+  return (
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setSobre(true);
+      }}
+      onDragLeave={() => setSobre(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setSobre(false);
+        subir([...e.dataTransfer.files]);
+      }}
+      className={`flex flex-col items-center gap-3 rounded-xl border border-dashed px-5 py-8 text-center text-sm ${sobre ? "border-accent bg-accent-soft" : "border-line-strong"}`}
+    >
+      <p className="text-ink-2">{pending ? "Subiendo…" : (ayuda ?? "Arrastra los archivos aquí o elígelos con el botón.")}</p>
+      <label className="btn btn-primary cursor-pointer">{label}{input}</label>
+    </div>
+  );
+}
