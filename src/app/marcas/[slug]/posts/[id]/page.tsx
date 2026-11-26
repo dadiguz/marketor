@@ -11,7 +11,8 @@ import { fechaLarga } from "@/lib/fechas";
 import { Badge, RedChip } from "@/components/ui";
 import { ActionButton, AutoRefresh, CopyButton } from "@/components/client";
 import { miniatura } from "@/components/post-card";
-import { cambiarEstado, eliminarPost, publicarAhora, regenerar } from "@/app/actions";
+import { cambiarEstado, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
+import { revisionDe } from "@/lib/revision";
 import { conexionDe, puedePublicar } from "@/lib/meta";
 import { REDES } from "@/lib/marca";
 import { Editor } from "./editor";
@@ -28,6 +29,8 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const conectada = puedePublicar(conexionDe(b.id), p.red);
   const diseno = disenoDe(p.diseno_json);
   const cred = creditos();
+  const rev = revisionDe(p.revision_json);
+  const editable = p.estado === "borrador" || p.estado === "fallido";
   const deBanco = [...new Set(diseno.laminas.map((l) => l.foto.match(/^stock:(.+)$/)?.[1]).filter((x): x is string => !!x))].map((f) => cred[f]).filter(Boolean);
   const base = `/marcas/${b.slug}`;
 
@@ -70,6 +73,37 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
 
       {generando && <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">Claude está redactando este post. La página se actualiza sola; suele tardar menos de un minuto.</p>}
       {p.error && <p className="mb-6 rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad">{p.error}</p>}
+
+      {!generando && p.imagenes > 0 && (
+        <section className="card mb-8 p-5" aria-label="Revisión de calidad">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="mr-auto text-sm font-medium uppercase tracking-wider text-ink-2">Revisión de calidad</h2>
+            {rev && !rev.error && <Badge tone={rev.calificacion >= 8 ? "ok" : rev.calificacion >= 6 ? "warn" : "bad"}>Calificación {rev.calificacion} de 10</Badge>}
+            <ActionButton action={revisarCalidad.bind(null, b.slug, p.id, editable)} className="btn btn-sm" pendingLabel="Revisando…">
+              {rev ? "Revisar de nuevo" : "Revisar calidad"}
+            </ActionButton>
+          </div>
+          {!rev ? (
+            <p className="mt-2 text-sm text-ink-2">Sin revisar. Claude mira las imágenes finales y señala texto cortado, erratas, fotos que no van con el tema y problemas con el logo.{editable ? " En un borrador corrige lo que tiene arreglo automático." : ""}</p>
+          ) : rev.error ? (
+            <p className="mt-2 text-sm text-bad">No se pudo revisar: {rev.error}</p>
+          ) : (
+            <>
+              <p className="mt-2 text-sm">{rev.resumen}{rev.corregidas > 0 ? ` Se corrigieron solas ${rev.corregidas} lámina(s).` : ""}</p>
+              {rev.observaciones.length > 0 && (
+                <ul className="mt-3 space-y-1.5 text-sm">
+                  {rev.observaciones.map((o, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <Badge tone={o.gravedad === "grave" ? "bad" : "warn"}>{o.gravedad === "grave" ? "Grave" : "Menor"}</Badge>
+                      <span><span className="text-ink-2">{o.lamina ? `Lámina ${o.lamina}: ` : "Texto del post: "}</span>{o.texto}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
         <div>

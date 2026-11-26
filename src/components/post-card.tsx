@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { estadoDe, type Post } from "@/lib/posts";
 import { fechaLarga } from "@/lib/fechas";
+import { revisionDe } from "@/lib/revision";
 import { Badge, RedChip } from "./ui";
 
 export const miniatura = (p: Pick<Post, "id" | "actualizado_en">, n = 1) => `/api/archivo/posts/${p.id}/${n}.jpg?v=${encodeURIComponent(p.actualizado_en)}`;
@@ -9,6 +10,8 @@ export const miniatura = (p: Pick<Post, "id" | "actualizado_en">, n = 1) => `/ap
 /** Fila de un post: miniatura, red, estado, fecha y acciones. */
 export function PostCard({ slug, post, children }: { slug: string; post: Post; children?: ReactNode }) {
   const e = estadoDe(post);
+  const rev = revisionDe(post.revision_json);
+  const graves = rev?.observaciones.filter((o) => o.gravedad === "grave").length ?? 0;
   return (
     <div className="card flex flex-wrap items-start gap-4 p-4">
       <Link href={`/marcas/${slug}/posts/${post.id}`} className="block h-[100px] w-20 shrink-0 overflow-hidden rounded-lg border border-line bg-[#f1efe8]" aria-label={`Abrir post: ${post.titulo}`}>
@@ -21,6 +24,7 @@ export function PostCard({ slug, post, children }: { slug: string; post: Post; c
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <RedChip red={post.red} />
           <Badge tone={e.tone}>{e.label}</Badge>
+          {rev && !rev.error && post.estado !== "publicado" && <Badge tone={graves ? "bad" : rev.calificacion >= 8 ? "ok" : "warn"}>Calidad {rev.calificacion}/10{graves ? ` · ${graves} grave(s)` : ""}</Badge>}
           <span className="text-xs text-ink-2">{post.fecha ? `${fechaLarga(post.fecha)}${post.hora ? `, ${post.hora}` : ""}` : "Sin fecha"}</span>
         </div>
         <Link href={`/marcas/${slug}/posts/${post.id}`} className="font-medium hover:underline">{post.titulo || "Sin título"}</Link>

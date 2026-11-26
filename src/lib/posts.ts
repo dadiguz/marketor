@@ -13,7 +13,7 @@ export type Post = {
   estado: "generando" | "borrador" | "aprobado" | "publicado" | "fallido";
   fecha: string | null; hora: string | null; publicado_en: string | null; error: string | null;
   creado_por: string; aprobado_por: string | null; creado_en: string; actualizado_en: string;
-  enlace: string | null; publicado_por: string | null; intento_en: string | null;
+  enlace: string | null; publicado_por: string | null; intento_en: string | null; revision_json: string | null;
 };
 
 /** Estado en palabras: un post aprobado con fecha está "Agendado". */

@@ -51,6 +51,7 @@ The repo ships with no brands. A brand is a package: a `.zip` with
 - **Referencias**: screenshots of posts you like. Claude reads each one once and uses its tone and structure as a style guide. They are never republished.
 - **Posts**: one per network, in that network's language. The image is one slide or a carousel. Claude picks a layout for each slide (cover, bullet points, numbered step, card, checklist, two-column comparison, closing line) and writes its text; fixed HTML templates draw it with the brand's colors, fonts, logo and photos. Images are 1080×1350 JPEG; carousels also come as a PDF.
 - **Photos**: slides use the brand's own photos or free photos from the internet. With no setup they come from Openverse, limited to public-domain (CC0) stock photos. With a free Pexels API key in **Ajustes**, Pexels is searched first. A brand can ask for all photos in black and white.
+- **Quality review**: after generating a post, Chrome measures which slides have text that does not fit, and Claude looks at the final images and flags cut-off text, typos, off-topic photos and logo problems. In a draft it fixes what it can once (shorter text, another photo) and reviews again; the score and remaining notes show on the post. The review never approves or publishes.
 - **Calendario**: each network has its posting days. New posts take the next free day.
 - **Pendientes**: what needs doing today, in order.
 

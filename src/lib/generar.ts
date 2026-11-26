@@ -6,6 +6,7 @@ import { refsPara } from "./referencias";
 import { archivosDe, IDIOMAS, leerDoc, REDES, redesDe, TIPOS, type Brand, type Red } from "./marca";
 import { CON_FOTO, DisenoSchema, MAX_LAMINAS } from "./plantillas";
 import { ponerFotos } from "./stock";
+import { revisar } from "./revision";
 import { renderizar, siguienteHueco } from "./posts";
 
 /**
@@ -144,6 +145,8 @@ export function generarPosts(b: Brand, topicId: number, redes: Red[], quien: str
         const { diseno } = await ponerFotos(r.diseno, id);
         run("UPDATE posts SET titulo = ?, copy = ?, diseno_json = ?, pillar_id = ?, actualizado_en = datetime('now') WHERE id = ?", r.titulo, r.copy, JSON.stringify(diseno), r.pillarId ?? null, id);
         await renderizar(id, b, diseno);
+        // Revisión de calidad: corrige lo que tiene arreglo y deja anotado lo demás. Si falla, el post sigue.
+        await revisar(b, id).catch(() => {});
         // Sin aprobación humana en esa red, el post queda aprobado de una vez.
         const auto = c && !c.aprobacion;
         run("UPDATE posts SET estado = ?, aprobado_por = ?, error = NULL, actualizado_en = datetime('now') WHERE id = ? AND estado = 'generando'", auto ? "aprobado" : "borrador", auto ? "Automático (la red no pide aprobación)" : null, id);

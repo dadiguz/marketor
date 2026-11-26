@@ -197,6 +197,8 @@ html,body{width:${ANCHO}px;background:${c.fondo}}
 .acento{background:${c.acento2};color:#fff}
 header,footer{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2;min-height:76px;gap:24px}
 .logo{height:72px;max-width:400px;object-fit:contain;object-position:left}
+/* Sobre el color de la marca el logo va en blanco: sus propios colores se perderían contra el fondo. */
+.acento .logo,.acento .logo-txt img{filter:brightness(0) invert(1)}
 .logo-txt{display:flex;align-items:center;gap:16px;font-family:${t.titulos};font-weight:800;font-size:44px}
 .logo-txt img{height:60px}
 .tag{font-size:23px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;opacity:.66;text-align:right}
@@ -271,8 +273,26 @@ li::before{content:"";position:absolute;left:4px;top:.48em;width:15px;height:15p
 </style></head><body>${d.laminas.map(lamina).join("\n")}
 <script>
 // ?p=N deja visible solo la lámina N (para capturarla); sin parámetro se imprimen todas (PDF).
-const p = Number(new URLSearchParams(location.search).get("p"));
+const q = new URLSearchParams(location.search);
+const p = Number(q.get("p"));
 if (p) document.querySelectorAll(".l").forEach((el, i) => { if (i !== p - 1) el.remove(); });
+// ?medir=1: anota en el título qué láminas tienen texto que no cabe (se lee con --dump-dom).
+if (q.get("medir")) document.fonts.ready.then(() => {
+  const mal = [];
+  document.querySelectorAll(".l").forEach((el, i) => {
+    const r = el.getBoundingClientRect();
+    // No cabe si algún bloque tiene más contenido que caja (texto recortado o palabra que se sale)
+    // o si queda fuera de los márgenes de la lámina.
+    const caja = (x) => { const b = x.getBoundingClientRect(); return b.right > r.right - 20 || b.left < r.left + 20 || b.bottom > r.bottom - 60 || b.top < r.top + 60; };
+    // Contenedores: más contenido que caja (el margen de 16 px ignora los trazos de las letras grandes).
+    const lleno = [...el.querySelectorAll(".centro,.card,.filas,.col")].some((x) => x.scrollHeight > x.clientHeight + 16 || caja(x));
+    // Textos: una palabra más ancha que su renglón, o el bloque fuera de los márgenes.
+    const ancho = [...el.querySelectorAll("h1,h2,p,li,.cta,.filas span,.col span")].some((x) => x.scrollWidth > x.clientWidth + 6 || caja(x));
+    const fuera = lleno || ancho;
+    if (fuera) mal.push(i + 1);
+  });
+  document.title = "MEDIDAS:" + JSON.stringify(mal);
+});
 </script></body></html>`;
 }
 
@@ -313,6 +333,15 @@ export async function generarImagenes(postId: number, b: Brand, d: Diseno): Prom
       await sharp(png).resize(ANCHO, ALTO, { fit: "cover", position: "top" }).jpeg({ quality: 90, chromaSubsampling: "4:4:4" }).toFile(path.join(tmp, `${i}.jpg`));
       fs.rmSync(png);
     }
+    // Láminas con texto desbordado, para la revisión de calidad.
+    let desbordes: number[] = [];
+    try {
+      const { stdout } = await run(bin, [...base, "--dump-dom", `${url}?medir=1`], { timeout: 60_000, maxBuffer: 20_000_000 });
+      desbordes = JSON.parse(stdout.match(/<title>MEDIDAS:(\[[\d,]*\])<\/title>/)?.[1] ?? "[]");
+    } catch {
+      /* sin medidas: la revisión visual sigue funcionando */
+    }
+    fs.writeFileSync(path.join(tmp, "medidas.json"), JSON.stringify({ desbordes }));
     if (n > 1) await run(bin, [...base, "--no-pdf-header-footer", `--print-to-pdf=${path.join(tmp, "carrusel.pdf")}`, url], { timeout: 90_000 });
     fs.rmSync(dir, { recursive: true, force: true });
     fs.renameSync(tmp, dir);

@@ -166,4 +166,12 @@ ALTER TABLE sources ADD COLUMN datos_json TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE brands ADD COLUMN estilo_json TEXT NOT NULL DEFAULT '{}';
 `,
   },
+  {
+    id: 5,
+    name: "revision_de_calidad",
+    sql: /* sql */ `
+-- Resultado de la revisión automática de un post (calificación y observaciones).
+ALTER TABLE posts ADD COLUMN revision_json TEXT;
+`,
+  },
 ];

@@ -20,6 +20,7 @@ import { DisenoSchema, disenoDe } from "@/lib/plantillas";
 import { conexionDe, desconectar, guardarAuto, guardarConexion, paginasDe, puedePublicar } from "@/lib/meta";
 import { probarAlmacen } from "@/lib/almacen";
 import { ponerFotos, probarPexels } from "@/lib/stock";
+import { revisar } from "@/lib/revision";
 import { publicar } from "@/lib/agenda";
 
 export type FormState = { ok?: boolean; error?: string; message?: string } | null;
@@ -332,7 +333,11 @@ export async function guardarPost(slug: string, id: number, _: FormState, fd: Fo
       "UPDATE posts SET titulo = ?, copy = ?, tipo = ?, pillar_id = ?, fecha = ?, hora = ?, diseno_json = ?, actualizado_en = datetime('now') WHERE id = ?",
       texto(fd, "titulo").slice(0, 80) || "Sin título", texto(fd, "copy"), tipo, Number(fd.get("pilar")) || null, fecha || null, fecha ? hora || "10:00" : null, JSON.stringify(diseno.data), id,
     );
-    if (cambioImagen) await renderizar(id, b, diseno.data);
+    if (cambioImagen) {
+      await renderizar(id, b, diseno.data);
+      // La revisión anterior ya no corresponde a esta imagen.
+      run("UPDATE posts SET revision_json = NULL WHERE id = ?", id);
+    }
     audit(operador(), "post_editado", String(id));
     refresh();
     if (sinFoto) return { ok: true, message: `Guardado. No se encontró foto para ${sinFoto} lámina(s); prueba con otra búsqueda.` };
@@ -518,4 +523,19 @@ export async function removePexelsKey(): Promise<FormState> {
   await deleteSecret("pexels_key");
   refresh();
   return { ok: true, message: "Llave borrada de este equipo." };
+}
+
+/* ---------- Revisión de calidad ---------- */
+
+export async function revisarCalidad(slug: string, id: number, corregir: boolean): Promise<FormState> {
+  const b = marca(slug);
+  const p = getPost(id);
+  if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
+  if (p.estado === "generando") return { error: "Espera a que termine de generarse." };
+  if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
+  // Un post aprobado o publicado solo se revisa; no se le cambia nada.
+  const r = await revisar(b, id, corregir && (p.estado === "borrador" || p.estado === "fallido"));
+  refresh();
+  if (r.error) return { error: `No se pudo revisar: ${r.error}` };
+  return { ok: true, message: `Calificación ${r.calificacion}/10.${r.corregidas ? ` Se corrigieron ${r.corregidas} lámina(s).` : ""} ${r.observaciones.length ? `${r.observaciones.length} observación(es).` : "Sin observaciones."}` };
 }
