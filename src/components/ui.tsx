@@ -44,7 +44,8 @@ const TONES = {
 export type Tone = keyof typeof TONES;
 
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: Tone }) {
-  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}>{children}</span>;
+  // Una etiqueta larga se corta con puntos suspensivos en vez de salirse de su tarjeta.
+  return <span className={`inline-block max-w-full truncate rounded-full px-2 py-0.5 align-middle text-xs font-medium ${TONES[tone]}`} title={typeof children === "string" ? children : undefined}>{children}</span>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {

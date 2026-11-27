@@ -94,7 +94,9 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
               <p className="mt-2 text-sm">{rev.resumen}{rev.corregidas > 0 ? ` Se corrigieron solas ${rev.corregidas} lámina(s).` : ""}</p>
               {rev.desactualizada && <p className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">La calificación es de antes de aplicar cambios. Usa “Revisar de nuevo” para actualizarla.</p>}
               {rev.observaciones.length > 0 && !rev.desactualizada && (
-                <ul className="mt-3 space-y-1.5 text-sm">
+                <details className="mt-3 text-sm" open={propuestas.length === 0}>
+                <summary className="cursor-pointer text-ink-2 hover:text-ink">Ver {rev.observaciones.length} observación{rev.observaciones.length === 1 ? "" : "es"}</summary>
+                <ul className="mt-2 space-y-1.5">
                   {rev.observaciones.map((o, i) => (
                     <li key={i} className="flex items-start gap-2">
                       <Badge tone={o.gravedad === "grave" ? "bad" : "warn"}>{o.gravedad === "grave" ? "Grave" : "Menor"}</Badge>
@@ -102,6 +104,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
                     </li>
                   ))}
                 </ul>
+                </details>
               )}
               {propuestas.length > 0 && (
                 <div className="mt-5 border-t border-line pt-4">

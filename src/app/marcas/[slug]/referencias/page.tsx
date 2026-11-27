@@ -17,7 +17,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/referencias">) {
   return (
     <>
       {leyendo && <AutoRefresh seconds={4} />}
-      <PageTitle sub="Screenshots de posts que te gustan, tuyos o de otros. Claude los lee una vez y usa su tono y su estructura como guía. Nunca se republican.">Referencias</PageTitle>
+      <PageTitle sub="Capturas de posts que te gustan. Claude las usa como guía de estilo; nunca se republican.">Referencias</PageTitle>
 
       <Section title="Subir screenshots">
         <Subir url={`/api/marcas/${b.slug}/archivos`} campos={{ carpeta: "referencias" }} accept="image/png,image/jpeg,image/webp,image/gif" label="Elegir imágenes" ayuda="Arrastra aquí los screenshots o elígelos con el botón. PNG, JPG o WebP." />
@@ -32,22 +32,24 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/referencias">) {
         {refs.length === 0 ? (
           <Empty>Todavía no hay referencias. Sin ellas Claude redacta solo con la voz de la marca.</Empty>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {refs.map((r) => (
-              <div key={r.id} className="card flex gap-4 p-4">
-                <a href={`/api/archivo/marcas/${b.slug}/referencias/${encodeURIComponent(r.archivo)}`} target="_blank" rel="noreferrer" className="block h-36 w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-[#f1efe8]" aria-label={`Abrir ${r.archivo}`}>
+              <div key={r.id} className="card flex min-w-0 gap-4 p-4">
+                <a href={`/api/archivo/marcas/${b.slug}/referencias/${encodeURIComponent(r.archivo)}`} target="_blank" rel="noreferrer" className="block h-28 w-20 shrink-0 overflow-hidden rounded-lg border border-line bg-[#f1efe8]" aria-label={`Abrir ${r.archivo}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={`/api/archivo/marcas/${b.slug}/referencias/${encodeURIComponent(r.archivo)}`} alt="" className="h-full w-full object-cover object-top" loading="lazy" />
                 </a>
                 <div className="min-w-0 flex-1 text-sm">
                   {r.analizado ? (
                     <>
-                      <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                        <RedChip red={r.red} />
-                        <Badge>{r.tipo}</Badge>
-                      </div>
-                      <p className="font-medium">{r.tema}</p>
-                      <p className="mt-1 line-clamp-3 text-xs text-ink-2">{r.tono}. {r.estructura}</p>
+                      <RedChip red={r.red} />
+                      <p className="mt-1.5 line-clamp-2 font-medium">{r.tema}</p>
+                      <details className="mt-1 text-xs text-ink-2">
+                        <summary className="cursor-pointer hover:text-ink">Lo que leyó Claude</summary>
+                        <p className="mt-1.5"><span className="font-medium">Tipo:</span> {r.tipo}</p>
+                        <p className="mt-1"><span className="font-medium">Tono:</span> {r.tono}</p>
+                        <p className="mt-1"><span className="font-medium">Estructura:</span> {r.estructura}</p>
+                      </details>
                     </>
                   ) : (
                     <>

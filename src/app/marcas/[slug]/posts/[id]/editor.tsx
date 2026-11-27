@@ -83,8 +83,10 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
             </div>
           </div>
 
-          <div className="space-y-4">
-            <h2 className="text-sm font-medium uppercase tracking-wider text-ink-2">Imagen: {laminas.length === 1 ? "una lámina" : `carrusel de ${laminas.length} láminas`}</h2>
+          {/* Lo normal es pedirle los cambios a Claude; editar lámina por lámina queda a un clic. */}
+          <details className="rounded-xl border border-line px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium text-ink-2 hover:text-ink">Editar las láminas a mano ({laminas.length})</summary>
+            <div className="space-y-4 pt-4">
             <div>
               <label className="label" htmlFor="etiqueta">Etiqueta del tema (esquina de cada lámina)</label>
               <input id="etiqueta" className="input" value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} maxLength={60} />
@@ -170,7 +172,8 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
               );
             })}
             <button type="button" className="btn" disabled={laminas.length >= maxLaminas} onClick={() => setLaminas((xs) => [...xs, nueva])}>Agregar lámina</button>
-          </div>
+            </div>
+          </details>
 
           <div className="flex flex-wrap items-center gap-4">
             <button className="btn btn-primary">{pending ? "Guardando…" : "Guardar cambios"}</button>
