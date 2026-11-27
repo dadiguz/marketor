@@ -4,7 +4,7 @@ import { errorLegible, extract } from "./llm";
 import { leerArticulo } from "./fuentes";
 import { refsPara } from "./referencias";
 import { archivosDe, IDIOMAS, leerDoc, REDES, redesDe, TIPOS, type Brand, type Red } from "./marca";
-import { CON_FOTO, DisenoSchema, MAX_LAMINAS } from "./plantillas";
+import { CON_FOTO, DisenoSchema, limpiarSvg, MAX_LAMINAS } from "./plantillas";
 import { ponerFotos } from "./stock";
 import { revisar } from "./revision";
 import { GUIA, GUIA_LAMINAS } from "./guias";
@@ -24,13 +24,14 @@ const Salida = z.object({
   laminas: z
     .array(
       z.object({
-        tipo: z.enum(["portada", "puntos", "numerada", "tarjeta", "lista", "comparacion", "frase"]),
+        tipo: z.enum(["portada", "puntos", "numerada", "tarjeta", "lista", "comparacion", "frase", "diagrama"]),
         fondo: z.enum(["oscuro", "claro", "acento"]).describe("Alterna fondos entre láminas para dar ritmo; 'acento' con moderación"),
         titulo: z.string().describe("Título de la lámina, máx. 90 caracteres. Marca 1 a 3 palabras clave entre *asteriscos* para resaltarlas."),
         texto: z.string().describe("Texto de apoyo, máx. 200 caracteres; puede ir vacío. En 'frase' es el llamado a la acción. En 'comparacion' son los títulos de las dos columnas: 'Título A | Título B'."),
         puntos: z.array(z.string()).describe("De 0 a 5 puntos de máx. 80 caracteres. En 'lista' son las filas. En 'comparacion' cada punto es 'izquierda | derecha'."),
         foto: z.string().describe("Nombre exacto de un archivo de las fotos de la marca, o vacío"),
         busqueda: z.string().describe("Si la lámina lleva foto y no usas una de la marca: 2 a 4 palabras EN INGLÉS para buscar una foto de banco (escenas genéricas: 'team meeting office', 'laptop code screen'). Sin marcas ni nombres propios. Vacío si no lleva foto."),
+        svg: z.string().describe("Solo en 'diagrama': el dibujo completo en SVG. Vacío en los demás tipos."),
       }),
     )
     .describe("Las láminas de la imagen, en orden"),
@@ -82,11 +83,14 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
   const corta = (x: string, n: number) => (x.length > n ? x.slice(0, n - 1).trimEnd() + "…" : x);
   const diseno = DisenoSchema.parse({
     etiqueta: corta(s.etiqueta, 60),
-    laminas: (s.laminas.length ? s.laminas : [{ tipo: "portada" as const, fondo: "oscuro" as const, titulo: t.titulo, texto: "", puntos: [], foto: "", busqueda: "" }]).slice(0, MAX_LAMINAS).map((l) => {
+    laminas: (s.laminas.length ? s.laminas : [{ tipo: "portada" as const, fondo: "oscuro" as const, titulo: t.titulo, texto: "", puntos: [], foto: "", busqueda: "", svg: "" }]).slice(0, MAX_LAMINAS).map((l) => {
       const admite = CON_FOTO.includes(l.tipo);
       const propia = admite && fotos.includes(l.foto);
+      const dibujo = l.tipo === "diagrama" ? limpiarSvg(l.svg) : "";
       return {
-        tipo: l.tipo,
+        // Un diagrama sin dibujo válido se queda como lámina de puntos.
+        tipo: l.tipo === "diagrama" && !dibujo ? ("puntos" as const) : l.tipo,
+        svg: dibujo.slice(0, 24000),
         fondo: l.fondo,
         titulo: corta(l.titulo, 180),
         texto: corta(l.texto, 420),

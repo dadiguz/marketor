@@ -27,6 +27,7 @@ const AYUDA: Record<string, string> = {
   lista: "Lista de verificación: cada punto es una fila.",
   comparacion: "Dos columnas. En el texto van sus títulos: “Antes | Después”. Cada punto es “izquierda | derecha”.",
   frase: "Frase de cierre. El texto es el llamado (por ejemplo “Escríbenos”).",
+  diagrama: "Título y un dibujo que hace Claude. Para crearlo o cambiarlo usa “Corregir lámina” en la vista previa y describe el diagrama.",
 };
 
 export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto, maxLaminas, pilares, fotos, bloqueado }: Props) {
@@ -40,7 +41,7 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
       [ys[i], ys[i + d]] = [ys[i + d], ys[i]];
       return ys;
     });
-  const nueva: Lamina = { tipo: "puntos", fondo: "claro", titulo: "", texto: "", puntos: [], foto: "", busqueda: "" };
+  const nueva: Lamina = { tipo: "puntos", fondo: "claro", titulo: "", texto: "", puntos: [], foto: "", busqueda: "", svg: "" };
 
   return (
     <StatefulForm action={guardarPost.bind(null, slug, post.id)} className="space-y-8">

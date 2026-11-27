@@ -17,6 +17,14 @@ Tipos de lámina:
 - lista: lista de verificación de 3 a 5 filas cortas. Sin foto.
 - comparacion: dos columnas enfrentadas (antes/después, A contra B) con 3 o 4 filas. Sin foto.
 - frase: frase de cierre y un llamado corto. Cierra los carruseles.
+- diagrama: título corto y un dibujo que TÚ haces en SVG (campo 'svg'). Úsalo cuando una idea se entiende mejor dibujada que escrita: un flujo, un ciclo, capas, un antes y después, quién se conecta con quién. Como mucho uno o dos por carrusel, y solo si aporta; nunca gráficas con cifras inventadas. Sin foto.
+Cómo dibujar el SVG de un 'diagrama':
+- Empieza con <svg viewBox="0 0 920 700" xmlns="http://www.w3.org/2000/svg"> y deja 20 px de margen por lado. Si el dibujo es más bajo, usa menos alto en el viewBox.
+- Solo figuras y texto: rect, circle, ellipse, line, path, polygon, polyline, text, tspan, g, defs, marker. Nada de style, image, enlaces ni scripts.
+- Colores SOLO con estas variables, que se adaptan al fondo de la lámina: var(--tinta) para texto y líneas, var(--acento2) y var(--acento) para lo que resalta, var(--suave) para rellenos discretos de cajas, var(--fondo) para texto encima de una figura rellena de var(--acento2). No escribas colores fijos.
+- Texto de al menos 28 px (font-size="28" o más), font-weight 600 en etiquetas principales, con text-anchor="middle" y centrado en su figura. No definas font-family. Etiquetas de 1 a 3 palabras; si son más, pártelas en dos tspan.
+- Calcula que cada texto quepa en su caja: cada letra mide cerca de 0.56 veces el tamaño de letra. Que nada se encime ni se salga.
+- Líneas de 3 a 4 px, esquinas redondeadas (rx 18 a 24), flechas con marker o con un path. Entre 3 y 6 elementos: simple, limpio, alineado a una retícula.
 Formato:
 - Carrusel de 4 a 7 láminas cuando el tema se explica por pasos o partes: portada, desarrollo (varía los tipos, no repitas el mismo tres veces seguidas) y una 'frase' de cierre.
 - Una sola lámina cuando el mensaje cabe en una idea: una 'portada', 'lista', 'comparacion' o 'tarjeta'.

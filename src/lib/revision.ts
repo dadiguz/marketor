@@ -6,7 +6,7 @@ import { run } from "./db";
 import { carpetaPost } from "./paths";
 import { errorLegible, extract, type Imagen } from "./llm";
 import { leerDoc, type Brand, type Red } from "./marca";
-import { CON_FOTO, disenoDe, LaminaSchema, MAX_LAMINAS, TIPOS_LAMINA, type Diseno, type Lamina, type TipoLamina } from "./plantillas";
+import { CON_FOTO, disenoDe, limpiarSvg, LaminaSchema, MAX_LAMINAS, TIPOS_LAMINA, type Diseno, type Lamina, type TipoLamina } from "./plantillas";
 import { getPost, renderizar } from "./posts";
 import { refsPara } from "./referencias";
 import { ponerFotos } from "./stock";
@@ -27,7 +27,7 @@ export const AREAS = { diseno: "Diseño", copy: "Texto", foto: "Foto", estructur
 export const PRIORIDADES = { necesaria: "Necesaria", recomendada: "Recomendada", opcional: "Opcional" } as const;
 
 /** Lo que cambia. Un campo ausente no se toca. */
-export type Datos = { tipo?: TipoLamina; fondo?: Lamina["fondo"]; titulo?: string; texto?: string; puntos?: string[]; foto?: "buscar" | "quitar"; busqueda?: string; copy?: string };
+export type Datos = { tipo?: TipoLamina; fondo?: Lamina["fondo"]; titulo?: string; texto?: string; puntos?: string[]; foto?: "buscar" | "quitar"; busqueda?: string; copy?: string; svg?: string };
 export type Propuesta = {
   id: string;
   area: keyof typeof AREAS;
@@ -227,6 +227,7 @@ function conDatos(l: Lamina, x: Datos, auto: boolean): Lamina {
   if (x.titulo !== undefined) n.titulo = x.titulo;
   if (x.texto !== undefined) n.texto = x.texto;
   if (x.puntos) n.puntos = x.puntos;
+  if (x.svg) n.svg = x.svg;
   if (x.foto === "quitar") n.foto = "";
   // Sola, la revisión solo cambia fotos de banco; las de la marca las eligió alguien o son del equipo.
   if (x.foto === "buscar" && x.busqueda && !(auto && esDeMarca(l))) {
@@ -237,6 +238,9 @@ function conDatos(l: Lamina, x: Datos, auto: boolean): Lamina {
     n.foto = "";
     n.busqueda = "";
   }
+  if (n.tipo !== "diagrama") n.svg = "";
+  // Un diagrama sin dibujo no se puede mostrar: se queda como lámina de puntos.
+  else if (!n.svg) n.tipo = "puntos";
   return LaminaSchema.parse(n);
 }
 
@@ -366,8 +370,9 @@ export function cambiosDe(p: Propuesta, d: Diseno, copy: string): { campo: strin
 }
 
 const LaminaNueva = z.object({
-  tipo: z.enum(["portada", "puntos", "numerada", "tarjeta", "lista", "comparacion", "frase"]),
+  tipo: z.enum(["portada", "puntos", "numerada", "tarjeta", "lista", "comparacion", "frase", "diagrama"]),
   fondo: z.enum(["oscuro", "claro", "acento"]),
+  svg: z.string().describe("Solo en 'diagrama': el dibujo completo en SVG. Vacío en los demás tipos."),
   titulo: z.string().describe("Título, máx. 90 caracteres, con 1 a 3 palabras clave entre *asteriscos*."),
   texto: z.string().describe("Texto de apoyo, máx. 200 caracteres; puede ir vacío. En 'frase' es el llamado. En 'comparacion': 'Título A | Título B'."),
   puntos: z.array(z.string()).describe("De 0 a 5 puntos de máx. 80 caracteres. En 'comparacion' cada punto es 'izquierda | derecha'."),
@@ -389,11 +394,11 @@ export async function corregirLamina(b: Brand, postId: number, n: number, coment
   const doc = leerDoc(b);
   const f = path.join(carpetaPost(postId), `${n}.jpg`);
   const img: Imagen[] = fs.existsSync(f) ? [{ tipo: "image/jpeg", base64: (await sharp(f).resize({ width: 864 }).jpeg({ quality: 82 }).toBuffer()).toString("base64") }] : [];
-  const linea = (x: Lamina) => `[${x.tipo}, fondo ${x.fondo}] título: ${x.titulo || "—"} | texto: ${x.texto || "—"} | puntos: ${x.puntos.join(" / ") || "—"} | foto: ${x.foto ? (x.foto.startsWith("stock:") ? `de banco, búsqueda "${x.busqueda}"` : "de la marca") : "sin foto"}`;
+  const linea = (x: Lamina, i: number) => `[${x.tipo}, fondo ${x.fondo}] título: ${x.titulo || "—"} | texto: ${x.texto || "—"} | puntos: ${x.puntos.join(" / ") || "—"} ${x.tipo === "diagrama" && i === n - 1 ? ` | svg actual: ${x.svg}` : ""} | foto: ${x.foto ? (x.foto.startsWith("stock:") ? `de banco, búsqueda "${x.busqueda}"` : "de la marca") : "sin foto"}`;
   const x = await extract({
     tier: "alto",
     paso: "corregir_lamina",
-    maxTokens: 3000,
+    maxTokens: 9000,
     schema: LaminaNueva,
     imagenes: img,
     system: [
@@ -405,19 +410,20 @@ export async function corregirLamina(b: Brand, postId: number, n: number, coment
       "- Si dice que no le gustó o pide otra, rehazla de verdad: otro tipo de lámina, otro título y otra foto, conservando la información y el lugar que ocupa en el carrusel.",
       "- La lámina tiene que seguir encajando con la anterior y la siguiente. No repitas el tipo de las dos vecinas si puedes evitarlo.",
       "- No inventes datos, cifras ni clientes. Sin enlaces.",
-      "- Solo puedes cambiar lo que permite la plantilla: tipo, fondo, título, texto, puntos y foto. Si piden algo que no se puede (tipografía, tamaños, posición), acércate con lo que sí hay y dilo en 'que_cambio'.",
+      "- Si piden un diagrama, un esquema o un dibujo, usa el tipo 'diagrama' y dibújalo tú en 'svg'. Si la lámina ya es un diagrama y piden cambiarle algo, entrega el SVG completo corregido.",
+      "- Solo puedes cambiar lo que permite la plantilla: tipo, fondo, título, texto, puntos, foto y, en un diagrama, el dibujo. Si piden algo que no se puede (tipografía, tamaños, posición), acércate con lo que sí hay y dilo en 'que_cambio'.",
       GUIA_LAMINAS,
       "Responde en español.",
     ].filter(Boolean).join("\n"),
     prompt: [
       img.length ? `La imagen es la lámina ${n} como se ve hoy.` : "",
-      `Carrusel completo (${d.laminas.length} láminas):\n${d.laminas.map((y, i) => `${i + 1}. ${linea(y)}${i === n - 1 ? "   ← ESTA ES LA QUE SE CORRIGE" : ""}`).join("\n")}`,
+      `Carrusel completo (${d.laminas.length} láminas):\n${d.laminas.map((y, i) => `${i + 1}. ${linea(y, i)}${i === n - 1 ? "   ← ESTA ES LA QUE SE CORRIGE" : ""}`).join("\n")}`,
       `Texto que acompaña al post:\n"""\n${p.copy}\n"""`,
       `Comentario de la persona sobre la lámina ${n}:\n"""\n${comentario}\n"""`,
     ].filter(Boolean).join("\n\n"),
   });
   const puntos = x.puntos.map((s) => s.trim()).filter(Boolean).slice(0, 7).map((s) => s.slice(0, 170));
-  const nueva = conDatos(l, { tipo: x.tipo, fondo: x.fondo, titulo: x.titulo.trim().slice(0, 180), texto: x.texto.trim().slice(0, 420), puntos, foto: x.foto === "igual" ? undefined : x.foto === "buscar" && !x.busqueda.trim() ? undefined : x.foto, busqueda: x.busqueda.trim().slice(0, 80) || undefined }, false);
+  const nueva = conDatos(l, { svg: x.tipo === "diagrama" ? limpiarSvg(x.svg).slice(0, 24000) || undefined : undefined, tipo: x.tipo, fondo: x.fondo, titulo: x.titulo.trim().slice(0, 180), texto: x.texto.trim().slice(0, 420), puntos, foto: x.foto === "igual" ? undefined : x.foto === "buscar" && !x.busqueda.trim() ? undefined : x.foto, busqueda: x.busqueda.trim().slice(0, 80) || undefined }, false);
   const laminas = d.laminas.map((y, i) => (i === n - 1 ? nueva : y));
   const r = await ponerFotos({ ...d, laminas }, postId + (Date.now() % 1000));
   // La revisión anterior y sus propuestas ya no corresponden a esta imagen.

@@ -28,6 +28,7 @@ export const TIPOS_LAMINA = {
   lista: "Lista de verificación",
   comparacion: "Comparación en dos columnas",
   frase: "Frase de cierre con llamado",
+  diagrama: "Diagrama dibujado por Claude",
 } as const;
 export type TipoLamina = keyof typeof TIPOS_LAMINA;
 export const FONDOS = { oscuro: "Oscuro", claro: "Claro", acento: "Color de la marca" } as const;
@@ -36,7 +37,7 @@ export const CON_FOTO: TipoLamina[] = ["portada", "puntos", "numerada", "tarjeta
 export const MAX_LAMINAS = 10;
 
 export const LaminaSchema = z.object({
-  tipo: z.enum(["portada", "puntos", "numerada", "tarjeta", "lista", "comparacion", "frase"]).default("portada"),
+  tipo: z.enum(["portada", "puntos", "numerada", "tarjeta", "lista", "comparacion", "frase", "diagrama"]).default("portada"),
   fondo: z.enum(["oscuro", "claro", "acento"]).default("oscuro"),
   /** Las palabras entre *asteriscos* van resaltadas. */
   titulo: z.string().trim().max(180).default(""),
@@ -48,7 +49,25 @@ export const LaminaSchema = z.object({
   foto: z.string().trim().max(200).default(""),
   /** Qué buscar en el banco de fotos (en inglés). */
   busqueda: z.string().trim().max(80).default(""),
+  /** Solo en 'diagrama': el dibujo, en SVG, que escribe Claude. Se limpia antes de dibujarse. */
+  svg: z.string().max(24000).default(""),
 });
+
+/**
+ * Deja del SVG solo figuras y texto: sin scripts, estilos, imágenes, enlaces ni nada que cargue algo
+ * de fuera. Un post puede venir de un respaldo importado, así que se limpia siempre al dibujar.
+ */
+const SVG_OK = new Set(["svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "defs", "marker", "lineargradient", "radialgradient", "stop", "title"]);
+export function limpiarSvg(s: string): string {
+  const m = s.match(/<svg[\s\S]*<\/svg>/i);
+  if (!m) return "";
+  return m[0]
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(script|style|foreignObject|iframe|object|embed)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<\/?([a-zA-Z][\w:-]*)\b[^>]*>/g, (tag, nombre: string) => (SVG_OK.has(nombre.toLowerCase()) ? tag : ""))
+    .replace(/\s(on\w+|href|xlink:href|src|style)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/url\(\s*(?!["']?#)[^)]*\)/gi, "none");
+}
 export type Lamina = z.infer<typeof LaminaSchema>;
 
 export const DisenoSchema = z.object({
@@ -156,7 +175,9 @@ export function renderHtml(b: Brand, d: Diseno): string {
     const marca = src ? `<img class="logo" src="${src}" alt="">` : `<span class="logo-txt">${lg.isotipo ? `<img src="${lg.isotipo}" alt="">` : ""}${esc(b.nombre)}</span>`;
     const cabeza = `<header>${marca}${d.etiqueta && l.tipo !== "tarjeta" ? `<span class="tag">${esc(d.etiqueta)}</span>` : ""}</header>`;
     const dom = dominio(b.sitio);
-    const pie = `<footer>${dom ? `<span class="dom">${esc(dom)}</span>` : "<span></span>"}${total > 1 ? `<span class="pag">${i + 1} / ${total}${i < total - 1 ? '<i class="flecha">→</i>' : ""}</span>` : ""}</footer>`;
+    // La flecha es un dibujo, no una letra: una letra queda descentrada según la tipografía.
+    const flecha = '<i class="flecha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M13 5l7 7-7 7"/></svg></i>';
+    const pie = `<footer>${dom ? `<span class="dom">${esc(dom)}</span>` : "<span></span>"}${total > 1 ? `<span class="pag">${i + 1} / ${total}${i < total - 1 ? flecha : ""}</span>` : ""}</footer>`;
     const img = (cls: string) => (foto ? `<div class="${cls}" style="background-image:url('${foto}')"></div>` : "");
     let clases = `l ${l.fondo} t-${l.tipo}`;
     let cuerpo = "";
@@ -177,6 +198,9 @@ export function renderHtml(b: Brand, d: Diseno): string {
       const col = (titulo: string, k: 0 | 1, cls: string) =>
         `<div class="col ${cls}"><b>${esc(titulo)}</b>${l.puntos.map((x) => `<span>${resaltar(partir(x)[k])}</span>`).join("")}</div>`;
       cuerpo = `<div class="centro"><h2 style="font-size:${tam(l.titulo, 0.66)}px">${resaltar(l.titulo)}</h2><div class="cols">${col(a, 0, "a")}${col(z, 1, "z")}</div></div>`;
+    } else if (l.tipo === "diagrama") {
+      const dib = limpiarSvg(l.svg);
+      cuerpo = `<div class="centro"><h2 style="font-size:${tam(l.titulo, 0.6)}px">${resaltar(l.titulo)}</h2>${dib ? `<div class="dib">${dib}</div>` : ""}${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}</div>`;
     } else if (l.tipo === "frase") {
       cuerpo = `${img("bg")}<div class="centro"><h1 style="font-size:${tam(l.titulo, 0.74)}px">${resaltar(l.titulo)}</h1>${lista(l.puntos)}${l.texto ? `<span class="cta">${esc(l.texto)}</span>` : ""}</div>`;
     } else {
@@ -192,9 +216,10 @@ ${t.css}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:${ANCHO}px;background:${c.fondo}}
 .l{position:relative;width:${ANCHO}px;height:${ALTO}px;padding:72px 80px;display:flex;flex-direction:column;overflow:hidden;page-break-after:always;font-family:${t.texto}}
-.oscuro{background:${c.fondo};color:${c.texto}}
-.claro{background:${c.claro};color:${TINTA}}
-.acento{background:${c.acento2};color:#fff}
+/* Colores que usan los diagramas: cambian con el fondo de la lámina. */
+.oscuro{background:${c.fondo};color:${c.texto};--tinta:${c.texto};--fondo:${c.fondo};--acento:${c.acento};--acento2:${c.acento2};--suave:rgba(255,255,255,.1)}
+.claro{background:${c.claro};color:${TINTA};--tinta:${TINTA};--fondo:${c.claro};--acento:${c.acento};--acento2:${c.acento2};--suave:rgba(0,0,0,.07)}
+.acento{background:${c.acento2};color:#fff;--tinta:#fff;--fondo:${c.acento2};--acento:${TINTA};--acento2:#fff;--suave:rgba(255,255,255,.18)}
 header,footer{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2;min-height:76px;gap:24px}
 .logo{height:72px;max-width:400px;object-fit:contain;object-position:left}
 /* Sobre el color de la marca el logo va en blanco: sus propios colores se perderían contra el fondo. */
@@ -206,7 +231,8 @@ header,footer{display:flex;align-items:center;justify-content:space-between;posi
 .claro .dom{background:#fff}
 .acento .dom{border-color:#fff}
 .pag{display:flex;align-items:center;gap:20px;font-size:27px;font-weight:500;opacity:.9}
-.flecha{font-style:normal;width:66px;height:66px;border-radius:50%;background:${c.acento2};color:${TINTA};display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:700}
+.flecha{flex:none;width:66px;height:66px;border-radius:50%;background:${c.acento2};color:${TINTA};display:flex;align-items:center;justify-content:center}
+.flecha svg{width:34px;height:34px;display:block}
 .acento .flecha{background:#fff}
 .centro{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;position:relative;z-index:2;padding:40px 0}
 h1,h2{font-family:${t.titulos};font-weight:600;letter-spacing:-.02em;line-height:1.14;text-wrap:balance}
@@ -264,6 +290,10 @@ li::before{content:"";position:absolute;left:4px;top:.48em;width:15px;height:15p
 .col.a b{background:${c.acento}}
 .col.z b{background:${c.acento2}}
 .col span{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:28px 22px;font-size:32px;line-height:1.28;border-top:2px solid #e6e6e6}
+/* diagrama */
+.dib{margin-top:44px;flex:0 1 auto;min-height:0}
+.dib svg{display:block;width:100%;height:auto;max-height:740px;font-family:${t.texto};overflow:visible}
+.t-diagrama p{font-size:33px;margin-top:30px}
 /* frase de cierre */
 .t-frase .centro{align-items:center;text-align:center}
 .t-frase h1{font-weight:700}
