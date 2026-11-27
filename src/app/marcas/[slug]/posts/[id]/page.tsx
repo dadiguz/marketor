@@ -9,7 +9,7 @@ import { CON_FOTO, disenoDe, FONDOS, MAX_LAMINAS, TIPOS_LAMINA } from "@/lib/pla
 import { creditos } from "@/lib/stock";
 import { fechaLarga } from "@/lib/fechas";
 import { Badge, RedChip } from "@/components/ui";
-import { ActionButton, AutoRefresh, CopyButton, Corregir } from "@/components/client";
+import { ActionButton, AutoRefresh, CopyButton, Visor } from "@/components/client";
 import { miniatura } from "@/components/post-card";
 import { aplicarPropuesta, cambiarEstado, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
 import { AREAS, cambiosDe, PRIORIDADES, revisionDe } from "@/lib/revision";
@@ -168,20 +168,15 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
       )}
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-        <div>
+        <div className="lg:sticky lg:top-6 lg:self-start">
           <h2 className="mb-3 text-sm font-medium uppercase tracking-wider text-ink-2">Vista previa {p.imagenes > 1 ? `(${p.imagenes} láminas)` : ""}</h2>
           {p.imagenes === 0 ? (
             <p className="rounded-xl border border-dashed border-line-strong px-5 py-10 text-center text-sm text-ink-2">{generando ? "La imagen aparece al terminar." : "Sin imagen todavía. Guarda los cambios para generarla."}</p>
           ) : (
-            <div className="space-y-6">
-              {Array.from({ length: p.imagenes }, (_, i) => (
-                <div key={i}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={miniatura(p, i + 1)} alt={`Lámina ${i + 1} del post`} className="w-full rounded-xl border border-line" />
-                  {editable && !generando && <Corregir action={corregirLaminaDe.bind(null, b.slug, p.id, i + 1)} n={i + 1} />}
-                </div>
-              ))}
-            </div>
+            <Visor
+              imagenes={Array.from({ length: p.imagenes }, (_, i) => miniatura(p, i + 1))}
+              corregir={editable && !generando ? Array.from({ length: p.imagenes }, (_, i) => corregirLaminaDe.bind(null, b.slug, p.id, i + 1)) : undefined}
+            />
           )}
           <dl className="mt-6 space-y-1 text-xs text-ink-2">
             <div><dt className="inline">Creado por: </dt><dd className="inline">{p.creado_por || "—"}</dd></div>

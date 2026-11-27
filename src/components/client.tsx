@@ -194,3 +194,37 @@ export function Corregir({ action, n }: { action: (s: FormState, fd: FormData) =
     </form>
   );
 }
+
+/**
+ * Vista previa de un post: una lámina grande y las demás como miniaturas, para no tener que bajar por
+ * todas. El comentario de "Corregir" es de la lámina que se está viendo.
+ */
+export function Visor({ imagenes, corregir }: { imagenes: string[]; corregir?: ((s: FormState, fd: FormData) => Promise<FormState>)[] }) {
+  const [elegida, setElegida] = useState(0);
+  const i = Math.min(elegida, imagenes.length - 1);
+  const varias = imagenes.length > 1;
+  return (
+    <div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={imagenes[i]} alt={`Lámina ${i + 1} del post`} className="mx-auto block max-h-[62vh] w-auto max-w-full rounded-xl border border-line" />
+      {varias && (
+        <>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <button type="button" className="btn btn-sm" disabled={i === 0} onClick={() => setElegida(i - 1)}>← Anterior</button>
+            <span className="text-sm text-ink-2" aria-live="polite">Lámina {i + 1} de {imagenes.length}</span>
+            <button type="button" className="btn btn-sm" disabled={i === imagenes.length - 1} onClick={() => setElegida(i + 1)}>Siguiente →</button>
+          </div>
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            {imagenes.map((src, k) => (
+              <button key={k} type="button" onClick={() => setElegida(k)} aria-label={`Ver lámina ${k + 1}`} aria-current={k === i ? "true" : undefined} className={`w-14 overflow-hidden rounded-md border-2 ${k === i ? "border-accent" : "border-line opacity-70 hover:opacity-100"}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={src} alt="" className="block w-full" />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {corregir?.[i] && <Corregir key={i} action={corregir[i]} n={i + 1} />}
+    </div>
+  );
+}
