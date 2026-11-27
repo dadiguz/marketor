@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { agregarFuente, crearTopic, generar } from "@/app/actions";
+import { agregarFuente, crearTopic, generar, proponerTopics } from "@/app/actions";
 import { FormMessage, StatefulForm } from "@/components/client";
 
 export function NuevoTopic({ slug, tipos, pilares }: { slug: string; tipos: [string, string][]; pilares: { id: number; nombre: string }[] }) {
@@ -110,6 +110,27 @@ export function NuevaFuente({ slug, dailydev }: { slug: string; dailydev: [strin
             <button className="btn" disabled={pending}>{pending ? "Agregando…" : "Agregar fuente"}</button>
           </div>
           <p className="text-xs text-ink-3">{AYUDA[tipo].nota}</p>
+          <FormMessage state={state} />
+        </>
+      )}
+    </StatefulForm>
+  );
+}
+
+/** Claude busca en la web, cruza con las fuentes guardadas y deja los topics que se le pidan. */
+export function ProponerForm({ slug, max }: { slug: string; max: number }) {
+  return (
+    <StatefulForm action={proponerTopics.bind(null, slug)} className="card space-y-3 p-5">
+      {(state, pending) => (
+        <>
+          <p className="text-sm text-ink-2">Claude busca en la web qué se está hablando, lo cruza con tus fuentes guardadas y deja los temas con sus enlaces. Los sitios que encuentra se guardan como fuentes.</p>
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className="label" htmlFor="p-cuantos">Cuántos topics</label>
+              <input id="p-cuantos" name="cuantos" type="number" min={1} max={max} step={1} defaultValue={3} required className="input w-24" />
+            </div>
+            <button className="btn btn-primary" disabled={pending}>{pending ? "Buscando en la web… (hasta 2 minutos)" : "Proponer topics"}</button>
+          </div>
           <FormMessage state={state} />
         </>
       )}

@@ -11,6 +11,8 @@ import { leerDoc, type Brand } from "./marca";
  * topics con sus enlaces, y los sitios de donde salieron se guardan como fuentes RSS cuando tienen feed,
  * para que la siguiente propuesta ya parta de ellos.
  */
+export const MAX_PROPUESTAS = 10;
+
 const Propuesta = z.object({
   topics: z
     .array(
@@ -24,7 +26,7 @@ const Propuesta = z.object({
         pilar: z.string().describe("Nombre exacto de un pilar de la lista si encaja; vacío si no"),
       }),
     )
-    .describe("Exactamente 3 temas distintos entre sí, del más fuerte al menos"),
+    .describe("Los temas pedidos, distintos entre sí, del más fuerte al menos"),
 });
 
 const sitio = (u: string) => {
@@ -35,7 +37,8 @@ const sitio = (u: string) => {
   }
 };
 
-export async function proponerTopics(b: Brand): Promise<{ topics: number; fuentesNuevas: string[]; busquedas: number; cruzados: number }> {
+export async function proponerTopics(b: Brand, cuantos = 3): Promise<{ topics: number; fuentesNuevas: string[]; busquedas: number; cruzados: number }> {
+  const n = Math.max(1, Math.min(MAX_PROPUESTAS, Math.round(cuantos) || 3));
   const doc = leerDoc(b);
   const guardadas = await recientes(b.id);
   const yaVistos = all<{ titulo: string }>("SELECT titulo FROM topics WHERE brand_id = ? ORDER BY id DESC LIMIT 40", b.id).map((t) => t.titulo);
@@ -51,7 +54,7 @@ export async function proponerTopics(b: Brand): Promise<{ topics: number; fuente
   const web = await buscarEnWeb({
     tier: "medio",
     paso: "proponer_buscar",
-    maxBusquedas: 5,
+    maxBusquedas: Math.min(10, 4 + Math.ceil(n / 2)),
     system:
       "Eres quien investiga temas para las redes sociales de una empresa. Buscas en la web qué se está hablando ESTOS DÍAS en el mundo de la tecnología que le importe al público de la marca. Prefieres noticias y análisis de los últimos 14 días, de medios y blogs serios, en español o en inglés. No inventas nada: solo reportas lo que encuentras, con su dirección.",
     prompt: [
@@ -59,7 +62,7 @@ export async function proponerTopics(b: Brand): Promise<{ topics: number; fuente
       marca,
       guardadas.length ? `Lo más reciente de las fuentes que la marca ya sigue (búscale respaldo o contraste fuera; no te limites a esto):\n${listaGuardadas}` : "La marca todavía no sigue ninguna fuente: descubre tú de dónde sacar temas.",
       yaVistos.length ? `Temas que ya tiene (no los repitas):\n${yaVistos.map((t) => `- ${t}`).join("\n")}` : "",
-      "Haz varias búsquedas distintas y entrega entre 5 y 8 hallazgos. De cada uno: de qué trata, por qué importa ahora y la dirección exacta de la página.",
+      `Haz varias búsquedas distintas y entrega entre ${n + 2} y ${n + 5} hallazgos. De cada uno: de qué trata, por qué importa ahora y la dirección exacta de la página.`,
     ].filter(Boolean).join("\n\n"),
   });
   if (!web.paginas.length) throw new Error("La búsqueda en la web no devolvió resultados. Intenta de nuevo en un momento.");
@@ -70,11 +73,11 @@ export async function proponerTopics(b: Brand): Promise<{ topics: number; fuente
     tier: "alto",
     paso: "proponer_elegir",
     schema: Propuesta,
-    maxTokens: 6000,
+    maxTokens: 3000 + n * 1200,
     system: [
       "Eliges los temas de los que una empresa va a publicar en redes. Recibes lo que se encontró en la web y lo más reciente de las fuentes que la marca ya sigue.",
       "Cómo elegir: pesa más un tema que aparece en los dos lados (web y fuentes guardadas) o en varias páginas distintas; debe ser actual, importarle al público de la marca y dar para un post que aporte, no para un anuncio.",
-      "Los tres temas deben ser distintos entre sí y distintos de los que la marca ya tiene.",
+      `Entrega exactamente ${n} tema(s), distintos entre sí y distintos de los que la marca ya tiene. Si lo encontrado no da para tantos temas con respaldo real, entrega menos.`,
       "Las direcciones se copian exactas de las listas. No inventes direcciones, cifras, fechas ni citas.",
       "Escribe en español.",
     ].join("\n"),
@@ -93,7 +96,7 @@ export async function proponerTopics(b: Brand): Promise<{ topics: number; fuente
   let creados = 0;
   let cruzados = 0;
   const usadas: string[] = [];
-  for (const t of topics.slice(0, 3)) {
+  for (const t of topics.slice(0, n)) {
     const urls = [t.url_principal, ...t.otras_urls].map((u) => u.trim()).filter((u) => permitidas.has(u) && urlPublica(u));
     if (!t.titulo.trim() || !urls.length) continue;
     const guid = `prop:${createHash("sha1").update(urls[0]).digest("hex").slice(0, 16)}`;
@@ -113,7 +116,7 @@ export async function proponerTopics(b: Brand): Promise<{ topics: number; fuente
 
   // 4. Los sitios de donde salieron los temas se quedan como fuentes, si tienen RSS.
   const conocidos = new Set(all<{ url: string }>("SELECT url FROM sources WHERE brand_id = ?", b.id).map((s) => sitio(s.url)));
-  const nuevos = [...new Set(usadas.map(sitio))].filter((s) => s && !conocidos.has(s) && !/(^|\.)(x|twitter|youtube|linkedin|facebook|instagram|reddit)\.com$/.test(s)).slice(0, 5);
+  const nuevos = [...new Set(usadas.map(sitio))].filter((s) => s && !conocidos.has(s) && !/(^|\.)(x|twitter|youtube|linkedin|facebook|instagram|reddit)\.com$/.test(s)).slice(0, Math.max(5, n));
   const fuentesNuevas: string[] = [];
   await Promise.all(
     nuevos.map(async (s) => {

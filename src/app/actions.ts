@@ -15,7 +15,7 @@ import { BrandDocSchema, borrarMarca, docVacio, getBrand, guardarDoc, leerDoc, R
 import { DAILYDEV, leerFuentes, refDeX, urlPublica } from "@/lib/fuentes";
 import { analizarPendientes, borrarRef } from "@/lib/referencias";
 import { generarPosts } from "@/lib/generar";
-import { proponerTopics as proponer } from "@/lib/proponer";
+import { MAX_PROPUESTAS, proponerTopics as proponer } from "@/lib/proponer";
 import { borrarPost, getPost, huecos, renderizar, siguienteHueco } from "@/lib/posts";
 import { DisenoSchema, disenoDe } from "@/lib/plantillas";
 import { conexionDe, desconectar, guardarAuto, guardarConexion, paginasDe, puedePublicar } from "@/lib/meta";
@@ -588,11 +588,13 @@ export async function corregirLaminaDe(slug: string, id: number, n: number, _: F
 }
 
 /** Claude busca en la web, cruza con las fuentes guardadas y deja tres topics propuestos. */
-export async function proponerTopics(slug: string): Promise<FormState> {
+export async function proponerTopics(slug: string, _: FormState, fd: FormData): Promise<FormState> {
   try {
     const b = marca(slug);
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
-    const r = await proponer(b);
+    const cuantos = Number(texto(fd, "cuantos"));
+    if (!Number.isInteger(cuantos) || cuantos < 1 || cuantos > MAX_PROPUESTAS) return { error: `Escribe cuántos topics proponer, de 1 a ${MAX_PROPUESTAS}.` };
+    const r = await proponer(b, cuantos);
     audit(operador(), "topics_propuestos", `${b.slug}:${r.topics}`);
     refresh();
     if (!r.topics) return { error: "Claude buscó pero no encontró temas nuevos con una fuente clara. Intenta de nuevo más tarde." };

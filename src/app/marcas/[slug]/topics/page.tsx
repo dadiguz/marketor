@@ -6,8 +6,9 @@ import { REDES, redesDe, TIPOS } from "@/lib/marca";
 import { DAILYDEV, POR_LECTURA, X_USD_POR_POST } from "@/lib/fuentes";
 import { PageTitle, Section, Empty, Badge, Fold } from "@/components/ui";
 import { ActionButton } from "@/components/client";
-import { estadoTopic, proponerTopics, leerFuentesAhora, leerGratis as leerTodas, quitarFuente } from "@/app/actions";
-import { GenerarForm, NuevaFuente, NuevoTopic } from "./forms";
+import { estadoTopic, leerFuentesAhora, leerGratis as leerTodas, quitarFuente } from "@/app/actions";
+import { MAX_PROPUESTAS } from "@/lib/proponer";
+import { GenerarForm, NuevaFuente, NuevoTopic, ProponerForm } from "./forms";
 
 type Topic = { id: number; titulo: string; notas: string; tipo: string; url: string; estado: string; creado_por: string; pilar: string | null; posts: number };
 
@@ -49,11 +50,11 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
         <NuevoTopic slug={b.slug} tipos={Object.entries(TIPOS)} pilares={pilares} />
       </Section>
 
-      <Section
-        title={`Sin usar (${nuevos.length})`}
-        aside={<ActionButton action={proponerTopics.bind(null, b.slug)} className="btn btn-sm btn-primary" pendingLabel="Buscando en la web… (hasta 2 minutos)">Proponer 3 topics</ActionButton>}
-      >
-        <p className="mb-3 text-sm text-ink-2">“Proponer 3 topics” hace que Claude busque en la web qué se está hablando, lo cruce con tus fuentes guardadas y deje tres temas con sus enlaces. Los sitios que encuentra se guardan como fuentes.</p>
+      <Section title="Proponer topics con Claude">
+        <ProponerForm slug={b.slug} max={MAX_PROPUESTAS} />
+      </Section>
+
+      <Section title={`Sin usar (${nuevos.length})`}>
         {nuevos.length === 0 ? (
           <Empty>No hay topics sin usar. Agrega uno arriba o lee tus fuentes.</Empty>
         ) : (
