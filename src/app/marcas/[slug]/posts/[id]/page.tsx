@@ -9,9 +9,9 @@ import { CON_FOTO, disenoDe, FONDOS, MAX_LAMINAS, TIPOS_LAMINA } from "@/lib/pla
 import { creditos } from "@/lib/stock";
 import { fechaLarga } from "@/lib/fechas";
 import { Badge, RedChip } from "@/components/ui";
-import { ActionButton, AutoRefresh, CopyButton } from "@/components/client";
+import { ActionButton, AutoRefresh, CopyButton, Corregir } from "@/components/client";
 import { miniatura } from "@/components/post-card";
-import { aplicarPropuesta, cambiarEstado, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
+import { aplicarPropuesta, cambiarEstado, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
 import { AREAS, cambiosDe, PRIORIDADES, revisionDe } from "@/lib/revision";
 import { conexionDe, puedePublicar } from "@/lib/meta";
 import { REDES } from "@/lib/marca";
@@ -170,10 +170,13 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
           {p.imagenes === 0 ? (
             <p className="rounded-xl border border-dashed border-line-strong px-5 py-10 text-center text-sm text-ink-2">{generando ? "La imagen aparece al terminar." : "Sin imagen todavía. Guarda los cambios para generarla."}</p>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-6">
               {Array.from({ length: p.imagenes }, (_, i) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={i} src={miniatura(p, i + 1)} alt={`Lámina ${i + 1} del post`} className="w-full rounded-xl border border-line" />
+                <div key={i}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={miniatura(p, i + 1)} alt={`Lámina ${i + 1} del post`} className="w-full rounded-xl border border-line" />
+                  {editable && !generando && <Corregir action={corregirLaminaDe.bind(null, b.slug, p.id, i + 1)} n={i + 1} />}
+                </div>
               ))}
             </div>
           )}

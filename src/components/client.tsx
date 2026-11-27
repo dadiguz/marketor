@@ -168,3 +168,29 @@ export function Subir({
     </div>
   );
 }
+
+/** Comentario sobre una lámina: Claude la rehace con lo que se le pide y las demás no cambian. */
+export function Corregir({ action, n }: { action: (s: FormState, fd: FormData) => Promise<FormState>; n: number }) {
+  const [state, formAction, pending] = useActionState(action, null);
+  return (
+    <form action={formAction} className="mt-2 space-y-2">
+      <label className="block text-xs font-medium text-ink-2" htmlFor={`comentario-${n}`}>¿Qué le cambiarías a la lámina {n}?</label>
+      <div className="flex flex-wrap items-start gap-2">
+        <textarea
+          id={`comentario-${n}`}
+          name="comentario"
+          rows={2}
+          maxLength={1000}
+          required
+          minLength={3}
+          placeholder="Ej. No me gustó, haz otra con la misma información. O: otra foto, título más corto."
+          className="input min-w-0 flex-1 basis-64"
+          readOnly={pending}
+        />
+        <button type="submit" className="btn btn-primary" disabled={pending}>{pending ? "Corrigiendo…" : `Corregir lámina ${n}`}</button>
+      </div>
+      {pending && <p className="text-sm text-ink-2">Claude está rehaciendo esta lámina. Tarda menos de un minuto.</p>}
+      <FormMessage state={state} />
+    </form>
+  );
+}

@@ -20,7 +20,7 @@ import { DisenoSchema, disenoDe } from "@/lib/plantillas";
 import { conexionDe, desconectar, guardarAuto, guardarConexion, paginasDe, puedePublicar } from "@/lib/meta";
 import { probarAlmacen } from "@/lib/almacen";
 import { ponerFotos, probarPexels } from "@/lib/stock";
-import { aplicarPropuestas, descartarPropuesta, revisar } from "@/lib/revision";
+import { aplicarPropuestas, corregirLamina, descartarPropuesta, revisar } from "@/lib/revision";
 import { publicar } from "@/lib/agenda";
 
 export type FormState = { ok?: boolean; error?: string; message?: string } | null;
@@ -564,4 +564,23 @@ export async function descartarPropuestaDe(slug: string, id: number, cual: strin
   if (!descartarPropuesta(id, cual)) return { error: "Esa propuesta ya no está pendiente." };
   refresh();
   return { ok: true, message: "Propuesta descartada." };
+}
+
+/** Rehace una lámina con el comentario de quien la revisa. Las demás no cambian. */
+export async function corregirLaminaDe(slug: string, id: number, n: number, _: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const p = getPost(id);
+    if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
+    if (p.estado !== "borrador" && p.estado !== "fallido") return { error: EDITABLE };
+    const comentario = texto(fd, "comentario").slice(0, 1000);
+    if (comentario.length < 3) return { error: "Escribe qué quieres que cambie en esta lámina." };
+    if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
+    const r = await corregirLamina(b, id, n, comentario);
+    audit(operador(), "lamina_corregida", `${id}:${n}`);
+    refresh();
+    return { ok: true, message: `Lámina ${n} corregida. ${r.queCambio}${r.sinFoto ? " No se encontró foto; prueba pidiendo otra." : ""}` };
+  } catch (e) {
+    return fallo(e);
+  }
 }

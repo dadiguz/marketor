@@ -364,3 +364,64 @@ export function cambiosDe(p: Propuesta, d: Diseno, copy: string): { campo: strin
   if (x.foto === "buscar") out.push({ campo: "Foto", antes: l?.foto ? (l.busqueda ? `Búsqueda: ${l.busqueda}` : "Foto de la marca") : "Sin foto", despues: `Buscar: ${x.busqueda}` });
   return out;
 }
+
+const LaminaNueva = z.object({
+  tipo: z.enum(["portada", "puntos", "numerada", "tarjeta", "lista", "comparacion", "frase"]),
+  fondo: z.enum(["oscuro", "claro", "acento"]),
+  titulo: z.string().describe("Título, máx. 90 caracteres, con 1 a 3 palabras clave entre *asteriscos*."),
+  texto: z.string().describe("Texto de apoyo, máx. 200 caracteres; puede ir vacío. En 'frase' es el llamado. En 'comparacion': 'Título A | Título B'."),
+  puntos: z.array(z.string()).describe("De 0 a 5 puntos de máx. 80 caracteres. En 'comparacion' cada punto es 'izquierda | derecha'."),
+  foto: z.enum(["igual", "buscar", "quitar"]).describe("igual: conservar la foto actual. buscar: otra foto de banco con 'busqueda'. quitar: sin foto."),
+  busqueda: z.string().describe("Con foto 'buscar': 2 o 3 palabras comunes EN INGLÉS. Vacío en otro caso."),
+  que_cambio: z.string().describe("Una frase que le dice a quien pidió la corrección qué cambiaste."),
+});
+
+/**
+ * Rehace una sola lámina con el comentario de una persona ("no me gustó, haz otra", "más corto",
+ * "otra foto"). Las demás láminas y el texto del post no se tocan.
+ */
+export async function corregirLamina(b: Brand, postId: number, n: number, comentario: string): Promise<{ queCambio: string; sinFoto: number }> {
+  const p = getPost(postId);
+  if (!p) throw new Error("Post no encontrado.");
+  const d = disenoDe(p.diseno_json);
+  const l = d.laminas[n - 1];
+  if (!l) throw new Error("Esa lámina ya no existe.");
+  const doc = leerDoc(b);
+  const f = path.join(carpetaPost(postId), `${n}.jpg`);
+  const img: Imagen[] = fs.existsSync(f) ? [{ tipo: "image/jpeg", base64: (await sharp(f).resize({ width: 864 }).jpeg({ quality: 82 }).toBuffer()).toString("base64") }] : [];
+  const linea = (x: Lamina) => `[${x.tipo}, fondo ${x.fondo}] título: ${x.titulo || "—"} | texto: ${x.texto || "—"} | puntos: ${x.puntos.join(" / ") || "—"} | foto: ${x.foto ? (x.foto.startsWith("stock:") ? `de banco, búsqueda "${x.busqueda}"` : "de la marca") : "sin foto"}`;
+  const x = await extract({
+    tier: "alto",
+    paso: "corregir_lamina",
+    maxTokens: 3000,
+    schema: LaminaNueva,
+    imagenes: img,
+    system: [
+      `Eres quien diseña y redacta las publicaciones de ${doc.nombre}. Una persona del equipo vio una lámina de un carrusel y pide corregirla. Entrega esa lámina ya corregida.`,
+      doc.voz && `Voz de la marca: ${doc.voz}`,
+      doc.no.length ? `La marca nunca debe afirmar:\n${doc.no.map((y) => `- ${y}`).join("\n")}` : "",
+      "Reglas:",
+      "- Haz lo que pide el comentario. Si pide algo puntual (otra foto, más corto, otro fondo), cambia solo eso y deja lo demás igual.",
+      "- Si dice que no le gustó o pide otra, rehazla de verdad: otro tipo de lámina, otro título y otra foto, conservando la información y el lugar que ocupa en el carrusel.",
+      "- La lámina tiene que seguir encajando con la anterior y la siguiente. No repitas el tipo de las dos vecinas si puedes evitarlo.",
+      "- No inventes datos, cifras ni clientes. Sin enlaces.",
+      "- Solo puedes cambiar lo que permite la plantilla: tipo, fondo, título, texto, puntos y foto. Si piden algo que no se puede (tipografía, tamaños, posición), acércate con lo que sí hay y dilo en 'que_cambio'.",
+      GUIA_LAMINAS,
+      "Responde en español.",
+    ].filter(Boolean).join("\n"),
+    prompt: [
+      img.length ? `La imagen es la lámina ${n} como se ve hoy.` : "",
+      `Carrusel completo (${d.laminas.length} láminas):\n${d.laminas.map((y, i) => `${i + 1}. ${linea(y)}${i === n - 1 ? "   ← ESTA ES LA QUE SE CORRIGE" : ""}`).join("\n")}`,
+      `Texto que acompaña al post:\n"""\n${p.copy}\n"""`,
+      `Comentario de la persona sobre la lámina ${n}:\n"""\n${comentario}\n"""`,
+    ].filter(Boolean).join("\n\n"),
+  });
+  const puntos = x.puntos.map((s) => s.trim()).filter(Boolean).slice(0, 7).map((s) => s.slice(0, 170));
+  const nueva = conDatos(l, { tipo: x.tipo, fondo: x.fondo, titulo: x.titulo.trim().slice(0, 180), texto: x.texto.trim().slice(0, 420), puntos, foto: x.foto === "igual" ? undefined : x.foto === "buscar" && !x.busqueda.trim() ? undefined : x.foto, busqueda: x.busqueda.trim().slice(0, 80) || undefined }, false);
+  const laminas = d.laminas.map((y, i) => (i === n - 1 ? nueva : y));
+  const r = await ponerFotos({ ...d, laminas }, postId + (Date.now() % 1000));
+  // La revisión anterior y sus propuestas ya no corresponden a esta imagen.
+  run("UPDATE posts SET diseno_json = ?, revision_json = NULL, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(r.diseno), postId);
+  await renderizar(postId, b, r.diseno);
+  return { queCambio: x.que_cambio.trim(), sinFoto: r.sinFoto };
+}
