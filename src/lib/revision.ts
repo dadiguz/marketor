@@ -5,21 +5,52 @@ import { z } from "zod";
 import { run } from "./db";
 import { carpetaPost } from "./paths";
 import { errorLegible, extract, type Imagen } from "./llm";
-import { leerDoc, type Brand } from "./marca";
-import { CON_FOTO, disenoDe, type Diseno } from "./plantillas";
+import { leerDoc, type Brand, type Red } from "./marca";
+import { CON_FOTO, disenoDe, LaminaSchema, MAX_LAMINAS, TIPOS_LAMINA, type Diseno, type Lamina, type TipoLamina } from "./plantillas";
 import { getPost, renderizar } from "./posts";
+import { refsPara } from "./referencias";
 import { ponerFotos } from "./stock";
+import { GUIA, GUIA_LAMINAS } from "./guias";
 
 /**
- * Revisión de calidad de un post ya generado. Dos pasos:
+ * Revisión de calidad de un post ya generado. Tres pasos:
  * 1. Medición: Chrome dice en qué láminas el texto no cabe (medidas.json).
  * 2. Revisión visual: Claude mira las imágenes finales, como las vería quien publica, y califica.
- * Si encuentra problemas graves que se arreglan solos (texto que no cabe, foto que no va con el tema,
- * una errata), corrige una vez, vuelve a generar y revisa de nuevo. Lo que quede se muestra en el post
- * para que una persona decida. La revisión nunca aprueba ni publica nada.
+ * 3. Propuestas: Claude entrega cambios concretos (diseño, texto del post, fotos, estructura) que una
+ *    persona aplica con un botón, uno por uno o todos.
+ * Al generar un post, las propuestas "necesarias" sobre una lámina se aplican solas una vez y se revisa
+ * de nuevo. La revisión nunca aprueba ni publica nada.
  */
 export type Observacion = { lamina: number; gravedad: "menor" | "grave"; texto: string };
-export type Revision = { calificacion: number; resumen: string; observaciones: Observacion[]; corregidas: number; fecha: string; error?: string };
+
+export const AREAS = { diseno: "Diseño", copy: "Texto", foto: "Foto", estructura: "Estructura" } as const;
+export const PRIORIDADES = { necesaria: "Necesaria", recomendada: "Recomendada", opcional: "Opcional" } as const;
+
+/** Lo que cambia. Un campo ausente no se toca. */
+export type Datos = { tipo?: TipoLamina; fondo?: Lamina["fondo"]; titulo?: string; texto?: string; puntos?: string[]; foto?: "buscar" | "quitar"; busqueda?: string; copy?: string };
+export type Propuesta = {
+  id: string;
+  area: keyof typeof AREAS;
+  accion: "cambiar_lamina" | "agregar_lamina" | "quitar_lamina" | "texto_post";
+  /** Lámina a cambiar o quitar (desde 1). En agregar_lamina: después de cuál se inserta (0 = al inicio). */
+  lamina: number;
+  prioridad: keyof typeof PRIORIDADES;
+  cambio: string;
+  motivo: string;
+  datos: Datos;
+  estado: "pendiente" | "aplicada" | "descartada";
+};
+export type Revision = {
+  calificacion: number;
+  resumen: string;
+  observaciones: Observacion[];
+  propuestas?: Propuesta[];
+  corregidas: number;
+  fecha: string;
+  /** Se aplicaron propuestas después de calificar: la calificación es de la versión anterior. */
+  desactualizada?: boolean;
+  error?: string;
+};
 
 export function revisionDe(json: string | null): Revision | null {
   if (!json) return null;
@@ -30,21 +61,41 @@ export function revisionDe(json: string | null): Revision | null {
   }
 }
 
+const VACIO = "(vacío)";
+
 const Dictamen = z.object({
   calificacion: z.number().describe("Del 1 al 10: qué tan listo está el post para publicarse tal cual"),
-  resumen: z.string().describe("Una frase con el veredicto"),
+  resumen: z.string().describe("Una o dos frases con el veredicto: qué funciona y qué es lo más importante por mejorar"),
   laminas: z.array(
     z.object({
       lamina: z.number().describe("Número de lámina, empezando en 1"),
       gravedad: z.enum(["ninguna", "menor", "grave"]),
       problemas: z.array(z.string()).describe("Problemas concretos de esta lámina, cada uno en una frase corta. Vacío si está bien."),
-      titulo_corregido: z.string().describe("Solo si el título no cabe, tiene una errata o no se entiende: el título corregido (más corto si no cabía), conservando los *asteriscos*. Vacío si no cambia."),
-      texto_corregido: z.string().describe("Igual, para el texto de apoyo. Vacío si no cambia."),
-      nueva_busqueda: z.string().describe("Solo si la foto no va con el tema, distrae o se ve mal: 2 o 3 palabras comunes EN INGLÉS para buscar otra. Vacío si la foto está bien o la lámina no lleva foto."),
     }),
   ),
-  texto_del_post: z.array(z.string()).describe("Problemas del texto que acompaña a la imagen (erratas, afirmaciones no permitidas, enlaces, tono fuera de la voz de la marca). Vacío si está bien."),
+  texto_del_post: z.array(z.string()).describe("Problemas del texto que acompaña a la imagen (erratas, afirmaciones no permitidas, enlaces, tono fuera de la voz de la marca, no coincide con las láminas). Vacío si está bien."),
+  propuestas: z
+    .array(
+      z.object({
+        area: z.enum(["diseno", "copy", "foto", "estructura"]).describe("diseno: tipo de lámina o fondo. copy: palabras (de una lámina o del texto del post). foto: cambiar, poner o quitar la foto. estructura: agregar o quitar una lámina."),
+        accion: z.enum(["cambiar_lamina", "agregar_lamina", "quitar_lamina", "texto_post"]),
+        lamina: z.number().describe("cambiar_lamina y quitar_lamina: el número de la lámina. agregar_lamina: después de qué lámina va la nueva (0 = al inicio). texto_post: 0."),
+        prioridad: z.enum(["necesaria", "recomendada", "opcional"]).describe("necesaria: sin esto no debería publicarse. recomendada: lo mejora claramente. opcional: detalle fino."),
+        cambio: z.string().describe("Qué cambia, en una frase corta y concreta, como una instrucción: 'Acortar el título a una línea'."),
+        motivo: z.string().describe("Por qué mejora el post, en una frase."),
+        tipo: z.enum(["igual", "portada", "puntos", "numerada", "tarjeta", "lista", "comparacion", "frase"]).describe("Nuevo tipo de lámina, o 'igual'. En agregar_lamina es el tipo de la nueva."),
+        fondo: z.enum(["igual", "oscuro", "claro", "acento"]).describe("Nuevo fondo, o 'igual'. En agregar_lamina es el de la nueva."),
+        titulo: z.string().describe(`Nuevo título completo (con *asteriscos* en 1 a 3 palabras clave). Vacío si no cambia; '${VACIO}' para dejarlo sin título.`),
+        texto: z.string().describe(`Nuevo texto de apoyo completo. Vacío si no cambia; '${VACIO}' para quitarlo.`),
+        puntos: z.array(z.string()).describe(`Nueva lista completa de puntos. Vacía si no cambia; ['${VACIO}'] para quitar todos.`),
+        foto: z.enum(["igual", "buscar", "quitar"]).describe("buscar: poner otra foto de banco con 'busqueda'. quitar: dejar la lámina sin foto."),
+        busqueda: z.string().describe("Con foto 'buscar': 2 o 3 palabras comunes EN INGLÉS. Vacío en otro caso."),
+        copy: z.string().describe("Solo en texto_post: el texto del post completo ya corregido, listo para publicar. Vacío en otro caso."),
+      }),
+    )
+    .describe("Cambios concretos y aplicables, del más importante al menos. Entre 0 y 8."),
 });
+type Dictamen = z.infer<typeof Dictamen>;
 
 async function imagenes(postId: number, n: number): Promise<Imagen[]> {
   const out: Imagen[] = [];
@@ -63,74 +114,198 @@ function desbordes(postId: number): number[] {
   }
 }
 
-async function dictaminar(b: Brand, postId: number, d: Diseno, copy: string) {
+async function dictaminar(b: Brand, postId: number, red: Red, d: Diseno, copy: string) {
   const doc = leerDoc(b);
   const fuera = desbordes(postId);
+  const refs = refsPara(b.id, red, 4);
   const imgs = await imagenes(postId, d.laminas.length);
   if (!imgs.length) throw new Error("El post no tiene imágenes que revisar.");
   return extract({
     tier: "medio",
     paso: "revisar_post",
-    maxTokens: 6000,
+    maxTokens: 10000,
     schema: Dictamen,
     imagenes: imgs,
     system: [
-      `Eres quien revisa la calidad de las publicaciones de ${doc.nombre} antes de que salgan. Eres exigente y concreto: señalas solo problemas reales que alguien del público notaría, no gustos personales.`,
-      "Revisa cada lámina, en este orden de importancia:",
+      `Eres quien dirige el contenido de las redes de ${doc.nombre}: revisas cada publicación antes de que salga y dices exactamente qué cambiarle. Eres exigente y concreto: señalas problemas reales que el público notaría y mejoras que de verdad suben el nivel, no gustos personales.`,
+      doc.descripcion && `Sobre la marca: ${doc.descripcion}`,
+      doc.voz && `Voz de la marca: ${doc.voz}`,
+      doc.no.length ? `La marca nunca debe afirmar:\n${doc.no.map((x) => `- ${x}`).join("\n")}` : "",
+      "Primero califica. Revisa cada lámina, en este orden de importancia:",
       "1. Legibilidad: texto cortado, encimado, fuera de la lámina o con poco contraste contra el fondo o la foto.",
       "2. Marca: el logo se ve completo y se distingue del fondo.",
-      "3. Texto: erratas, frases a medias, mayúsculas raras, texto en otro idioma, demasiado texto para leerse en dos segundos.",
+      "3. Texto: erratas, frases a medias, mayúsculas raras, texto en otro idioma, demasiado texto para leerse en dos segundos, títulos sin gancho.",
       "4. Foto: que tenga que ver con lo que dice la lámina y no distraiga ni contradiga el mensaje (por ejemplo, palabras legibles dentro de la foto que no vienen al caso).",
-      "5. Conjunto: que el carrusel se entienda de corrido, sin láminas repetidas ni saltos, y que cierre.",
+      "5. Diseño: que el tipo de lámina sea el adecuado para su contenido, que los fondos alternen y den ritmo, que no haya láminas vacías ni saturadas.",
+      "6. Conjunto: que el carrusel se entienda de corrido, sin láminas repetidas ni saltos, que cierre, y que el texto del post diga lo mismo que las láminas (mismos pasos, mismas cifras).",
       "'grave' es lo que impediría publicar (texto cortado, logo ilegible, errata, foto fuera de lugar). 'menor' es mejorable pero publicable.",
-      doc.no.length ? `La marca nunca debe afirmar:\n${doc.no.map((x) => `- ${x}`).join("\n")}` : "",
+      "Después entrega propuestas: cada problema que señales debe tener su propuesta si se arregla con un cambio de los que puedes hacer, y puedes proponer mejoras aunque no haya un problema. Reglas de las propuestas:",
+      "- Una propuesta por lámina como máximo en cambiar_lamina: junta ahí todo lo que le cambiarías a esa lámina.",
+      "- Una sola propuesta texto_post como máximo, con el texto completo ya corregido. Respeta la extensión y el formato de la red. No inventes datos, cifras ni clientes, y no pongas enlaces.",
+      "- Entrega los valores nuevos completos y listos para usarse, no descripciones ('más corto'). Lo que no cambia va vacío o 'igual'.",
+      "- Solo puedes cambiar lo que permite la plantilla: tipo de lámina, fondo, título, texto, puntos, foto de banco, agregar o quitar láminas, y el texto del post. No propongas tipografías, tamaños, posiciones ni colores sueltos.",
+      "- Si la foto es de la marca, no propongas cambiarla salvo que se vea mal o no venga al caso.",
+      "- No propongas por proponer: si el post está bien, entrega pocas o ninguna.",
+      GUIA_LAMINAS,
       "Responde en español.",
     ].filter(Boolean).join("\n"),
     prompt: [
       `Estas son las ${imgs.length} láminas del post, en orden.`,
-      fuera.length ? `La medición automática detectó texto que no cabe en las láminas: ${fuera.join(", ")}. Confírmalo en la imagen y, si es así, entrega un texto más corto.` : "La medición automática no detectó texto desbordado.",
-      `Contenido de cada lámina (para proponer correcciones):\n${d.laminas.map((l, i) => `${i + 1}. [${l.tipo}] título: ${l.titulo} | texto: ${l.texto} | puntos: ${l.puntos.join(" / ") || "—"} | foto: ${l.foto ? (l.foto.startsWith("stock:") ? `de banco, búsqueda "${l.busqueda}"` : "de la marca") : "sin foto"}`).join("\n")}`,
-      `Texto que acompaña al post:\n"""\n${copy}\n"""`,
-    ].join("\n\n"),
+      `Red: ${GUIA[red]}`,
+      fuera.length ? `La medición automática detectó texto que no cabe en las láminas: ${fuera.join(", ")}. Confírmalo en la imagen y, si es así, propón un texto más corto como 'necesaria'.` : "La medición automática no detectó texto desbordado.",
+      `Contenido de cada lámina:\n${d.laminas.map((l, i) => `${i + 1}. [${l.tipo}, fondo ${l.fondo}] título: ${l.titulo || "—"} | texto: ${l.texto || "—"} | puntos: ${l.puntos.join(" / ") || "—"} | foto: ${l.foto ? (l.foto.startsWith("stock:") ? `de banco, búsqueda "${l.busqueda}"` : "de la marca") : "sin foto"}`).join("\n")}`,
+      `Texto que acompaña al post (${copy.length} caracteres):\n"""\n${copy}\n"""`,
+      refs.length ? `Referencias de estilo de la marca (posts que le gustan; úsalas para juzgar tono y estructura):\n${refs.map((r, i) => `${i + 1}. [${r.red}] ${r.tipo}. Tono: ${r.tono}. Estructura: ${r.estructura}`).join("\n")}` : "",
+    ].filter(Boolean).join("\n\n"),
   });
 }
 
-const aObservaciones = (x: z.infer<typeof Dictamen>): Observacion[] => [
+const aObservaciones = (x: Dictamen): Observacion[] => [
   ...x.laminas.filter((l) => l.gravedad !== "ninguna").flatMap((l) => l.problemas.map((texto) => ({ lamina: l.lamina, gravedad: l.gravedad as "menor" | "grave", texto }))),
   ...x.texto_del_post.map((texto) => ({ lamina: 0, gravedad: "menor" as const, texto })),
 ];
 
-/** Revisa un post. Con `corregir`, arregla una vez lo grave que tiene arreglo automático y vuelve a revisar. */
+const ORDEN = { necesaria: 0, recomendada: 1, opcional: 2 } as const;
+
+/** Pasa lo que entregó Claude a propuestas guardables: sin campos vacíos y sin las que no cambian nada. */
+function aPropuestas(x: Dictamen, d: Diseno, copy: string): Propuesta[] {
+  const out: Propuesta[] = [];
+  const valor = (s: string) => (s.trim() === VACIO ? "" : s.trim());
+  for (const p of x.propuestas) {
+    const datos: Datos = {};
+    const n = Math.round(p.lamina);
+    if (p.accion === "texto_post") {
+      if (!p.copy.trim() || p.copy.trim() === copy.trim()) continue;
+      datos.copy = p.copy.trim();
+    } else if (p.accion === "quitar_lamina") {
+      if (!d.laminas[n - 1] || d.laminas.length <= 1) continue;
+    } else {
+      const actual = p.accion === "cambiar_lamina" ? d.laminas[n - 1] : undefined;
+      if (p.accion === "cambiar_lamina" && !actual) continue;
+      if (p.accion === "agregar_lamina" && (n < 0 || n > d.laminas.length || d.laminas.length >= MAX_LAMINAS)) continue;
+      if (p.tipo !== "igual" && p.tipo !== actual?.tipo) datos.tipo = p.tipo;
+      if (p.fondo !== "igual" && p.fondo !== actual?.fondo) datos.fondo = p.fondo;
+      if (p.titulo.trim() && valor(p.titulo) !== (actual?.titulo ?? "")) datos.titulo = valor(p.titulo).slice(0, 180);
+      if (p.texto.trim() && valor(p.texto) !== (actual?.texto ?? "")) datos.texto = valor(p.texto).slice(0, 420);
+      const puntos = p.puntos.map((s) => s.trim()).filter(Boolean);
+      if (puntos.length) {
+        const nuevos = puntos[0] === VACIO ? [] : puntos.slice(0, 7).map((s) => s.slice(0, 170));
+        if (JSON.stringify(nuevos) !== JSON.stringify(actual?.puntos ?? [])) datos.puntos = nuevos;
+      }
+      const tipoFinal = datos.tipo ?? actual?.tipo ?? "puntos";
+      if (p.foto === "quitar" && actual?.foto) datos.foto = "quitar";
+      if (p.foto === "buscar" && p.busqueda.trim() && CON_FOTO.includes(tipoFinal)) {
+        datos.foto = "buscar";
+        datos.busqueda = p.busqueda.trim().slice(0, 80);
+      }
+      if (!Object.keys(datos).length) continue;
+      if (p.accion === "agregar_lamina" && !datos.titulo && !datos.puntos?.length) continue;
+    }
+    out.push({ id: "", area: p.area, accion: p.accion, lamina: p.accion === "texto_post" ? 0 : n, prioridad: p.prioridad, cambio: p.cambio.trim(), motivo: p.motivo.trim(), datos, estado: "pendiente" });
+  }
+  // Una sola propuesta para el texto del post y una por lámina: aplicar dos sobre lo mismo se pisaría.
+  const vistas = new Set<string>();
+  return out
+    .filter((p) => {
+      const k = p.accion === "texto_post" ? "copy" : p.accion === "agregar_lamina" ? "" : `l${p.lamina}`;
+      if (k && vistas.has(k)) return false;
+      if (k) vistas.add(k);
+      return true;
+    })
+    .sort((a, b) => ORDEN[a.prioridad] - ORDEN[b.prioridad])
+    .slice(0, 8)
+    .map((p, i) => ({ ...p, id: `p${i + 1}` }));
+}
+
+const esDeMarca = (l: Lamina) => !!l.foto && l.foto !== "buscar" && !l.foto.startsWith("stock:");
+
+/** Lámina con los datos de una propuesta encima. */
+function conDatos(l: Lamina, x: Datos, auto: boolean): Lamina {
+  const n: Lamina = { ...l, puntos: [...l.puntos] };
+  if (x.tipo) n.tipo = x.tipo;
+  if (x.fondo) n.fondo = x.fondo;
+  if (x.titulo !== undefined) n.titulo = x.titulo;
+  if (x.texto !== undefined) n.texto = x.texto;
+  if (x.puntos) n.puntos = x.puntos;
+  if (x.foto === "quitar") n.foto = "";
+  // Sola, la revisión solo cambia fotos de banco; las de la marca las eligió alguien o son del equipo.
+  if (x.foto === "buscar" && x.busqueda && !(auto && esDeMarca(l))) {
+    n.foto = "buscar";
+    n.busqueda = x.busqueda;
+  }
+  if (!CON_FOTO.includes(n.tipo)) {
+    n.foto = "";
+    n.busqueda = "";
+  }
+  return LaminaSchema.parse(n);
+}
+
+/**
+ * Aplica propuestas, en orden, sobre el diseño y el texto. Al agregar o quitar una lámina recorre los
+ * números de las propuestas que siguen pendientes, y descarta las que apuntaban a la lámina quitada.
+ */
+function aplicar(d: Diseno, copy: string, todas: Propuesta[], ids: Set<string>, auto = false) {
+  const laminas = d.laminas.map((l) => ({ ...l }));
+  let aplicadas = 0;
+  let cambioDiseno = false;
+  for (const p of todas) {
+    if (!ids.has(p.id) || p.estado !== "pendiente") continue;
+    const otras = todas.filter((o) => o !== p && o.estado === "pendiente" && o.accion !== "texto_post");
+    if (p.accion === "texto_post") {
+      if (!p.datos.copy) continue;
+      copy = p.datos.copy;
+    } else if (p.accion === "cambiar_lamina") {
+      const l = laminas[p.lamina - 1];
+      if (!l) continue;
+      laminas[p.lamina - 1] = conDatos(l, p.datos, auto);
+      cambioDiseno = true;
+    } else if (p.accion === "quitar_lamina") {
+      if (!laminas[p.lamina - 1] || laminas.length <= 1) continue;
+      laminas.splice(p.lamina - 1, 1);
+      for (const o of otras) {
+        if (o.accion !== "agregar_lamina" && o.lamina === p.lamina) o.estado = "descartada";
+        else if (o.lamina > p.lamina || (o.accion === "agregar_lamina" && o.lamina === p.lamina)) o.lamina--;
+      }
+      cambioDiseno = true;
+    } else {
+      if (laminas.length >= MAX_LAMINAS || p.lamina < 0 || p.lamina > laminas.length) continue;
+      laminas.splice(p.lamina, 0, conDatos(LaminaSchema.parse({ tipo: "puntos" }), p.datos, false));
+      for (const o of otras) if (o.lamina > p.lamina) o.lamina++;
+      cambioDiseno = true;
+    }
+    p.estado = "aplicada";
+    aplicadas++;
+  }
+  return { diseno: { ...d, laminas }, copy, aplicadas, cambioDiseno };
+}
+
+/** Revisa un post. Con `corregir`, aplica una vez las propuestas necesarias sobre láminas y vuelve a revisar. */
 export async function revisar(b: Brand, postId: number, corregir = true): Promise<Revision> {
   const p = getPost(postId);
   if (!p) throw new Error("Post no encontrado.");
   let d = disenoDe(p.diseno_json);
   let corregidas = 0;
   try {
-    let x = await dictaminar(b, postId, d, p.copy);
+    let x = await dictaminar(b, postId, p.red, d, p.copy);
     if (corregir) {
-      const laminas = d.laminas.map((l, i) => {
-        const o = x.laminas.find((y) => y.lamina === i + 1 && y.gravedad === "grave");
-        if (!o) return l;
-        const n = { ...l };
-        if (o.titulo_corregido.trim()) n.titulo = o.titulo_corregido.trim().slice(0, 180);
-        if (o.texto_corregido.trim() && l.tipo !== "comparacion") n.texto = o.texto_corregido.trim().slice(0, 420);
-        // Solo se cambian fotos de banco; las de la marca las eligió alguien o son del equipo.
-        if (o.nueva_busqueda.trim() && CON_FOTO.includes(l.tipo) && !(l.foto && !l.foto.startsWith("stock:"))) {
-          n.busqueda = o.nueva_busqueda.trim().slice(0, 80);
-          n.foto = "buscar";
-        }
-        if (JSON.stringify(n) !== JSON.stringify(l)) corregidas++;
-        return n;
-      });
-      if (corregidas) {
-        d = (await ponerFotos({ ...d, laminas }, postId + 7)).diseno;
+      const props = aPropuestas(x, d, p.copy);
+      const r = aplicar(d, p.copy, props, new Set(props.filter((y) => y.prioridad === "necesaria" && y.accion === "cambiar_lamina").map((y) => y.id)), true);
+      if (r.aplicadas && JSON.stringify(r.diseno) !== JSON.stringify(d)) {
+        corregidas = r.aplicadas;
+        d = (await ponerFotos(r.diseno, postId + 7)).diseno;
         run("UPDATE posts SET diseno_json = ?, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(d), postId);
         await renderizar(postId, b, d);
-        x = await dictaminar(b, postId, d, p.copy);
+        x = await dictaminar(b, postId, p.red, d, p.copy);
       }
     }
-    const r: Revision = { calificacion: Math.max(1, Math.min(10, Math.round(x.calificacion))), resumen: x.resumen, observaciones: aObservaciones(x), corregidas, fecha: new Date().toISOString() };
+    const r: Revision = {
+      calificacion: Math.max(1, Math.min(10, Math.round(x.calificacion))),
+      resumen: x.resumen,
+      observaciones: aObservaciones(x),
+      propuestas: aPropuestas(x, d, p.copy),
+      corregidas,
+      fecha: new Date().toISOString(),
+    };
     run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify(r), postId);
     return r;
   } catch (e) {
@@ -138,4 +313,54 @@ export async function revisar(b: Brand, postId: number, corregir = true): Promis
     run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify(r), postId);
     return r;
   }
+}
+
+/** Aplica al post las propuestas elegidas (o todas las pendientes) y vuelve a generar la imagen si cambió. */
+export async function aplicarPropuestas(b: Brand, postId: number, ids: string[] | "todas"): Promise<{ aplicadas: number; sinFoto: number }> {
+  const p = getPost(postId);
+  const rev = revisionDe(p?.revision_json ?? null);
+  if (!p || !rev?.propuestas) throw new Error("Este post no tiene propuestas.");
+  const elegidas = new Set(ids === "todas" ? rev.propuestas.map((x) => x.id) : ids);
+  const antes = disenoDe(p.diseno_json);
+  const r = aplicar(antes, p.copy, rev.propuestas, elegidas);
+  if (!r.aplicadas) return { aplicadas: 0, sinFoto: 0 };
+  let sinFoto = 0;
+  if (r.cambioDiseno) {
+    const f = await ponerFotos(r.diseno, postId + Date.now() % 1000);
+    sinFoto = f.sinFoto;
+    run("UPDATE posts SET diseno_json = ?, copy = ?, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(f.diseno), r.copy, postId);
+    await renderizar(postId, b, f.diseno);
+  } else {
+    run("UPDATE posts SET copy = ?, actualizado_en = datetime('now') WHERE id = ?", r.copy, postId);
+  }
+  run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify({ ...rev, desactualizada: true } satisfies Revision), postId);
+  return { aplicadas: r.aplicadas, sinFoto };
+}
+
+export function descartarPropuesta(postId: number, id: string) {
+  const p = getPost(postId);
+  const rev = revisionDe(p?.revision_json ?? null);
+  const x = rev?.propuestas?.find((y) => y.id === id && y.estado === "pendiente");
+  if (!rev || !x) return false;
+  x.estado = "descartada";
+  run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify(rev), postId);
+  return true;
+}
+
+/** Antes y después de cada campo que toca una propuesta, para mostrarlo en pantalla. */
+export function cambiosDe(p: Propuesta, d: Diseno, copy: string): { campo: string; antes: string; despues: string }[] {
+  if (p.accion === "texto_post") return [{ campo: "Texto del post", antes: copy, despues: p.datos.copy ?? "" }];
+  const l = p.accion === "agregar_lamina" ? undefined : d.laminas[p.lamina - 1];
+  if (p.accion === "quitar_lamina") return l ? [{ campo: "Lámina", antes: `${TIPOS_LAMINA[l.tipo].split(":")[0]}: ${l.titulo}`, despues: "Se quita" }] : [];
+  const x = p.datos;
+  const out: { campo: string; antes: string; despues: string }[] = [];
+  const tipo = (t: TipoLamina) => TIPOS_LAMINA[t].split(":")[0];
+  if (x.tipo) out.push({ campo: "Tipo de lámina", antes: l ? tipo(l.tipo) : "", despues: tipo(x.tipo) });
+  if (x.fondo) out.push({ campo: "Fondo", antes: l?.fondo ?? "", despues: x.fondo });
+  if (x.titulo !== undefined) out.push({ campo: "Título", antes: l?.titulo ?? "", despues: x.titulo || "(sin título)" });
+  if (x.texto !== undefined) out.push({ campo: "Texto", antes: l?.texto ?? "", despues: x.texto || "(sin texto)" });
+  if (x.puntos) out.push({ campo: "Puntos", antes: l?.puntos.join("\n") ?? "", despues: x.puntos.join("\n") || "(sin puntos)" });
+  if (x.foto === "quitar") out.push({ campo: "Foto", antes: "Con foto", despues: "Sin foto" });
+  if (x.foto === "buscar") out.push({ campo: "Foto", antes: l?.foto ? (l.busqueda ? `Búsqueda: ${l.busqueda}` : "Foto de la marca") : "Sin foto", despues: `Buscar: ${x.busqueda}` });
+  return out;
 }

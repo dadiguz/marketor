@@ -20,7 +20,7 @@ import { DisenoSchema, disenoDe } from "@/lib/plantillas";
 import { conexionDe, desconectar, guardarAuto, guardarConexion, paginasDe, puedePublicar } from "@/lib/meta";
 import { probarAlmacen } from "@/lib/almacen";
 import { ponerFotos, probarPexels } from "@/lib/stock";
-import { revisar } from "@/lib/revision";
+import { aplicarPropuestas, descartarPropuesta, revisar } from "@/lib/revision";
 import { publicar } from "@/lib/agenda";
 
 export type FormState = { ok?: boolean; error?: string; message?: string } | null;
@@ -333,11 +333,9 @@ export async function guardarPost(slug: string, id: number, _: FormState, fd: Fo
       "UPDATE posts SET titulo = ?, copy = ?, tipo = ?, pillar_id = ?, fecha = ?, hora = ?, diseno_json = ?, actualizado_en = datetime('now') WHERE id = ?",
       texto(fd, "titulo").slice(0, 80) || "Sin título", texto(fd, "copy"), tipo, Number(fd.get("pilar")) || null, fecha || null, fecha ? hora || "10:00" : null, JSON.stringify(diseno.data), id,
     );
-    if (cambioImagen) {
-      await renderizar(id, b, diseno.data);
-      // La revisión anterior ya no corresponde a esta imagen.
-      run("UPDATE posts SET revision_json = NULL WHERE id = ?", id);
-    }
+    if (cambioImagen) await renderizar(id, b, diseno.data);
+    // La revisión anterior y sus propuestas ya no corresponden a este post.
+    if (cambioImagen || texto(fd, "copy") !== p.copy) run("UPDATE posts SET revision_json = NULL WHERE id = ?", id);
     audit(operador(), "post_editado", String(id));
     refresh();
     if (sinFoto) return { ok: true, message: `Guardado. No se encontró foto para ${sinFoto} lámina(s); prueba con otra búsqueda.` };
@@ -537,5 +535,33 @@ export async function revisarCalidad(slug: string, id: number, corregir: boolean
   const r = await revisar(b, id, corregir && (p.estado === "borrador" || p.estado === "fallido"));
   refresh();
   if (r.error) return { error: `No se pudo revisar: ${r.error}` };
-  return { ok: true, message: `Calificación ${r.calificacion}/10.${r.corregidas ? ` Se corrigieron ${r.corregidas} lámina(s).` : ""} ${r.observaciones.length ? `${r.observaciones.length} observación(es).` : "Sin observaciones."}` };
+  return { ok: true, message: `Calificación ${r.calificacion}/10.${r.corregidas ? ` Se corrigieron ${r.corregidas} lámina(s).` : ""} ${r.observaciones.length ? `${r.observaciones.length} observación(es).` : "Sin observaciones."}${r.propuestas?.length ? ` ${r.propuestas.length} propuesta(s) de cambio.` : ""}` };
+}
+
+const EDITABLE = "Solo se pueden aplicar cambios a un borrador. Regresa el post a borrador primero.";
+
+/** Aplica una propuesta de la revisión (o todas las pendientes con "todas"). */
+export async function aplicarPropuesta(slug: string, id: number, cual: string): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const p = getPost(id);
+    if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
+    if (p.estado !== "borrador" && p.estado !== "fallido") return { error: EDITABLE };
+    const r = await aplicarPropuestas(b, id, cual === "todas" ? "todas" : [cual]);
+    refresh();
+    if (!r.aplicadas) return { error: "Esa propuesta ya no se puede aplicar. Revisa de nuevo para obtener propuestas al día." };
+    audit(operador(), "propuesta_aplicada", `${id}:${cual}`);
+    return { ok: true, message: `${r.aplicadas === 1 ? "Propuesta aplicada" : `${r.aplicadas} propuestas aplicadas`}.${r.sinFoto ? ` No se encontró foto para ${r.sinFoto} lámina(s).` : ""} Revisa de nuevo para actualizar la calificación.` };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function descartarPropuestaDe(slug: string, id: number, cual: string): Promise<FormState> {
+  const b = marca(slug);
+  const p = getPost(id);
+  if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
+  if (!descartarPropuesta(id, cual)) return { error: "Esa propuesta ya no está pendiente." };
+  refresh();
+  return { ok: true, message: "Propuesta descartada." };
 }

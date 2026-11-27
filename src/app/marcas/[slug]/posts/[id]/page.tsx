@@ -11,8 +11,8 @@ import { fechaLarga } from "@/lib/fechas";
 import { Badge, RedChip } from "@/components/ui";
 import { ActionButton, AutoRefresh, CopyButton } from "@/components/client";
 import { miniatura } from "@/components/post-card";
-import { cambiarEstado, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
-import { revisionDe } from "@/lib/revision";
+import { aplicarPropuesta, cambiarEstado, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
+import { AREAS, cambiosDe, PRIORIDADES, revisionDe } from "@/lib/revision";
 import { conexionDe, puedePublicar } from "@/lib/meta";
 import { REDES } from "@/lib/marca";
 import { Editor } from "./editor";
@@ -31,6 +31,8 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const cred = creditos();
   const rev = revisionDe(p.revision_json);
   const editable = p.estado === "borrador" || p.estado === "fallido";
+  const propuestas = rev?.propuestas ?? [];
+  const pendientes = propuestas.filter((x) => x.estado === "pendiente");
   const deBanco = [...new Set(diseno.laminas.map((l) => l.foto.match(/^stock:(.+)$/)?.[1]).filter((x): x is string => !!x))].map((f) => cred[f]).filter(Boolean);
   const base = `/marcas/${b.slug}`;
 
@@ -84,13 +86,14 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             </ActionButton>
           </div>
           {!rev ? (
-            <p className="mt-2 text-sm text-ink-2">Sin revisar. Claude mira las imágenes finales y señala texto cortado, erratas, fotos que no van con el tema y problemas con el logo.{editable ? " En un borrador corrige lo que tiene arreglo automático." : ""}</p>
+            <p className="mt-2 text-sm text-ink-2">Sin revisar. Claude mira las imágenes finales, califica el post y propone cambios de diseño, texto y fotos que puedes aplicar con un botón.{editable ? " En un borrador corrige solo lo que impide publicar." : ""}</p>
           ) : rev.error ? (
             <p className="mt-2 text-sm text-bad">No se pudo revisar: {rev.error}</p>
           ) : (
             <>
               <p className="mt-2 text-sm">{rev.resumen}{rev.corregidas > 0 ? ` Se corrigieron solas ${rev.corregidas} lámina(s).` : ""}</p>
-              {rev.observaciones.length > 0 && (
+              {rev.desactualizada && <p className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">La calificación es de antes de aplicar cambios. Usa “Revisar de nuevo” para actualizarla.</p>}
+              {rev.observaciones.length > 0 && !rev.desactualizada && (
                 <ul className="mt-3 space-y-1.5 text-sm">
                   {rev.observaciones.map((o, i) => (
                     <li key={i} className="flex items-start gap-2">
@@ -99,6 +102,62 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
                     </li>
                   ))}
                 </ul>
+              )}
+              {propuestas.length > 0 && (
+                <div className="mt-5 border-t border-line pt-4">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h3 className="mr-auto text-sm font-medium">Cambios que propone Claude ({pendientes.length} pendiente{pendientes.length === 1 ? "" : "s"})</h3>
+                    {editable && pendientes.length > 1 && (
+                      <ActionButton action={aplicarPropuesta.bind(null, b.slug, p.id, "todas")} className="btn btn-sm btn-primary" confirm={`¿Aplicar las ${pendientes.length} propuestas pendientes? La imagen se vuelve a generar.`} pendingLabel="Aplicando…">Aplicar todas</ActionButton>
+                    )}
+                  </div>
+                  {!editable && pendientes.length > 0 && <p className="mt-2 text-sm text-ink-2">Para aplicar cambios, regresa el post a borrador.</p>}
+                  <ol className="mt-3 space-y-3">
+                    {propuestas.map((x, i) => {
+                      const donde = x.accion === "texto_post" ? "Texto del post" : x.accion === "agregar_lamina" ? (x.lamina ? `Lámina nueva después de la ${x.lamina}` : "Lámina nueva al inicio") : `Lámina ${x.lamina}`;
+                      const conImagen = x.estado === "pendiente" && (x.accion === "cambiar_lamina" || x.accion === "quitar_lamina") && x.lamina <= p.imagenes;
+                      return (
+                        <li key={x.id} className={`rounded-xl border border-line p-4 ${x.estado === "pendiente" ? "" : "opacity-60"}`} aria-label={`Propuesta ${i + 1}`}>
+                          <div className="flex flex-wrap items-start gap-4">
+                            {conImagen && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={miniatura(p, x.lamina)} alt={`Lámina ${x.lamina}`} className="w-16 shrink-0 rounded-md border border-line" loading="lazy" />
+                            )}
+                            <div className="min-w-0 flex-1 basis-72">
+                              <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs">
+                                <span className="font-medium text-ink-2">Propuesta {i + 1}</span>
+                                <Badge tone="accent">{AREAS[x.area]}</Badge>
+                                <Badge tone={x.prioridad === "necesaria" ? "bad" : x.prioridad === "recomendada" ? "warn" : "neutral"}>{PRIORIDADES[x.prioridad]}</Badge>
+                                <span className="text-ink-2">{donde}</span>
+                                {x.estado === "aplicada" && <Badge tone="ok">Aplicada</Badge>}
+                                {x.estado === "descartada" && <Badge>Descartada</Badge>}
+                              </div>
+                              <p className="text-sm font-medium">{x.cambio}</p>
+                              <p className="mt-0.5 text-sm text-ink-2">{x.motivo}</p>
+                              {x.estado === "pendiente" && (
+                                <dl className="mt-3 space-y-2 text-sm">
+                                  {cambiosDe(x, diseno, p.copy).map((c) => (
+                                    <div key={c.campo} className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                                      <dt className="text-xs font-medium uppercase tracking-wider text-ink-3 sm:col-span-2">{c.campo}</dt>
+                                      {c.antes && <dd className="whitespace-pre-wrap rounded-lg bg-[#f1efe8] px-3 py-2 text-ink-2"><span className="mb-0.5 block text-xs text-ink-3">Antes</span>{c.antes}</dd>}
+                                      <dd className={`whitespace-pre-wrap rounded-lg bg-ok-soft px-3 py-2 ${c.antes ? "" : "sm:col-span-2"}`}><span className="mb-0.5 block text-xs text-ok">Después</span>{c.despues}</dd>
+                                    </div>
+                                  ))}
+                                </dl>
+                              )}
+                            </div>
+                            {x.estado === "pendiente" && (
+                              <div className="flex shrink-0 gap-2">
+                                {editable && <ActionButton action={aplicarPropuesta.bind(null, b.slug, p.id, x.id)} className="btn btn-sm btn-primary" pendingLabel="Aplicando…">Aplicar</ActionButton>}
+                                <ActionButton action={descartarPropuestaDe.bind(null, b.slug, p.id, x.id)} className="btn btn-sm">Descartar</ActionButton>
+                              </div>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
               )}
             </>
           )}
