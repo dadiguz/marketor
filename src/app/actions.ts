@@ -89,6 +89,7 @@ export async function guardarMarca(slug: string, _: FormState, fd: FormData): Pr
       fuenteTitulos: texto(fd, "fuenteTitulos"),
       fuenteTexto: texto(fd, "fuenteTexto"),
       fotosBn: fd.get("fotosBn") === "on",
+      diagramasVivos: fd.get("diagramasVivos") === "on",
       si: lineas(fd, "si"),
       no: lineas(fd, "no"),
       pilares: lineas(fd, "pilares").map((l) => {

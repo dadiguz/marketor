@@ -164,7 +164,7 @@ function renglones(s: string, max: number): string[] {
  * Dibuja las cajas en su cuadrícula y las flechas con trazos rectos y codos. Claude solo dice en qué
  * columna y fila va cada caja y qué se conecta con qué; las medidas las pone el código.
  */
-function sistema(l: Lamina, id: string): string {
+function sistema(l: Lamina, id: string, vivo: boolean): string {
   const cols = Math.max(...l.nodos.map((n) => n.col));
   const filas = Math.max(...l.nodos.map((n) => n.fila));
   const W = 920, M = 40, BH = 108;
@@ -223,7 +223,7 @@ function sistema(l: Lamina, id: string): string {
     })
     .join("");
 
-  return `<div class="sis"><svg viewBox="0 0 ${W} ${H}"><defs><marker id="${id}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0.8 L9,5 L0,9.2 Z"/></marker></defs><g class="fl">${flechas}</g><g class="cj">${cajas}</g></svg></div>`;
+  return `<div class="sis ${vivo ? "vivo" : "sobrio"}"><svg viewBox="0 0 ${W} ${H}"><defs><marker id="${id}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0.8 L9,5 L0,9.2 Z"/></marker></defs><g class="fl">${flechas}</g><g class="cj">${cajas}</g></svg></div>`;
 }
 
 export const carpetaStock = () => {
@@ -258,7 +258,8 @@ export function renderHtml(b: Brand, d: Diseno): string {
   const c = coloresDe(b);
   const t = tipografias(b);
   const lg = logos(b);
-  const bn = estiloDe(b).fotosBn ? "filter:grayscale(1) contrast(1.05);" : "";
+  const estilo = estiloDe(b);
+  const bn = estilo.fotosBn ? "filter:grayscale(1) contrast(1.05);" : "";
   const total = d.laminas.length;
   let paso = 0;
 
@@ -296,7 +297,7 @@ export function renderHtml(b: Brand, d: Diseno): string {
       const h2 = `<h2 style="font-size:${tam(l.titulo, 0.6)}px">${resaltar(l.titulo)}</h2>`;
       const nodos = l.puntos.map(partir).slice(0, 5);
       if (l.forma === "sistema" && l.nodos.length) {
-        cuerpo = `<div class="centro">${h2}${sistema(l, `fl${i}`)}${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}</div>`;
+        cuerpo = `<div class="centro">${h2}${sistema(l, `fl${i}`, estilo.diagramasVivos)}${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}</div>`;
       } else if (!nodos.length) {
         const dib = limpiarSvg(l.svg);
         cuerpo = `<div class="centro">${h2}${dib ? `<div class="dib">${dib}</div>` : ""}${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}</div>`;
@@ -424,6 +425,14 @@ li::before{content:"";position:absolute;left:4px;top:.48em;width:15px;height:15p
 .sis polyline{fill:none;stroke:${TINTA};stroke-width:3.5;stroke-linejoin:round}
 .sis marker path{fill:${TINTA}}
 .sis .rot{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:17px;font-weight:600;fill:${TINTA};paint-order:stroke;stroke:color-mix(in srgb,${c.acento2} 30%,#fff);stroke-width:9px;stroke-linejoin:round}
+/* Estilo sobrio: mismos trazos, con los colores y la tipografía de la marca. */
+.sis.sobrio{border:0;box-shadow:none;background:var(--suave);border-radius:36px}
+.sobrio rect{fill:var(--carta);stroke:rgba(128,128,128,.22);stroke-width:1.5}
+.sobrio .caja{font-family:${t.titulos};font-weight:600;fill:var(--tinta)}
+.acento .sobrio .caja{fill:${TINTA}}
+.sobrio polyline{stroke:var(--acento2);stroke-width:3}
+.sobrio marker path{fill:var(--acento2)}
+.sobrio .rot{font-family:${t.texto};font-size:18px;font-weight:500;fill:var(--tinta);stroke:none;opacity:.75}
 .ciclo{position:relative;width:920px;height:660px;margin-top:36px;flex:none}
 .ciclo svg{position:absolute;inset:0;width:100%;height:100%}
 .ciclo ellipse{fill:none;stroke:var(--acento2);stroke-width:3;opacity:.5}

@@ -35,6 +35,8 @@ export const BrandDocSchema = z.object({
   fuenteTexto: z.string().trim().max(60).default(""),
   /** Las fotos de las imágenes se pasan a blanco y negro. */
   fotosBn: z.boolean().default(false),
+  /** Los diagramas de sistema van en estilo "vivo": cajas de colores con contorno oscuro y letra de código. Apagado, van sobrios, con los colores y la tipografía de la marca. */
+  diagramasVivos: z.boolean().default(false),
   si: z.array(z.string().trim().min(1)).default([]),
   no: z.array(z.string().trim().min(1)).default([]),
   pilares: z.array(z.object({ nombre: z.string().trim().min(1), descripcion: z.string().trim().default("") })).default([]),
@@ -89,7 +91,7 @@ export function toMarkdown(d: BrandDoc): string {
     bullets([`titulos: ${d.fuenteTitulos || "(vacío)"}`, `texto: ${d.fuenteTexto || "(vacío)"}`]),
     "",
     "## Estilo",
-    bullets([`fotos: ${d.fotosBn ? "blanco y negro" : "color"}`]),
+    bullets([`fotos: ${d.fotosBn ? "blanco y negro" : "color"}`, `diagramas: ${d.diagramasVivos ? "vivos" : "sobrios"}`]),
     "",
     "## Sí afirmar",
     bullets(d.si),
@@ -175,6 +177,7 @@ export function parseMarkdown(md: string): BrandDoc {
     fuenteTitulos: vacio(tipos.titulos ?? "") ? "" : tipos.titulos,
     fuenteTexto: vacio(tipos.texto ?? "") ? "" : tipos.texto,
     fotosBn: /blanco/i.test(pares("estilo").fotos ?? ""),
+    diagramasVivos: /vivo/i.test(pares("estilo").diagramas ?? ""),
     si: lista("si afirmar"),
     no: lista("no afirmar"),
     pilares: lista("pilares").map((l) => {
@@ -223,11 +226,12 @@ export function coloresDe(b: Pick<Brand, "colores_json">): Colores {
   }
 }
 
-export function estiloDe(b: Pick<Brand, "estilo_json">): { fotosBn: boolean } {
+export function estiloDe(b: Pick<Brand, "estilo_json">): { fotosBn: boolean; diagramasVivos: boolean } {
   try {
-    return { fotosBn: !!JSON.parse(b.estilo_json).fotosBn };
+    const e = JSON.parse(b.estilo_json);
+    return { fotosBn: !!e.fotosBn, diagramasVivos: !!e.diagramasVivos };
   } catch {
-    return { fotosBn: false };
+    return { fotosBn: false, diagramasVivos: false };
   }
 }
 
@@ -255,6 +259,7 @@ export function leerDoc(b: Brand, conTopics = false): BrandDoc {
     fuenteTitulos: b.fuente_titulos,
     fuenteTexto: b.fuente_texto,
     fotosBn: estiloDe(b).fotosBn,
+    diagramasVivos: estiloDe(b).diagramasVivos,
     si: facts.filter((f) => f.tipo === "si_afirmar").map((f) => f.afirmacion),
     no: facts.filter((f) => f.tipo === "no_afirmar").map((f) => f.afirmacion),
     pilares: all<{ nombre: string; descripcion: string }>("SELECT nombre, descripcion FROM pillars WHERE brand_id = ? ORDER BY id", b.id),
@@ -282,7 +287,7 @@ export function guardarDoc(d: BrandDoc, slugExistente?: string): { slug: string;
     } else {
       id = Number(run("INSERT INTO brands (nombre, descripcion, voz, sitio, colores_json, fuente_titulos, fuente_texto, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ...campos, slug).lastInsertRowid);
     }
-    run("UPDATE brands SET estilo_json = ? WHERE id = ?", JSON.stringify({ fotosBn: d.fotosBn }), id);
+    run("UPDATE brands SET estilo_json = ? WHERE id = ?", JSON.stringify({ fotosBn: d.fotosBn, diagramasVivos: d.diagramasVivos }), id);
     run("DELETE FROM brand_facts WHERE brand_id = ?", id);
     for (const a of d.si) run("INSERT INTO brand_facts (brand_id, tipo, afirmacion) VALUES (?, 'si_afirmar', ?)", id, a);
     for (const a of d.no) run("INSERT INTO brand_facts (brand_id, tipo, afirmacion) VALUES (?, 'no_afirmar', ?)", id, a);
