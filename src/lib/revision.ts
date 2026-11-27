@@ -6,7 +6,7 @@ import { run } from "./db";
 import { carpetaPost } from "./paths";
 import { errorLegible, extract, type Imagen } from "./llm";
 import { leerDoc, type Brand, type Red } from "./marca";
-import { CON_FOTO, disenoDe, LaminaSchema, MAX_LAMINAS, TIPOS_LAMINA, type Diseno, type Lamina, type TipoLamina } from "./plantillas";
+import { CON_FOTO, disenoDe, grafoDe, LaminaSchema, MAX_LAMINAS, TIPOS_LAMINA, type Diseno, type Lamina, type TipoLamina } from "./plantillas";
 import { getPost, renderizar } from "./posts";
 import { refsPara } from "./referencias";
 import { ponerFotos } from "./stock";
@@ -27,7 +27,7 @@ export const AREAS = { diseno: "Diseño", copy: "Texto", foto: "Foto", estructur
 export const PRIORIDADES = { necesaria: "Necesaria", recomendada: "Recomendada", opcional: "Opcional" } as const;
 
 /** Lo que cambia. Un campo ausente no se toca. */
-export type Datos = { tipo?: TipoLamina; fondo?: Lamina["fondo"]; titulo?: string; texto?: string; puntos?: string[]; foto?: "buscar" | "quitar"; busqueda?: string; copy?: string; forma?: Lamina["forma"] };
+export type Datos = { tipo?: TipoLamina; fondo?: Lamina["fondo"]; titulo?: string; texto?: string; puntos?: string[]; foto?: "buscar" | "quitar"; busqueda?: string; copy?: string; forma?: Lamina["forma"]; nodos?: Lamina["nodos"]; flechas?: Lamina["flechas"] };
 export type Propuesta = {
   id: string;
   area: keyof typeof AREAS;
@@ -228,6 +228,8 @@ function conDatos(l: Lamina, x: Datos, auto: boolean): Lamina {
   if (x.texto !== undefined) n.texto = x.texto;
   if (x.puntos) n.puntos = x.puntos;
   if (x.forma) n.forma = x.forma;
+  if (x.nodos) n.nodos = x.nodos;
+  if (x.flechas) n.flechas = x.flechas;
   if (x.foto === "quitar") n.foto = "";
   // Sola, la revisión solo cambia fotos de banco; las de la marca las eligió alguien o son del equipo.
   if (x.foto === "buscar" && x.busqueda && !(auto && esDeMarca(l))) {
@@ -239,7 +241,8 @@ function conDatos(l: Lamina, x: Datos, auto: boolean): Lamina {
     n.busqueda = "";
   }
   // Un diagrama necesita al menos tres elementos; con menos se queda como lámina de puntos.
-  if (n.tipo === "diagrama" && n.puntos.length < 3 && !n.svg) n.tipo = "puntos";
+  if (n.tipo !== "diagrama" || n.forma !== "sistema") [n.nodos, n.flechas] = [[], []];
+  if (n.tipo === "diagrama" && (n.forma === "sistema" ? n.nodos.length < 3 : n.puntos.length < 3 && !n.svg)) n.tipo = "puntos";
   if (n.tipo === "diagrama" && n.puntos.length) n.svg = "";
   return LaminaSchema.parse(n);
 }
@@ -372,7 +375,9 @@ export function cambiosDe(p: Propuesta, d: Diseno, copy: string): { campo: strin
 const LaminaNueva = z.object({
   tipo: z.enum(["portada", "puntos", "numerada", "tarjeta", "lista", "comparacion", "frase", "diagrama"]),
   fondo: z.enum(["oscuro", "claro", "acento"]),
-  forma: z.enum(["ciclo", "flujo", "capas"]).describe("Solo cuenta en 'diagrama'; en los demás tipos pon 'flujo'."),
+  forma: z.enum(["ciclo", "flujo", "capas", "sistema"]).describe("Solo cuenta en 'diagrama'; en los demás tipos pon 'flujo'."),
+  nodos: z.array(z.object({ texto: z.string(), col: z.number(), fila: z.number(), color: z.enum(["amarillo", "azul", "verde", "rosa", "naranja", "morado", "blanco"]) })).describe("Solo en 'diagrama' con forma 'sistema'. Vacío en lo demás."),
+  flechas: z.array(z.object({ de: z.number(), a: z.number(), texto: z.string() })).describe("Solo en 'diagrama' con forma 'sistema'. Vacío en lo demás."),
   titulo: z.string().describe("Título, máx. 90 caracteres, con 1 a 3 palabras clave entre *asteriscos*."),
   texto: z.string().describe("Texto de apoyo, máx. 200 caracteres; puede ir vacío. En 'frase' es el llamado. En 'comparacion': 'Título A | Título B'."),
   puntos: z.array(z.string()).describe("De 0 a 5 puntos de máx. 80 caracteres. En 'comparacion' cada punto es 'izquierda | derecha'."),
@@ -394,7 +399,7 @@ export async function corregirLamina(b: Brand, postId: number, n: number, coment
   const doc = leerDoc(b);
   const f = path.join(carpetaPost(postId), `${n}.jpg`);
   const img: Imagen[] = fs.existsSync(f) ? [{ tipo: "image/jpeg", base64: (await sharp(f).resize({ width: 864 }).jpeg({ quality: 82 }).toBuffer()).toString("base64") }] : [];
-  const linea = (x: Lamina) => `[${x.tipo}, fondo ${x.fondo}] título: ${x.titulo || "—"} | texto: ${x.texto || "—"} | puntos: ${x.puntos.join(" / ") || "—"} ${x.tipo === "diagrama" ? ` | forma: ${x.forma}` : ""} | foto: ${x.foto ? (x.foto.startsWith("stock:") ? `de banco, búsqueda "${x.busqueda}"` : "de la marca") : "sin foto"}`;
+  const linea = (x: Lamina) => `[${x.tipo}, fondo ${x.fondo}] título: ${x.titulo || "—"} | texto: ${x.texto || "—"} | puntos: ${x.puntos.join(" / ") || "—"} ${x.tipo === "diagrama" ? ` | forma: ${x.forma}${x.nodos.length ? ` | nodos: ${JSON.stringify(x.nodos)} | flechas: ${JSON.stringify(x.flechas)}` : ""}` : ""} | foto: ${x.foto ? (x.foto.startsWith("stock:") ? `de banco, búsqueda "${x.busqueda}"` : "de la marca") : "sin foto"}`;
   const x = await extract({
     tier: "alto",
     paso: "corregir_lamina",
@@ -423,7 +428,7 @@ export async function corregirLamina(b: Brand, postId: number, n: number, coment
     ].filter(Boolean).join("\n\n"),
   });
   const puntos = x.puntos.map((s) => s.trim()).filter(Boolean).slice(0, 7).map((s) => s.slice(0, 170));
-  const nueva = conDatos(l, { forma: x.tipo === "diagrama" ? x.forma : undefined, tipo: x.tipo, fondo: x.fondo, titulo: x.titulo.trim().slice(0, 180), texto: x.texto.trim().slice(0, 420), puntos, foto: x.foto === "igual" ? undefined : x.foto === "buscar" && !x.busqueda.trim() ? undefined : x.foto, busqueda: x.busqueda.trim().slice(0, 80) || undefined }, false);
+  const nueva = conDatos(l, { ...(x.tipo === "diagrama" && x.forma === "sistema" ? grafoDe(x) : {}), forma: x.tipo === "diagrama" ? x.forma : undefined, tipo: x.tipo, fondo: x.fondo, titulo: x.titulo.trim().slice(0, 180), texto: x.texto.trim().slice(0, 420), puntos, foto: x.foto === "igual" ? undefined : x.foto === "buscar" && !x.busqueda.trim() ? undefined : x.foto, busqueda: x.busqueda.trim().slice(0, 80) || undefined }, false);
   const laminas = d.laminas.map((y, i) => (i === n - 1 ? nueva : y));
   const r = await ponerFotos({ ...d, laminas }, postId + (Date.now() % 1000));
   // La revisión anterior y sus propuestas ya no corresponden a esta imagen.

@@ -50,7 +50,10 @@ export const LaminaSchema = z.object({
   /** Qué buscar en el banco de fotos (en inglés). */
   busqueda: z.string().trim().max(80).default(""),
   /** Solo en 'diagrama': qué forma tiene. Cada punto es un elemento: "Nombre | detalle". */
-  forma: z.enum(["ciclo", "flujo", "capas"]).default("flujo"),
+  forma: z.enum(["ciclo", "flujo", "capas", "sistema"]).default("flujo"),
+  /** Solo en la forma 'sistema': cajas en una cuadrícula y flechas entre ellas (por número de caja, desde 1). */
+  nodos: z.array(z.object({ texto: z.string().trim().max(40), col: z.number().int().min(1).max(4), fila: z.number().int().min(1).max(5), color: z.enum(["amarillo", "azul", "verde", "rosa", "naranja", "morado", "blanco"]).default("amarillo") })).max(10).default([]),
+  flechas: z.array(z.object({ de: z.number().int().min(1), a: z.number().int().min(1), texto: z.string().trim().max(12).default("") })).max(14).default([]),
   /** Formato anterior de 'diagrama': dibujo libre en SVG. Solo se usa si la lámina no tiene puntos. */
   svg: z.string().max(24000).default(""),
 });
@@ -134,6 +137,95 @@ function logos(b: Brand) {
   return { oscuro: url("logo"), claro: url("logo-claro"), isotipo: url("isotipo") };
 }
 
+/* ---------- Diagrama de sistema: cajas y flechas ---------- */
+
+/** Lo que entregó Claude, dentro de los límites de la cuadrícula. */
+export function grafoDe(l: { nodos: { texto: string; col: number; fila: number; color: Lamina["nodos"][number]["color"] }[]; flechas: { de: number; a: number; texto: string }[] }): Pick<Lamina, "nodos" | "flechas"> {
+  const ent = (v: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(v) || min));
+  const nodos = l.nodos.filter((n) => n.texto.trim()).slice(0, 10).map((n) => ({ texto: n.texto.trim().slice(0, 40), col: ent(n.col, 1, 4), fila: ent(n.fila, 1, 5), color: n.color }));
+  const flechas = l.flechas.map((f) => ({ de: Math.round(f.de), a: Math.round(f.a), texto: f.texto.trim().slice(0, 12) })).filter((f) => f.de >= 1 && f.a >= 1 && f.de <= nodos.length && f.a <= nodos.length && f.de !== f.a).slice(0, 14);
+  return { nodos, flechas };
+}
+
+
+const COLORES_CAJA = { amarillo: "#FFE35A", azul: "#A9C8FF", verde: "#86E3A0", rosa: "#FFB0BF", naranja: "#FFBE7A", morado: "#CDB8FF", blanco: "#FFFFFF" } as const;
+
+/** Parte un texto en renglones de `max` caracteres, tres como mucho. */
+function renglones(s: string, max: number): string[] {
+  const out: string[] = [];
+  for (const w of s.split(/\s+/).filter(Boolean)) {
+    if (out.length && (out[out.length - 1] + " " + w).length <= max) out[out.length - 1] += " " + w;
+    else out.push(w);
+  }
+  return out.slice(0, 3);
+}
+
+/**
+ * Dibuja las cajas en su cuadrícula y las flechas con trazos rectos y codos. Claude solo dice en qué
+ * columna y fila va cada caja y qué se conecta con qué; las medidas las pone el código.
+ */
+function sistema(l: Lamina, id: string): string {
+  const cols = Math.max(...l.nodos.map((n) => n.col));
+  const filas = Math.max(...l.nodos.map((n) => n.fila));
+  const W = 920, M = 40, BH = 108;
+  const hueco = filas >= 5 ? 66 : 84;
+  const celda = (W - M * 2) / cols;
+  // Las cajas dejan un tercio de la celda libre: ahí caben la flecha y su etiqueta.
+  const BW = Math.min(celda * 0.66, 264);
+  const H = M * 2 + filas * BH + (filas - 1) * hueco;
+  const pos = l.nodos.map((n) => ({ ...n, x: M + celda * (n.col - 0.5), y: M + BH / 2 + (n.fila - 1) * (BH + hueco) }));
+  const hay = (col: number, fila: number) => pos.some((n) => n.col === col && n.fila === fila);
+  const letra = cols >= 4 ? 19 : cols === 3 ? 21 : 23;
+  const porRenglon = Math.floor((BW - 20) / (letra * 0.61));
+
+  const flechas = l.flechas
+    .filter((f) => pos[f.de - 1] && pos[f.a - 1] && f.de !== f.a)
+    .map((f) => {
+      const a = pos[f.de - 1], b = pos[f.a - 1];
+      const dx = b.col - a.col, dy = b.fila - a.fila;
+      // Si también hay flecha de regreso, las dos se separan para no encimarse.
+      const doble = l.flechas.some((g) => g.de === f.a && g.a === f.de) ? 15 : 0;
+      let p: [number, number][];
+      if (dy === 0) {
+        const libre = Math.abs(dx) === 1 || !Array.from({ length: Math.abs(dx) - 1 }, (_, k) => a.col + Math.sign(dx) * (k + 1)).some((c) => hay(c, a.fila));
+        if (libre) {
+          const y = a.y + (dx > 0 ? -doble : doble);
+          p = [[a.x + (Math.sign(dx) * BW) / 2, y], [b.x - (Math.sign(dx) * BW) / 2, y]];
+        } else {
+          const y = a.y - BH / 2 - hueco / 2;
+          p = [[a.x, a.y - BH / 2], [a.x, y], [b.x, y], [b.x, b.y - BH / 2]];
+        }
+      } else if (dx === 0) {
+        const x = a.x + (dy > 0 ? -doble : doble);
+        p = [[x, a.y + (Math.sign(dy) * BH) / 2], [x, b.y - (Math.sign(dy) * BH) / 2]];
+      } else {
+        const s = Math.sign(dy);
+        const y = b.y - s * (BH / 2 + hueco / 2);
+        p = [[a.x, a.y + (s * BH) / 2], [a.x, y], [b.x, y], [b.x, b.y - (s * BH) / 2]];
+      }
+      // La etiqueta va a la mitad del tramo más largo.
+      let mejor = 0;
+      for (let k = 1; k < p.length - 1; k++) if (Math.hypot(p[k + 1][0] - p[k][0], p[k + 1][1] - p[k][1]) > Math.hypot(p[mejor + 1][0] - p[mejor][0], p[mejor + 1][1] - p[mejor][1])) mejor = k;
+      const [q, r] = [p[mejor], p[mejor + 1]];
+      const horizontal = q[1] === r[1];
+      const rotulo = f.texto
+        ? `<text class="rot" x="${(q[0] + r[0]) / 2 + (horizontal ? 0 : 12)}" y="${(q[1] + r[1]) / 2 + (horizontal ? (doble && p.length === 2 && dx < 0 ? 24 : -10) : 6)}" text-anchor="${horizontal ? "middle" : "start"}">${esc(f.texto)}</text>`
+        : "";
+      return `<polyline points="${p.map((x) => x.map((v) => v.toFixed(1)).join(",")).join(" ")}" marker-end="url(#${id})"/>${rotulo}`;
+    })
+    .join("");
+
+  const cajas = pos
+    .map((n) => {
+      const rs = renglones(n.texto, porRenglon);
+      const y0 = n.y - ((rs.length - 1) * (letra + 5)) / 2 + letra * 0.35;
+      return `<rect x="${(n.x - BW / 2).toFixed(1)}" y="${n.y - BH / 2}" width="${BW.toFixed(1)}" height="${BH}" rx="16" fill="${COLORES_CAJA[n.color]}"/>${rs.map((t, k) => `<text class="caja" x="${n.x.toFixed(1)}" y="${(y0 + k * (letra + 5)).toFixed(1)}" font-size="${letra}">${esc(t)}</text>`).join("")}`;
+    })
+    .join("");
+
+  return `<div class="sis"><svg viewBox="0 0 ${W} ${H}"><defs><marker id="${id}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0.8 L9,5 L0,9.2 Z"/></marker></defs><g class="fl">${flechas}</g><g class="cj">${cajas}</g></svg></div>`;
+}
+
 export const carpetaStock = () => {
   const dir = path.join(dataDir(), "stock");
   fs.mkdirSync(dir, { recursive: true });
@@ -203,7 +295,9 @@ export function renderHtml(b: Brand, d: Diseno): string {
     } else if (l.tipo === "diagrama") {
       const h2 = `<h2 style="font-size:${tam(l.titulo, 0.6)}px">${resaltar(l.titulo)}</h2>`;
       const nodos = l.puntos.map(partir).slice(0, 5);
-      if (!nodos.length) {
+      if (l.forma === "sistema" && l.nodos.length) {
+        cuerpo = `<div class="centro">${h2}${sistema(l, `fl${i}`)}${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}</div>`;
+      } else if (!nodos.length) {
         const dib = limpiarSvg(l.svg);
         cuerpo = `<div class="centro">${h2}${dib ? `<div class="dib">${dib}</div>` : ""}${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}</div>`;
       } else if (l.forma === "ciclo") {
@@ -323,6 +417,13 @@ li::before{content:"";position:absolute;left:4px;top:.48em;width:15px;height:15p
 .dib svg{display:block;width:100%;height:auto;max-height:740px;font-family:${t.texto};overflow:visible}
 .t-diagrama p{font-size:33px;margin-top:24px}
 .t-diagrama .tag{display:none}
+.sis{margin-top:42px;border:4px solid ${TINTA};border-radius:40px;background:color-mix(in srgb,${c.acento2} 30%,#fff);overflow:hidden;box-shadow:10px 10px 0 rgba(0,0,0,.16)}
+.sis svg{display:block;width:100%;height:auto;max-height:720px}
+.sis rect{stroke:${TINTA};stroke-width:3.5}
+.sis .caja{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-weight:700;fill:${TINTA};text-anchor:middle}
+.sis polyline{fill:none;stroke:${TINTA};stroke-width:3.5;stroke-linejoin:round}
+.sis marker path{fill:${TINTA}}
+.sis .rot{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:17px;font-weight:600;fill:${TINTA};paint-order:stroke;stroke:color-mix(in srgb,${c.acento2} 30%,#fff);stroke-width:9px;stroke-linejoin:round}
 .ciclo{position:relative;width:920px;height:660px;margin-top:36px;flex:none}
 .ciclo svg{position:absolute;inset:0;width:100%;height:100%}
 .ciclo ellipse{fill:none;stroke:var(--acento2);stroke-width:3;opacity:.5}

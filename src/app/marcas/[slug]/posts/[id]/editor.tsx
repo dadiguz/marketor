@@ -41,7 +41,7 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
       [ys[i], ys[i + d]] = [ys[i + d], ys[i]];
       return ys;
     });
-  const nueva: Lamina = { tipo: "puntos", fondo: "claro", titulo: "", texto: "", puntos: [], foto: "", busqueda: "", svg: "", forma: "flujo" };
+  const nueva: Lamina = { tipo: "puntos", fondo: "claro", titulo: "", texto: "", puntos: [], foto: "", busqueda: "", svg: "", forma: "flujo", nodos: [], flechas: [] };
 
   return (
     <StatefulForm action={guardarPost.bind(null, slug, post.id)} className="space-y-8">
@@ -126,6 +126,7 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
                         <option value="ciclo">Ciclo: algo que se repite</option>
                         <option value="flujo">Flujo: pasos en orden</option>
                         <option value="capas">Capas: niveles apilados</option>
+                        <option value="sistema">Sistema: cajas y flechas (lo arma Claude con “Corregir lámina”)</option>
                       </select>
                     </div>
                   )}

@@ -4,7 +4,7 @@ import { errorLegible, extract } from "./llm";
 import { leerArticulo } from "./fuentes";
 import { refsPara } from "./referencias";
 import { archivosDe, IDIOMAS, leerDoc, REDES, redesDe, TIPOS, type Brand, type Red } from "./marca";
-import { CON_FOTO, DisenoSchema, MAX_LAMINAS } from "./plantillas";
+import { CON_FOTO, DisenoSchema, grafoDe, MAX_LAMINAS } from "./plantillas";
 import { ponerFotos } from "./stock";
 import { revisar } from "./revision";
 import { GUIA, GUIA_LAMINAS } from "./guias";
@@ -31,7 +31,9 @@ const Salida = z.object({
         puntos: z.array(z.string()).describe("De 0 a 5 puntos de máx. 80 caracteres. En 'lista' son las filas. En 'comparacion' cada punto es 'izquierda | derecha'."),
         foto: z.string().describe("Nombre exacto de un archivo de las fotos de la marca, o vacío"),
         busqueda: z.string().describe("Si la lámina lleva foto y no usas una de la marca: 2 a 4 palabras EN INGLÉS para buscar una foto de banco (escenas genéricas: 'team meeting office', 'laptop code screen'). Sin marcas ni nombres propios. Vacío si no lleva foto."),
-        forma: z.enum(["ciclo", "flujo", "capas"]).describe("Solo cuenta en 'diagrama'; en los demás tipos pon 'flujo'."),
+        forma: z.enum(["ciclo", "flujo", "capas", "sistema"]).describe("Solo cuenta en 'diagrama'; en los demás tipos pon 'flujo'."),
+        nodos: z.array(z.object({ texto: z.string(), col: z.number(), fila: z.number(), color: z.enum(["amarillo", "azul", "verde", "rosa", "naranja", "morado", "blanco"]) })).describe("Solo en 'diagrama' con forma 'sistema'. Vacío en lo demás."),
+        flechas: z.array(z.object({ de: z.number(), a: z.number(), texto: z.string() })).describe("Solo en 'diagrama' con forma 'sistema'. Vacío en lo demás."),
       }),
     )
     .describe("Las láminas de la imagen, en orden"),
@@ -83,13 +85,16 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
   const corta = (x: string, n: number) => (x.length > n ? x.slice(0, n - 1).trimEnd() + "…" : x);
   const diseno = DisenoSchema.parse({
     etiqueta: corta(s.etiqueta, 60),
-    laminas: (s.laminas.length ? s.laminas : [{ tipo: "portada" as const, fondo: "oscuro" as const, titulo: t.titulo, texto: "", puntos: [], foto: "", busqueda: "", forma: "flujo" as const }]).slice(0, MAX_LAMINAS).map((l) => {
+    laminas: (s.laminas.length ? s.laminas : [{ tipo: "portada" as const, fondo: "oscuro" as const, titulo: t.titulo, texto: "", puntos: [], foto: "", busqueda: "", forma: "flujo" as const, nodos: [], flechas: [] }]).slice(0, MAX_LAMINAS).map((l) => {
       const admite = CON_FOTO.includes(l.tipo);
       const propia = admite && fotos.includes(l.foto);
+      const grafo = l.tipo === "diagrama" && l.forma === "sistema" ? grafoDe(l) : { nodos: [], flechas: [] };
+      const completo = l.forma === "sistema" ? grafo.nodos.length >= 3 : l.puntos.filter((x) => x.trim()).length >= 3;
       return {
         // Un diagrama necesita al menos tres elementos; con menos se queda como lámina de puntos.
-        tipo: l.tipo === "diagrama" && l.puntos.filter((x) => x.trim()).length < 3 ? ("puntos" as const) : l.tipo,
+        tipo: l.tipo === "diagrama" && !completo ? ("puntos" as const) : l.tipo,
         forma: l.forma,
+        ...grafo,
         fondo: l.fondo,
         titulo: corta(l.titulo, 180),
         texto: corta(l.texto, 420),
