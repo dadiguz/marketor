@@ -27,7 +27,7 @@ const AYUDA: Record<string, string> = {
   lista: "Lista de verificación: cada punto es una fila.",
   comparacion: "Dos columnas. En el texto van sus títulos: “Antes | Después”. Cada punto es “izquierda | derecha”.",
   frase: "Frase de cierre. El texto es el llamado (por ejemplo “Escríbenos”).",
-  diagrama: "Título y un dibujo que hace Claude. Para crearlo o cambiarlo usa “Corregir lámina” en la vista previa y describe el diagrama.",
+  diagrama: "Esquema que dibuja la plantilla. Cada punto es un elemento (de 3 a 5): “Nombre | detalle”. En el ciclo, el texto va al centro.",
 };
 
 export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto, maxLaminas, pilares, fotos, bloqueado }: Props) {
@@ -41,7 +41,7 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
       [ys[i], ys[i + d]] = [ys[i + d], ys[i]];
       return ys;
     });
-  const nueva: Lamina = { tipo: "puntos", fondo: "claro", titulo: "", texto: "", puntos: [], foto: "", busqueda: "", svg: "" };
+  const nueva: Lamina = { tipo: "puntos", fondo: "claro", titulo: "", texto: "", puntos: [], foto: "", busqueda: "", svg: "", forma: "flujo" };
 
   return (
     <StatefulForm action={guardarPost.bind(null, slug, post.id)} className="space-y-8">
@@ -119,6 +119,16 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
                     </div>
                   </div>
                   <p className="text-xs text-ink-3">{AYUDA[l.tipo]}</p>
+                  {l.tipo === "diagrama" && (
+                    <div>
+                      <label className="label" htmlFor={id("forma")}>Forma del diagrama</label>
+                      <select id={id("forma")} className="select" value={l.forma} onChange={(e) => cambiar(i, { forma: e.target.value as Lamina["forma"] })}>
+                        <option value="ciclo">Ciclo: algo que se repite</option>
+                        <option value="flujo">Flujo: pasos en orden</option>
+                        <option value="capas">Capas: niveles apilados</option>
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label className="label" htmlFor={id("titulo")}>Título</label>
                     <textarea id={id("titulo")} className="textarea" rows={2} value={l.titulo} maxLength={180} onChange={(e) => cambiar(i, { titulo: e.target.value })} />

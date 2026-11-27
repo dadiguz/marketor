@@ -28,7 +28,7 @@ export const TIPOS_LAMINA = {
   lista: "Lista de verificación",
   comparacion: "Comparación en dos columnas",
   frase: "Frase de cierre con llamado",
-  diagrama: "Diagrama dibujado por Claude",
+  diagrama: "Diagrama: ciclo, flujo o capas",
 } as const;
 export type TipoLamina = keyof typeof TIPOS_LAMINA;
 export const FONDOS = { oscuro: "Oscuro", claro: "Claro", acento: "Color de la marca" } as const;
@@ -49,7 +49,9 @@ export const LaminaSchema = z.object({
   foto: z.string().trim().max(200).default(""),
   /** Qué buscar en el banco de fotos (en inglés). */
   busqueda: z.string().trim().max(80).default(""),
-  /** Solo en 'diagrama': el dibujo, en SVG, que escribe Claude. Se limpia antes de dibujarse. */
+  /** Solo en 'diagrama': qué forma tiene. Cada punto es un elemento: "Nombre | detalle". */
+  forma: z.enum(["ciclo", "flujo", "capas"]).default("flujo"),
+  /** Formato anterior de 'diagrama': dibujo libre en SVG. Solo se usa si la lámina no tiene puntos. */
   svg: z.string().max(24000).default(""),
 });
 
@@ -199,8 +201,34 @@ export function renderHtml(b: Brand, d: Diseno): string {
         `<div class="col ${cls}"><b>${esc(titulo)}</b>${l.puntos.map((x) => `<span>${resaltar(partir(x)[k])}</span>`).join("")}</div>`;
       cuerpo = `<div class="centro"><h2 style="font-size:${tam(l.titulo, 0.66)}px">${resaltar(l.titulo)}</h2><div class="cols">${col(a, 0, "a")}${col(z, 1, "z")}</div></div>`;
     } else if (l.tipo === "diagrama") {
-      const dib = limpiarSvg(l.svg);
-      cuerpo = `<div class="centro"><h2 style="font-size:${tam(l.titulo, 0.6)}px">${resaltar(l.titulo)}</h2>${dib ? `<div class="dib">${dib}</div>` : ""}${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}</div>`;
+      const h2 = `<h2 style="font-size:${tam(l.titulo, 0.6)}px">${resaltar(l.titulo)}</h2>`;
+      const nodos = l.puntos.map(partir).slice(0, 5);
+      if (!nodos.length) {
+        const dib = limpiarSvg(l.svg);
+        cuerpo = `<div class="centro">${h2}${dib ? `<div class="dib">${dib}</div>` : ""}${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}</div>`;
+      } else if (l.forma === "ciclo") {
+        // Las tarjetas van sobre una elipse; la geometría la calcula el código para que todo quede alineado.
+        const n = nodos.length;
+        const [cx, cy, rx, ry] = [460, 330, n === 3 ? 260 : n === 5 ? 305 : 268, n === 3 ? 235 : 255];
+        const en = (g: number) => [cx + rx * Math.cos(g), cy + ry * Math.sin(g)];
+        const ang = (k: number) => -Math.PI / 2 + (k * 2 * Math.PI) / n;
+        const puntas = nodos.map((_, k) => {
+          const g = ang(k + 0.5);
+          const [x, y] = en(g);
+          const giro = (Math.atan2(ry * Math.cos(g), -rx * Math.sin(g)) * 180) / Math.PI;
+          return `<path d="M-13,-11 L0,0 L-13,11" transform="translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${giro.toFixed(1)})"/>`;
+        }).join("");
+        const cartas = nodos.map(([a], k) => {
+          const [x, y] = en(ang(k));
+          return `<div class="nodo" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px"><i>${k + 1}</i><b>${esc(a)}</b></div>`;
+        }).join("");
+        cuerpo = `<div class="centro">${h2}<div class="ciclo${n > 3 ? " chico" : ""}"><svg viewBox="0 0 920 660"><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/><g>${puntas}</g></svg>${l.texto ? `<span class="eje">${esc(l.texto)}</span>` : ""}${cartas}</div></div>`;
+      } else if (l.forma === "capas") {
+        const n = nodos.length;
+        cuerpo = `<div class="centro">${h2}${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}<div class="capas">${nodos.map(([a, z], k) => `<div class="capa" style="width:calc(100% - ${(n - 1 - k) * 56}px);--m:${100 - k * 17}%"><b>${esc(a)}</b>${z ? `<span>${esc(z)}</span>` : ""}</div>`).join("")}</div></div>`;
+      } else {
+        cuerpo = `<div class="centro">${h2}${l.texto ? `<p>${resaltar(l.texto)}</p>` : ""}<div class="flujo">${nodos.map(([a, z], k) => `<div class="paso"><i>${k + 1}</i><div><b>${esc(a)}</b>${z ? `<span>${esc(z)}</span>` : ""}</div></div>`).join("")}</div></div>`;
+      }
     } else if (l.tipo === "frase") {
       cuerpo = `${img("bg")}<div class="centro"><h1 style="font-size:${tam(l.titulo, 0.74)}px">${resaltar(l.titulo)}</h1>${lista(l.puntos)}${l.texto ? `<span class="cta">${esc(l.texto)}</span>` : ""}</div>`;
     } else {
@@ -217,9 +245,9 @@ ${t.css}
 html,body{width:${ANCHO}px;background:${c.fondo}}
 .l{position:relative;width:${ANCHO}px;height:${ALTO}px;padding:72px 80px;display:flex;flex-direction:column;overflow:hidden;page-break-after:always;font-family:${t.texto}}
 /* Colores que usan los diagramas: cambian con el fondo de la lámina. */
-.oscuro{background:${c.fondo};color:${c.texto};--tinta:${c.texto};--fondo:${c.fondo};--acento:${c.acento};--acento2:${c.acento2};--suave:rgba(255,255,255,.1)}
-.claro{background:${c.claro};color:${TINTA};--tinta:${TINTA};--fondo:${c.claro};--acento:${c.acento};--acento2:${c.acento2};--suave:rgba(0,0,0,.07)}
-.acento{background:${c.acento2};color:#fff;--tinta:#fff;--fondo:${c.acento2};--acento:${TINTA};--acento2:#fff;--suave:rgba(255,255,255,.18)}
+.oscuro{background:${c.fondo};color:${c.texto};--tinta:${c.texto};--fondo:${c.fondo};--acento:${c.acento};--acento2:${c.acento2};--suave:rgba(255,255,255,.1);--carta:color-mix(in srgb,${c.fondo} 86%,#fff);--sobre:#fff}
+.claro{background:${c.claro};color:${TINTA};--tinta:${TINTA};--fondo:${c.claro};--acento:${c.acento};--acento2:${c.acento2};--suave:rgba(0,0,0,.07);--carta:#fff;--sobre:${TINTA}}
+.acento{background:${c.acento2};color:#fff;--tinta:#fff;--fondo:${c.acento2};--acento:${TINTA};--acento2:#fff;--suave:rgba(255,255,255,.18);--carta:#fff;--sobre:${TINTA}}
 header,footer{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2;min-height:76px;gap:24px}
 .logo{height:72px;max-width:400px;object-fit:contain;object-position:left}
 /* Sobre el color de la marca el logo va en blanco: sus propios colores se perderían contra el fondo. */
@@ -293,7 +321,31 @@ li::before{content:"";position:absolute;left:4px;top:.48em;width:15px;height:15p
 /* diagrama */
 .dib{margin-top:44px;flex:0 1 auto;min-height:0}
 .dib svg{display:block;width:100%;height:auto;max-height:740px;font-family:${t.texto};overflow:visible}
-.t-diagrama p{font-size:33px;margin-top:30px}
+.t-diagrama p{font-size:33px;margin-top:24px}
+.t-diagrama .tag{display:none}
+.ciclo{position:relative;width:920px;height:660px;margin-top:36px;flex:none}
+.ciclo svg{position:absolute;inset:0;width:100%;height:100%}
+.ciclo ellipse{fill:none;stroke:var(--acento2);stroke-width:3;opacity:.5}
+.ciclo g path{fill:none;stroke:var(--acento2);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.eje{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:300px;text-align:center;font-family:${t.titulos};font-weight:700;font-size:40px;line-height:1.18;letter-spacing:-.01em;color:var(--acento2);text-wrap:balance}
+.nodo{position:absolute;transform:translate(-50%,-50%);width:max-content;display:flex;align-items:center;gap:18px;max-width:350px;padding:20px 30px 20px 20px;border-radius:999px;background:var(--carta);color:var(--tinta);box-shadow:0 14px 40px rgba(0,0,0,.14),0 0 0 1px rgba(128,128,128,.14)}
+.acento .nodo{color:${TINTA}}
+.nodo i,.paso i{flex:none;font-style:normal;width:58px;height:58px;border-radius:50%;background:var(--acento2);color:var(--fondo);font-family:${t.titulos};font-weight:700;font-size:29px;display:flex;align-items:center;justify-content:center}
+.acento .nodo i{background:${c.acento2};color:#fff}
+.nodo b{font-family:${t.titulos};font-weight:600;font-size:32px;line-height:1.15;letter-spacing:-.01em}
+.chico .nodo{max-width:300px}
+.chico .nodo b{font-size:29px}
+.chico .eje{width:240px;font-size:34px}
+.flujo{margin-top:54px;display:flex;flex-direction:column}
+.paso{position:relative;display:flex;gap:32px;padding-bottom:42px}
+.paso:last-child{padding-bottom:0}
+.paso:not(:last-child)::before{content:"";position:absolute;left:28px;top:66px;bottom:8px;width:3px;border-radius:2px;background:var(--acento2);opacity:.4}
+.paso b{display:block;font-family:${t.titulos};font-weight:600;font-size:40px;line-height:1.18;letter-spacing:-.01em;margin-top:5px}
+.paso span{display:block;font-size:31px;line-height:1.36;opacity:.72;margin-top:8px;text-wrap:pretty}
+.capas{margin-top:54px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.capa{border-radius:28px;padding:28px 40px;text-align:center;background:color-mix(in srgb,var(--acento2) var(--m),var(--fondo));color:var(--sobre)}
+.capa b{display:block;font-family:${t.titulos};font-weight:600;font-size:38px;line-height:1.18;letter-spacing:-.01em}
+.capa span{display:block;font-size:29px;line-height:1.3;opacity:.8;margin-top:6px}
 /* frase de cierre */
 .t-frase .centro{align-items:center;text-align:center}
 .t-frase h1{font-weight:700}
@@ -315,9 +367,9 @@ if (q.get("medir")) document.fonts.ready.then(() => {
     // o si queda fuera de los márgenes de la lámina.
     const caja = (x) => { const b = x.getBoundingClientRect(); return b.right > r.right - 20 || b.left < r.left + 20 || b.bottom > r.bottom - 60 || b.top < r.top + 60; };
     // Contenedores: más contenido que caja (el margen de 16 px ignora los trazos de las letras grandes).
-    const lleno = [...el.querySelectorAll(".centro,.card,.filas,.col")].some((x) => x.scrollHeight > x.clientHeight + 16 || caja(x));
+    const lleno = [...el.querySelectorAll(".centro,.card,.filas,.col,.nodo")].some((x) => x.scrollHeight > x.clientHeight + 16 || caja(x));
     // Textos: una palabra más ancha que su renglón, o el bloque fuera de los márgenes.
-    const ancho = [...el.querySelectorAll("h1,h2,p,li,.cta,.filas span,.col span")].some((x) => x.scrollWidth > x.clientWidth + 6 || caja(x));
+    const ancho = [...el.querySelectorAll("h1,h2,p,li,.cta,.filas span,.col span,.nodo b,.paso b,.paso span,.capa b,.capa span,.eje")].some((x) => x.scrollWidth > x.clientWidth + 6 || caja(x));
     const fuera = lleno || ancho;
     if (fuera) mal.push(i + 1);
   });

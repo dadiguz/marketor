@@ -17,14 +17,10 @@ Tipos de lámina:
 - lista: lista de verificación de 3 a 5 filas cortas. Sin foto.
 - comparacion: dos columnas enfrentadas (antes/después, A contra B) con 3 o 4 filas. Sin foto.
 - frase: frase de cierre y un llamado corto. Cierra los carruseles.
-- diagrama: título corto y un dibujo que TÚ haces en SVG (campo 'svg'). Úsalo cuando una idea se entiende mejor dibujada que escrita: un flujo, un ciclo, capas, un antes y después, quién se conecta con quién. Como mucho uno o dos por carrusel, y solo si aporta; nunca gráficas con cifras inventadas. Sin foto.
-Cómo dibujar el SVG de un 'diagrama':
-- Empieza con <svg viewBox="0 0 920 700" xmlns="http://www.w3.org/2000/svg"> y deja 20 px de margen por lado. Si el dibujo es más bajo, usa menos alto en el viewBox.
-- Solo figuras y texto: rect, circle, ellipse, line, path, polygon, polyline, text, tspan, g, defs, marker. Nada de style, image, enlaces ni scripts.
-- Colores SOLO con estas variables, que se adaptan al fondo de la lámina: var(--tinta) para texto y líneas, var(--acento2) y var(--acento) para lo que resalta, var(--suave) para rellenos discretos de cajas, var(--fondo) para texto encima de una figura rellena de var(--acento2). No escribas colores fijos.
-- Texto de al menos 28 px (font-size="28" o más), font-weight 600 en etiquetas principales, con text-anchor="middle" y centrado en su figura. No definas font-family. Etiquetas de 1 a 3 palabras; si son más, pártelas en dos tspan.
-- Calcula que cada texto quepa en su caja: cada letra mide cerca de 0.56 veces el tamaño de letra. Que nada se encime ni se salga.
-- Líneas de 3 a 4 px, esquinas redondeadas (rx 18 a 24), flechas con marker o con un path. Entre 3 y 6 elementos: simple, limpio, alineado a una retícula.
+- diagrama: título corto y un esquema que dibuja la plantilla con precisión. Tú eliges la 'forma' y escribes los elementos en 'puntos', de 3 a 5, cada uno "Nombre | detalle". Úsalo cuando una idea se entiende mejor dibujada que escrita; como mucho uno o dos por carrusel. Sin foto. Formas:
+  · ciclo: algo que se repite o se retroalimenta. Cada punto es solo el nombre (1 a 3 palabras, máx. 18 caracteres, sin detalle). 'texto' va al centro del ciclo: lo que el ciclo logra, en 2 a 4 palabras.
+  · flujo: pasos en orden, uno debajo del otro, unidos por una línea. Nombre de máx. 30 caracteres y detalle de máx. 70.
+  · capas: niveles apilados, de la punta (primero) a la base (último), cuando una cosa se apoya en la otra. Nombre de máx. 26 caracteres y detalle de máx. 45.
 Formato:
 - Carrusel de 4 a 7 láminas cuando el tema se explica por pasos o partes: portada, desarrollo (varía los tipos, no repitas el mismo tres veces seguidas) y una 'frase' de cierre.
 - Una sola lámina cuando el mensaje cabe en una idea: una 'portada', 'lista', 'comparacion' o 'tarjeta'.
