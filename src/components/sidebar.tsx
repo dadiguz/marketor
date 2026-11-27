@@ -31,6 +31,37 @@ const writeLast = (slug: string) => {
   }
 };
 
+// Lo último que se vio en cada sección: el contador va en naranja solo si hay algo más nuevo.
+const VISTO = "visto";
+const readVisto = () => {
+  try {
+    return localStorage.getItem(VISTO) ?? "{}";
+  } catch {
+    return "{}";
+  }
+};
+const subscribeVisto = (cb: () => void) => {
+  window.addEventListener(VISTO, cb);
+  return () => window.removeEventListener(VISTO, cb);
+};
+const mapaVisto = (json: string): Record<string, number> => {
+  try {
+    return JSON.parse(json) as Record<string, number>;
+  } catch {
+    return {};
+  }
+};
+const marcarVisto = (clave: string, valor: number) => {
+  try {
+    const m = mapaVisto(readVisto());
+    if ((m[clave] ?? 0) >= valor) return;
+    localStorage.setItem(VISTO, JSON.stringify({ ...m, [clave]: valor }));
+    window.dispatchEvent(new Event(VISTO));
+  } catch {
+    /* sin almacenamiento */
+  }
+};
+
 function Item({ href, icon, label, active, count, tone, onNavigate }: { href: string; icon: ReactNode; label: string; active: boolean; count?: number; tone?: "accent"; onNavigate?: () => void }) {
   return (
     <Link
@@ -73,6 +104,24 @@ export function Sidebar({ brands }: { brands: SidebarBrand[] }) {
   const is = (p: string) => pathname === p;
   const starts = (p: string) => pathname.startsWith(p);
 
+  const visto = mapaVisto(useSyncExternalStore(subscribeVisto, readVisto, () => "{}"));
+  const secciones = actual
+    ? [
+        { clave: `${actual.slug}:hoy`, ultimo: actual.ultHoy, abierta: is(base) },
+        { clave: `${actual.slug}:posts`, ultimo: actual.ultBorrador, abierta: starts(`${base}/posts`) },
+        { clave: `${actual.slug}:topics`, ultimo: actual.ultTopic, abierta: starts(`${base}/topics`) },
+      ]
+    : [];
+  const nuevo = (k: number) => (secciones[k] && !secciones[k].abierta && secciones[k].ultimo > (visto[secciones[k].clave] ?? 0) ? ("accent" as const) : undefined);
+  const porMarcar = secciones.filter((s) => s.abierta).map((s) => `${s.clave}=${s.ultimo}`).join("|");
+  // Al abrir una sección, lo que tiene deja de contar como nuevo.
+  useEffect(() => {
+    for (const par of porMarcar.split("|").filter(Boolean)) {
+      const [clave, valor] = par.split("=");
+      marcarVisto(clave, Number(valor));
+    }
+  }, [porMarcar]);
+
   const contenido = (
     <div className="flex h-full flex-col gap-6 px-3 py-5">
       <Link href="/" onClick={cerrar} className="flex items-center gap-2.5 px-3 font-serif text-2xl tracking-tight text-ink">
@@ -106,10 +155,10 @@ export function Sidebar({ brands }: { brands: SidebarBrand[] }) {
 
       {actual && (
         <nav className="space-y-0.5" aria-label={`Secciones de ${actual.nombre}`}>
-          <Item href={base} icon={<ListChecks {...ic} />} label="Pendientes" active={is(base)} count={actual.hoy || undefined} tone="accent" onNavigate={cerrar} />
+          <Item href={base} icon={<ListChecks {...ic} />} label="Pendientes" active={is(base)} count={actual.hoy || undefined} tone={nuevo(0)} onNavigate={cerrar} />
           <Item href={`${base}/calendario`} icon={<CalendarDays {...ic} />} label="Calendario" active={starts(`${base}/calendario`)} onNavigate={cerrar} />
-          <Item href={`${base}/posts`} icon={<SquarePen {...ic} />} label="Posts" active={starts(`${base}/posts`)} count={actual.borradores || undefined} tone="accent" onNavigate={cerrar} />
-          <Item href={`${base}/topics`} icon={<Lightbulb {...ic} />} label="Topics" active={starts(`${base}/topics`)} count={actual.topics || undefined} onNavigate={cerrar} />
+          <Item href={`${base}/posts`} icon={<SquarePen {...ic} />} label="Posts" active={starts(`${base}/posts`)} count={actual.borradores || undefined} tone={nuevo(1)} onNavigate={cerrar} />
+          <Item href={`${base}/topics`} icon={<Lightbulb {...ic} />} label="Topics" active={starts(`${base}/topics`)} count={actual.topics || undefined} tone={nuevo(2)} onNavigate={cerrar} />
           <Item href={`${base}/referencias`} icon={<Images {...ic} />} label="Referencias" active={starts(`${base}/referencias`)} onNavigate={cerrar} />
           <Item href={`${base}/marca`} icon={<Palette {...ic} />} label="Marca y redes" active={starts(`${base}/marca`)} onNavigate={cerrar} />
         </nav>

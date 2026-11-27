@@ -5,7 +5,7 @@ import { hoy } from "./fechas";
 
 /** Lecturas para las pantallas. `io()` saca estas lecturas del prerender (SQLite es síncrono). */
 
-export type SidebarBrand = { slug: string; nombre: string; borradores: number; topics: number; generando: number; hoy: number };
+export type SidebarBrand = { slug: string; nombre: string; borradores: number; topics: number; generando: number; hoy: number; ultBorrador: number; ultTopic: number; ultHoy: number };
 
 export async function sidebarBrands(): Promise<SidebarBrand[]> {
   await io();
@@ -14,9 +14,13 @@ export async function sidebarBrands(): Promise<SidebarBrand[]> {
       (SELECT COUNT(*) FROM posts p WHERE p.brand_id = b.id AND p.estado IN ('borrador','fallido')) AS borradores,
       (SELECT COUNT(*) FROM topics t WHERE t.brand_id = b.id AND t.estado = 'nuevo') AS topics,
       (SELECT COUNT(*) FROM posts p WHERE p.brand_id = b.id AND p.estado = 'generando') AS generando,
-      (SELECT COUNT(*) FROM posts p WHERE p.brand_id = b.id AND p.estado = 'aprobado' AND p.fecha <= ?) AS hoy
+      (SELECT COUNT(*) FROM posts p WHERE p.brand_id = b.id AND p.estado = 'aprobado' AND p.fecha <= ?) AS hoy,
+      -- El más reciente de cada contador: la barra lateral lo compara con lo último que se vio.
+      (SELECT COALESCE(MAX(p.id), 0) FROM posts p WHERE p.brand_id = b.id AND p.estado IN ('borrador','fallido')) AS ultBorrador,
+      (SELECT COALESCE(MAX(t.id), 0) FROM topics t WHERE t.brand_id = b.id AND t.estado = 'nuevo') AS ultTopic,
+      (SELECT COALESCE(MAX(p.id), 0) FROM posts p WHERE p.brand_id = b.id AND p.estado = 'aprobado' AND p.fecha <= ?) AS ultHoy
      FROM brands b ORDER BY b.id`,
-    hoy(),
+    hoy(), hoy(),
   );
 }
 
