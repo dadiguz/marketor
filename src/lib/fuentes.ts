@@ -151,6 +151,54 @@ async function leerX(f: Fuente): Promise<Entrada[]> {
 
 const LECTORES: Record<TipoFuente, (f: Fuente) => Promise<Entrada[]>> = { rss: leerRss, dailydev: leerDailydev, x: leerX };
 
+/**
+ * Lo más reciente de las fuentes sin costo (RSS y daily.dev), sin crear topics: sirve para cruzarlo
+ * con lo que se encuentra fuera. X no se lee aquí porque cada lectura se cobra.
+ */
+export async function recientes(brandId: number, porFuente = 6): Promise<{ fuente: string; titulo: string; url: string; resumen: string }[]> {
+  const fuentes = all<Fuente>("SELECT id, nombre, tipo, url, datos_json FROM sources WHERE brand_id = ? AND activa = 1 AND tipo <> 'x' ORDER BY id LIMIT 12", brandId);
+  const listas = await Promise.all(
+    fuentes.map(async (f) => {
+      try {
+        return (await LECTORES[f.tipo](f)).slice(0, porFuente).map((e) => ({ fuente: f.nombre, titulo: e.titulo, url: e.url, resumen: e.resumen.slice(0, 300) }));
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return listas.flat();
+}
+
+/** Busca el RSS de un sitio: el que anuncia su portada o las direcciones más comunes. */
+export async function rssDe(sitio: string): Promise<string | null> {
+  let origen: string;
+  try {
+    origen = new URL(sitio).origin;
+  } catch {
+    return null;
+  }
+  const candidatos: string[] = [];
+  try {
+    const html = await bajar(origen, 400_000);
+    for (const m of html.matchAll(/<link\b[^>]*>/gi)) {
+      if (!/rel=["']?alternate/i.test(m[0]) || !/type=["']?application\/(rss|atom)\+xml/i.test(m[0])) continue;
+      const href = m[0].match(/href=["']([^"']+)["']/i)?.[1];
+      if (href) candidatos.push(new URL(href.replace(/&amp;/g, "&"), origen).href);
+    }
+  } catch {
+    /* sin portada: se prueban las direcciones comunes */
+  }
+  candidatos.push(`${origen}/feed`, `${origen}/rss.xml`, `${origen}/feed.xml`);
+  for (const c of candidatos.slice(0, 4)) {
+    try {
+      if (parseFeed(await bajar(c, 600_000)).length) return c;
+    } catch {
+      /* siguiente */
+    }
+  }
+  return null;
+}
+
 /** Lee las fuentes activas de una marca (o solo una) y agrega como topics las entradas nuevas. */
 export async function leerFuentes(brandId: number, soloId?: number): Promise<{ nuevos: number; errores: string[] }> {
   const fuentes = all<Fuente>("SELECT id, nombre, tipo, url, datos_json FROM sources WHERE brand_id = ? AND activa = 1 ORDER BY id", brandId).filter((f) => !soloId || f.id === soloId);

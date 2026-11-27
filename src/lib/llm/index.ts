@@ -55,6 +55,53 @@ export function errorLegible(e: unknown): string {
 
 export type Imagen = { tipo: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; base64: string };
 
+/** USD por búsqueda web de Claude. Referencia, no factura. */
+const USD_POR_BUSQUEDA = 0.01;
+
+export type Hallazgo = { url: string; titulo: string; fecha: string | null };
+
+/**
+ * Claude busca en la web y devuelve lo que encontró en texto, más las páginas que consultó.
+ * La búsqueda corre en los servidores de Anthropic con la llave del usuario.
+ */
+export async function buscarEnWeb(opts: { tier: Tier; system: string; prompt: string; paso: string; maxBusquedas?: number }): Promise<{ texto: string; paginas: Hallazgo[]; busquedas: number }> {
+  const c = await client();
+  const model = modelFor(opts.tier);
+  const t0 = Date.now();
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: opts.prompt }];
+  const paginas = new Map<string, Hallazgo>();
+  let texto = "";
+  let [entrada, salida, busquedas] = [0, 0, 0];
+  // "pause_turn": la búsqueda sigue en el servidor; se reenvía lo recibido para que continúe.
+  for (let vuelta = 0; vuelta < 4; vuelta++) {
+    const res = await c.messages.create({
+      model,
+      max_tokens: 8000,
+      system: opts.system,
+      output_config: { effort: "low" },
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: opts.maxBusquedas ?? 5 }],
+      messages,
+    });
+    entrada += res.usage.input_tokens;
+    salida += res.usage.output_tokens;
+    busquedas += res.usage.server_tool_use?.web_search_requests ?? 0;
+    for (const b of res.content) {
+      if (b.type === "text") texto += b.text;
+      // Si la búsqueda falla, el contenido es un objeto de error y no una lista.
+      else if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const r of b.content) if (!paginas.has(r.url)) paginas.set(r.url, { url: r.url, titulo: r.title, fecha: r.page_age });
+    }
+    if (res.stop_reason === "refusal") throw new Error("Claude no quiso completar esto.");
+    if (res.stop_reason !== "pause_turn") break;
+    messages.push({ role: "assistant", content: res.content });
+  }
+  const [pin, pout] = PRICES[model] ?? [0, 0];
+  run(
+    "INSERT INTO usage_log (paso, modelo, tokens_entrada, tokens_salida, costo_usd, duracion_ms) VALUES (?, ?, ?, ?, ?, ?)",
+    opts.paso, model, entrada, salida, (entrada * pin + salida * pout) / 1e6 + busquedas * USD_POR_BUSQUEDA, Date.now() - t0,
+  );
+  return { texto, paginas: [...paginas.values()], busquedas };
+}
+
 /** Salida estructurada validada por Zod. Acepta imágenes (para leer screenshots). */
 export async function extract<S extends z.ZodType>(opts: {
   tier: Tier;

@@ -15,6 +15,7 @@ import { BrandDocSchema, borrarMarca, docVacio, getBrand, guardarDoc, leerDoc, R
 import { DAILYDEV, leerFuentes, refDeX, urlPublica } from "@/lib/fuentes";
 import { analizarPendientes, borrarRef } from "@/lib/referencias";
 import { generarPosts } from "@/lib/generar";
+import { proponerTopics as proponer } from "@/lib/proponer";
 import { borrarPost, getPost, huecos, renderizar, siguienteHueco } from "@/lib/posts";
 import { DisenoSchema, disenoDe } from "@/lib/plantillas";
 import { conexionDe, desconectar, guardarAuto, guardarConexion, paginasDe, puedePublicar } from "@/lib/meta";
@@ -581,6 +582,24 @@ export async function corregirLaminaDe(slug: string, id: number, n: number, _: F
     audit(operador(), "lamina_corregida", `${id}:${n}`);
     refresh();
     return { ok: true, message: `Lámina ${n} corregida. ${r.queCambio}${r.sinFoto ? " No se encontró foto; prueba pidiendo otra." : ""}` };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/** Claude busca en la web, cruza con las fuentes guardadas y deja tres topics propuestos. */
+export async function proponerTopics(slug: string): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
+    const r = await proponer(b);
+    audit(operador(), "topics_propuestos", `${b.slug}:${r.topics}`);
+    refresh();
+    if (!r.topics) return { error: "Claude buscó pero no encontró temas nuevos con una fuente clara. Intenta de nuevo más tarde." };
+    return {
+      ok: true,
+      message: `${r.topics} topic(s) propuestos con ${r.busquedas} búsqueda(s) en la web.${r.cruzados ? ` ${r.cruzados} también aparece(n) en tus fuentes.` : ""}${r.fuentesNuevas.length ? ` Fuentes nuevas guardadas: ${r.fuentesNuevas.join(", ")}.` : ""}`,
+    };
   } catch (e) {
     return fallo(e);
   }
