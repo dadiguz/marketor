@@ -24,50 +24,52 @@ async function AjustesContent() {
       <PageTitle>Ajustes</PageTitle>
 
       <Section title="API key de Claude" aside={key ? <Badge tone="ok">Conectada</Badge> : <Badge tone="warn">Sin conectar</Badge>}>
-        <p className="mb-3 text-sm text-ink-2">Claude redacta los posts y lee las referencias. La llave se guarda en el llavero de este equipo, nunca en el repositorio.</p>
+        <p className="mb-3 text-sm text-ink-2">Lo único obligatorio. Se guarda en el llavero de este equipo.</p>
         {key && <p className="mb-3 font-mono text-sm text-ink-2">{mask(key)}</p>}
         <ApiKeyForm hasKey={Boolean(key)} />
       </Section>
 
       <Section title="Quién opera">
-        <p className="mb-3 text-sm text-ink-2">Este nombre queda en cada post que se crea o se aprueba desde este equipo.</p>
+        <p className="mb-3 text-sm text-ink-2">El nombre que queda en cada post creado o aprobado aquí.</p>
         <OperadorForm operador={settings.operador} />
       </Section>
 
-      <Section title="Banco de fotos" aside={pexels ? <Badge tone="ok">Pexels conectado</Badge> : <Badge tone="ok">Openverse, sin llave</Badge>}>
+      <Section title="Mis datos" aside={<DatosButtons />}>
+        <p className="text-sm text-ink-2">
+          Todo vive fuera del repositorio, en <code className="font-mono text-xs">{dataDir()}</code>. “Exportar todo” baja un .zip con la base, las marcas y las imágenes de los posts (sin la llave de Claude) para llevarlo a otra máquina.
+        </p>
+      </Section>
+
+      <h2 className="mb-1 mt-10 text-sm font-medium uppercase tracking-wider text-ink-2">Conexiones opcionales</h2>
+      <Fold title={<>Banco de fotos · {pexels ? "Pexels conectado" : "Openverse, sin llave"}</>}>
         <p className="mb-3 text-sm text-ink-2">
           Las láminas usan fotos libres de internet. Sin configurar nada se buscan en Openverse, limitadas a fotos de dominio público (CC0) de bancos de stock, que no piden atribución. Opcional: con una llave gratuita de{" "}
           <a href="https://www.pexels.com/api/" target="_blank" rel="noreferrer noopener" className="text-accent underline underline-offset-4">pexels.com/api</a> se busca primero en Pexels, que tiene más variedad y fotos verticales.
         </p>
         <PexelsForm hasKey={pexels} />
-      </Section>
+      </Fold>
 
-      <Section title="Almacenamiento para Instagram" aside={blob ? <Badge tone="ok">Conectado</Badge> : <Badge>Sin conectar</Badge>}>
+      <Fold title={<>Almacenamiento para publicar en Instagram · {blob ? "conectado" : "sin conectar"}</>}>
         <p className="mb-3 text-sm text-ink-2">
           Instagram no recibe el archivo de la imagen: la descarga de una dirección pública. Marketor sube la imagen a Vercel Blob justo antes de publicar y la borra al terminar. En Vercel crea un almacén Blob de acceso público y copia su token de lectura y escritura. Facebook no lo necesita.
         </p>
         <BlobForm hasToken={blob} />
-      </Section>
+      </Fold>
 
-      <Section title="daily.dev como fuente de topics" aside={dailydev ? <Badge tone="ok">Conectado</Badge> : <Badge>Sin conectar</Badge>}>
+      <Fold title={<>daily.dev como fuente de topics · {dailydev ? "conectado" : "sin conectar"}</>}>
         <p className="mb-3 text-sm text-ink-2">
           Opcional. Crea un token personal en daily.dev (Ajustes → API) y pégalo aquí. Las cuentas gratis tienen 200 solicitudes cada 30 días; cada lectura de una fuente gasta una. Sin token también puedes usar el RSS de tus marcadores como fuente RSS.
         </p>
         <SourceTokenForm cual="dailydev_token" hasToken={dailydev} label="Token personal de daily.dev" />
-      </Section>
+      </Fold>
 
-      <Section title="X como fuente de topics" aside={xBearer ? <Badge tone="ok">Conectado</Badge> : <Badge>Sin conectar</Badge>}>
+      <Fold title={<>X como fuente de topics · {xBearer ? "conectado" : "sin conectar"}</>}>
         <p className="mb-3 text-sm text-ink-2">
           Opcional y de paga. X cobra por cada post leído, con créditos que compras en su consola de desarrollador. Crea una app ahí y pega su Bearer Token. Marketor solo lee X cuando pulsas “Leer” en una fuente, y te muestra antes el costo estimado.
         </p>
         <SourceTokenForm cual="x_bearer" hasToken={xBearer} label="Bearer Token de la app de X" />
-      </Section>
+      </Fold>
 
-      <Section title="Redes">
-        <p className="text-sm text-ink-2">
-          Facebook e Instagram se conectan por marca, en “Marca y redes”. LinkedIn y X todavía no publican solos: sus posts se descargan como paquete y se publican a mano.
-        </p>
-      </Section>
 
       <Fold title="Consumo de Claude de los últimos 30 días">
         {uso.length === 0 ? (
@@ -88,11 +90,6 @@ async function AjustesContent() {
         <p className="mt-2 text-xs text-ink-3">Modelos: redacción {settings.modelos.alto} · lectura de referencias {settings.modelos.medio}</p>
       </Fold>
 
-      <Section title="Mis datos" aside={<DatosButtons />}>
-        <p className="text-sm text-ink-2">
-          Todo vive fuera del repositorio, en <code className="font-mono text-xs">{dataDir()}</code>. “Exportar todo” baja un .zip con la base, las marcas y las imágenes de los posts (sin la llave de Claude) para llevarlo a otra máquina.
-        </p>
-      </Section>
     </div>
   );
 }

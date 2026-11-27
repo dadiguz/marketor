@@ -13,6 +13,9 @@ export function NuevoTopic({ slug, tipos, pilares }: { slug: string; tipos: [str
             <label className="label" htmlFor="t-titulo">Tema</label>
             <input id="t-titulo" name="titulo" className="input" placeholder="De qué quieres publicar" maxLength={200} required key={state?.ok ? state.message : "t"} />
           </div>
+          <details>
+            <summary className="cursor-pointer text-sm text-ink-2 hover:text-ink">Más opciones: tipo de post, pilar, enlace y notas</summary>
+            <div className="space-y-4 pt-4">
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label className="label" htmlFor="t-tipo">Tipo de post</label>
@@ -36,6 +39,8 @@ export function NuevoTopic({ slug, tipos, pilares }: { slug: string; tipos: [str
             <label className="label" htmlFor="t-notas">Notas (opcional): ángulo, datos o lo que debe decir</label>
             <textarea id="t-notas" name="notas" className="textarea" rows={2} key={state?.ok ? `n${state.message}` : "n"} />
           </div>
+            </div>
+          </details>
           <div className="flex flex-wrap items-center gap-4">
             <button className="btn btn-primary" disabled={pending}>{pending ? "Agregando…" : "Agregar topic"}</button>
             <FormMessage state={state} />

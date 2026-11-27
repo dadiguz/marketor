@@ -31,7 +31,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageTitle sub="Con esto se redactan los posts y se arman sus imágenes. Nada de esto vive en el código: se exporta e importa como un paquete.">Marca y redes</PageTitle>
+        <PageTitle sub="Con esto se redactan los posts y se arman sus imágenes.">Marca y redes</PageTitle>
         <a href={`/api/marcas/${b.slug}/exportar`} download className="btn">Exportar marca (.zip)</a>
       </div>
 
@@ -65,7 +65,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
       </Section>
 
       <Section title={`Fotos de la marca (${fotos.length})`}>
-        <p className="mb-3 text-sm text-ink-2">Fotos propias (equipo, oficina, producto) para la plantilla con foto. Ponles nombres descriptivos: Claude elige por el nombre del archivo.</p>
+        <p className="mb-3 text-sm text-ink-2">Fotos propias. Ponles nombres descriptivos: Claude elige por el nombre del archivo.</p>
         {fotos.length > 0 && (
           <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {fotos.map((f) => (
@@ -83,7 +83,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
         <Subir url={subir} campos={{ carpeta: "fotos" }} accept="image/png,image/jpeg,image/webp" label="Elegir fotos" ayuda="Arrastra aquí las fotos o elígelas con el botón. JPG, PNG o WebP." />
       </Section>
 
-      <Section title={`Archivos de tipografía (${fuentes.length})`}>
+      <Fold title={`Archivos de tipografía propia (${fuentes.length})`}>
         <p className="mb-3 text-sm text-ink-2">Opcional. Si la tipografía está en Google Fonts basta con escribir su nombre en Identidad. Si es propia, sube sus archivos con el nombre de la familia (por ejemplo “MiFuente-Bold.woff2”).</p>
         {fuentes.length > 0 && (
           <ul className="card mb-4 divide-y divide-line">
@@ -96,7 +96,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
           </ul>
         )}
         <Subir url={subir} campos={{ carpeta: "fuentes" }} accept=".woff,.woff2,.ttf,.otf" label="Subir tipografías" compacto />
-      </Section>
+      </Fold>
 
       <Section title="Redes">
         <p className="mb-3 text-sm text-ink-2">El idioma y los días de cada red. Los posts nuevos se agendan en el siguiente día libre de su red.</p>
@@ -144,11 +144,11 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
         )}
       </Section>
 
-      <Section title="Eliminar">
+      <Fold title="Eliminar esta marca">
         <ActionButton action={eliminarMarca.bind(null, b.slug)} className="btn btn-quiet" confirm={`¿Eliminar la marca “${b.nombre}” con todos sus posts, topics y archivos? No se puede deshacer. Exporta antes si quieres conservarla.`}>
           Eliminar esta marca
         </ActionButton>
-      </Section>
+      </Fold>
     </>
   );
 }

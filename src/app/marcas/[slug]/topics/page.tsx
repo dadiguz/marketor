@@ -34,7 +34,6 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <Badge>{tipo(t.tipo)}</Badge>
         {t.pilar && <Badge tone="accent">{t.pilar}</Badge>}
-        <span className="text-xs text-ink-3">{t.creado_por}</span>
       </div>
       <p className="font-medium">{t.titulo}</p>
       {t.notas && <p className="mt-1 line-clamp-2 text-sm text-ink-2">{t.notas}</p>}
@@ -44,7 +43,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
 
   return (
     <>
-      <PageTitle sub="Los temas de los que se va a publicar. Agrégalos a mano o deja que lleguen de tus fuentes.">Topics</PageTitle>
+      <PageTitle sub="Los temas de los que se va a publicar.">Topics</PageTitle>
 
       <Section title="Agregar un topic">
         <NuevoTopic slug={b.slug} tipos={Object.entries(TIPOS)} pilares={pilares} />
@@ -68,13 +67,11 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
         )}
       </Section>
 
-      <Section
-        title={`Fuentes (${fuentes.length})`}
-        aside={gratis.length > 0 ? <ActionButton action={leerTodas.bind(null, b.slug)} className="btn btn-sm" pendingLabel="Leyendo…">Leer fuentes sin costo</ActionButton> : undefined}
-      >
-        <p className="mb-3 text-sm text-ink-2">
-          De aquí llegan topics solos: RSS de cualquier blog o medio, tu cuenta de daily.dev, o una lista o cuenta de X. Cada lectura trae hasta {POR_LECTURA} entradas nuevas por fuente. Nada se lee sin que lo pidas.
-        </p>
+      <Fold title={`Fuentes de topics (${fuentes.length})`} open={fuentes.length > 0}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-ink-2">Blogs (RSS), daily.dev o X. Solo se leen cuando lo pides.</p>
+          {gratis.length > 0 && <ActionButton action={leerTodas.bind(null, b.slug)} className="btn btn-sm" pendingLabel="Leyendo…">Leer fuentes sin costo</ActionButton>}
+        </div>
         {fuentes.length > 0 && (
           <ul className="card mb-4 divide-y divide-line">
             {fuentes.map((f) => (
@@ -98,7 +95,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
           </ul>
         )}
         <NuevaFuente slug={b.slug} dailydev={Object.entries(DAILYDEV)} />
-      </Section>
+      </Fold>
 
       {otros.length > 0 && (
         <Fold title={`Usados y descartados (${otros.length})`}>
