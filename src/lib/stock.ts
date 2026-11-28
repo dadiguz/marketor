@@ -2,7 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import sharp from "sharp";
+import { z } from "zod";
 import { getSecret } from "./secrets";
+import { extract } from "./llm";
 import { carpetaStock, CON_FOTO, type Diseno } from "./plantillas";
 
 /**
@@ -70,27 +72,61 @@ async function deOpenverse(busqueda: string): Promise<Candidata[]> {
   return [];
 }
 
-/** Busca una foto y la guarda. `evitar`: fotos ya usadas en este post. Devuelve "stock:<archivo>" o null. */
-async function buscarFoto(key: string | null, busqueda: string, semilla: number, evitar: Set<string>): Promise<string | null> {
+const Eleccion = z.object({ elegida: z.number().describe("Número de la foto que mejor acompaña la lámina (1 es la primera). 0 si ninguna sirve.") });
+
+/** Baja una candidata al banco local (si no estaba) y devuelve su archivo, o null si no se pudo. */
+async function bajarFoto(f: Candidata, busqueda: string): Promise<string | null> {
+  if (!HOSTS.test(f.src)) return null;
+  const destino = path.join(carpetaStock(), f.archivo);
+  if (fs.existsSync(destino)) return destino;
+  const img = await fetch(f.src, { signal: AbortSignal.timeout(30_000) }).catch(() => null);
+  if (!img?.ok) return null;
+  try {
+    await sharp(Buffer.from(await img.arrayBuffer())).resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 84 }).toFile(destino);
+  } catch {
+    return null;
+  }
+  fs.writeFileSync(creditosPath(), JSON.stringify({ ...creditos(), [f.archivo]: { autor: f.autor, url: f.url, busqueda } }, null, 2));
+  return destino;
+}
+
+/**
+ * Busca una foto y la guarda. `evitar`: fotos ya usadas en este post. Con `lamina` (lo que dice la
+ * lámina), Claude mira hasta cuatro candidatas y elige la que sí tiene que ver; sin eso, o si no hay
+ * llave, se queda con la primera. Devuelve "stock:<archivo>" o null.
+ */
+async function buscarFoto(key: string | null, busqueda: string, semilla: number, evitar: Set<string>, lamina = ""): Promise<string | null> {
   let fotos = key ? await dePexels(key, busqueda) : [];
   if (!fotos.length) fotos = await deOpenverse(busqueda);
-  for (let k = 0; k < fotos.length; k++) {
-    const f = fotos[(semilla + k) % fotos.length];
-    if (evitar.has(`stock:${f.archivo}`) || !HOSTS.test(f.src)) continue;
-    const destino = path.join(carpetaStock(), f.archivo);
-    if (!fs.existsSync(destino)) {
-      const img = await fetch(f.src, { signal: AbortSignal.timeout(30_000) }).catch(() => null);
-      if (!img?.ok) continue;
-      try {
-        await sharp(Buffer.from(await img.arrayBuffer())).resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 84 }).toFile(destino);
-      } catch {
-        continue;
-      }
-      fs.writeFileSync(creditosPath(), JSON.stringify({ ...creditos(), [f.archivo]: { autor: f.autor, url: f.url, busqueda } }, null, 2));
-    }
-    return `stock:${f.archivo}`;
+  const orden = fotos.map((_, k) => fotos[(semilla + k) % fotos.length]).filter((f) => !evitar.has(`stock:${f.archivo}`));
+  const listas: { archivo: string; ruta: string }[] = [];
+  // Se bajan de cuatro en cuatro hasta tener candidatas: algunas direcciones del banco ya no existen.
+  for (let k = 0; k < orden.length && listas.length < (lamina ? 4 : 1); k += 4) {
+    const lote = await Promise.all(orden.slice(k, k + 4).map(async (f) => ({ archivo: f.archivo, ruta: await bajarFoto(f, busqueda) })));
+    for (const x of lote) if (x.ruta) listas.push({ archivo: x.archivo, ruta: x.ruta });
   }
-  return null;
+  if (!listas.length) return null;
+  const candidatas = listas.slice(0, 4);
+  if (lamina && candidatas.length > 1) {
+    try {
+      const imagenes = await Promise.all(candidatas.map(async (c) => ({ tipo: "image/jpeg" as const, base64: (await sharp(c.ruta).resize({ width: 384, height: 384, fit: "inside" }).jpeg({ quality: 70 }).toBuffer()).toString("base64") })));
+      const { elegida } = await extract({
+        tier: "bajo",
+        paso: "elegir_foto",
+        maxTokens: 300,
+        schema: Eleccion,
+        imagenes,
+        system:
+          "Eliges la foto de fondo de una lámina para redes sociales de una empresa de tecnología. Prefiere fotos nítidas, de personas trabajando o lugares de trabajo, que tengan que ver con lo que dice la lámina. Descarta fotos con texto legible (letreros, pantallas con código, documentos), fotos médicas, de comida, de naturaleza o de objetos sueltos que no vengan al caso, y fotos borrosas o mal recortadas.",
+        prompt: `La lámina dice: "${lamina.slice(0, 300)}".\nSe buscó: "${busqueda}".\nHay ${candidatas.length} fotos, en orden. ¿Cuál acompaña mejor a la lámina?`,
+      });
+      const n = Math.round(elegida);
+      if (n >= 1 && n <= candidatas.length) return `stock:${candidatas[n - 1].archivo}`;
+    } catch {
+      /* sin elección: se usa la primera */
+    }
+  }
+  return `stock:${candidatas[0].archivo}`;
 }
 
 /**
@@ -111,7 +147,7 @@ export async function ponerFotos(d: Diseno, semilla: number): Promise<{ diseno: 
     if (l.busqueda && CON_FOTO.includes(l.tipo)) {
       // La semilla cambia con el post y la lámina para no repetir siempre la primera foto de una búsqueda.
       const n = crypto.createHash("sha1").update(`${semilla}:${i}:${l.busqueda}`).digest().readUInt16BE(0);
-      foto = (await buscarFoto(key, l.busqueda, n, usadas).catch(() => null)) ?? "";
+      foto = (await buscarFoto(key, l.busqueda, n, usadas, [l.titulo.replace(/\*/g, ""), l.texto, l.puntos.join(". ")].filter(Boolean).join(" — ")).catch(() => null)) ?? "";
     }
     if (foto) usadas.add(foto);
     else sinFoto++;

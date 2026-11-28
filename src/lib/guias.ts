@@ -29,3 +29,29 @@ Formato:
 - Una sola lámina cuando el mensaje cabe en una idea: una 'portada', 'lista', 'comparacion' o 'tarjeta'.
 - Poco texto por lámina: se lee en dos segundos.
 - Las láminas con foto se ven mejor: en portada, puntos, numerada, tarjeta y frase pon foto de la marca o una búsqueda.`;
+
+/**
+ * Lo que debe cumplir un post para publicarse tal cual. Lo lee quien redacta (para entregarlo bien
+ * desde el inicio) y quien revisa (para juzgar con la misma vara). Sale de lo que la revisión
+ * corregía una y otra vez.
+ */
+export const CRITERIOS = `Criterios de calidad:
+Texto del post
+- Dice lo mismo que las láminas: los mismos pasos o puntos, en el mismo número y orden. Si el carrusel tiene 4 pasos, el texto habla de esos 4.
+- Voz propia: no cites al medio, blog o estudio de donde salió el tema ("según X", "X lo plantea"). Cuenta la idea como criterio de la marca.
+- Si el tema es una noticia sobre una empresa, puedes nombrarla una vez para dar contexto; nunca como aliada, cliente o respaldo de la marca.
+- Sin cifras ni datos de terceros, salvo que vengan en el texto de la fuente y sean el centro de la noticia. No presentes un caso hipotético como si hubiera pasado.
+- Sin promesas ni garantías ("siempre", "garantiza", "listo para", "sin riesgo").
+- Cierra con una pregunta o una invitación a conversar.
+- Hashtags con palabras completas y legibles, cada palabra con mayúscula inicial y con sus acentos (#GobernanzaDeIA, #DatosParaIA). Nada de siglas pegadas que no se entienden.
+- Español claro: evita anglicismos cuando hay palabra común ("merge", "juniors", "insights").
+Láminas
+- Título de portada de máx. 60 caracteres; los demás títulos, máx. 45. Tienen que caber sin encimarse.
+- Puntos y filas de máx. 60 caracteres, como frases completas con verbo.
+- En 'comparacion', cada fila lleva sus dos lados: "izquierda | derecha", los dos con texto y de largo parecido. Nunca una fila sin la barra.
+- Fondo 'acento' solo en láminas sin foto (lista, comparacion, diagrama). Con foto usa 'oscuro' o 'claro': sobre el color de la marca la foto se apaga y el título pierde contraste.
+- No repitas el mismo tipo de lámina tres veces seguidas ni digas lo mismo en dos láminas.
+- La última lámina cierra con una invitación.
+Fotos
+- Cada lámina con foto lleva una búsqueda distinta, de una escena que tenga que ver con lo que dice ESA lámina.
+- Busca personas trabajando o lugares de trabajo ("team reviewing dashboard", "warehouse worker tablet", "server room engineer"). Evita lo que trae texto legible o no dice nada: "code screen", "document", "contract", "sign", "cable", "books", objetos sueltos.`;

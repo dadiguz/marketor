@@ -7,7 +7,7 @@ import { archivosDe, IDIOMAS, leerDoc, REDES, redesDe, TIPOS, type Brand, type R
 import { CON_FOTO, DisenoSchema, grafoDe, MAX_LAMINAS } from "./plantillas";
 import { ponerFotos } from "./stock";
 import { revisar } from "./revision";
-import { GUIA, GUIA_LAMINAS } from "./guias";
+import { CRITERIOS, GUIA, GUIA_LAMINAS } from "./guias";
 import { renderizar, siguienteHueco } from "./posts";
 
 /**
@@ -76,6 +76,7 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
     recientes.length && `Posts recientes (no repitas su enfoque):\n${recientes.map((x) => `- ${x}`).join("\n")}`,
     doc.pilares.length ? `Pilares (opcionales): ${doc.pilares.map((p) => p.nombre).join("; ")}` : "No hay pilares: deja 'pilar' vacío.",
     GUIA_LAMINAS,
+    `${CRITERIOS}\nAntes de entregar, repasa tu propio trabajo contra estos criterios y corrige lo que no cumpla: después lo revisa otra persona con esta misma lista.`,
     fotos.length ? `Fotos de la marca disponibles (úsalas solo si el post es sobre la marca o su equipo): ${fotos.join(", ")}` : "La marca no tiene fotos propias.",
     "Hay banco de fotos libres: para temas generales usa 'busqueda', con términos simples y comunes (dos o tres palabras), y varía la búsqueda entre láminas.",
     "Entrega el texto del post y las láminas de su imagen.",

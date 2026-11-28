@@ -86,17 +86,17 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="mr-auto text-sm font-medium uppercase tracking-wider text-ink-2">Revisión de calidad</h2>
             {rev && !rev.error && <Badge tone={rev.calificacion >= 8 ? "ok" : rev.calificacion >= 6 ? "warn" : "bad"}>Calificación {rev.calificacion} de 10</Badge>}
-            <ActionButton action={revisarCalidad.bind(null, b.slug, p.id, editable)} className="btn btn-sm" pendingLabel="Revisando…">
+            <ActionButton action={revisarCalidad.bind(null, b.slug, p.id, false)} className="btn btn-sm" pendingLabel="Revisando…">
               {rev ? "Revisar de nuevo" : "Revisar calidad"}
             </ActionButton>
           </div>
           {!rev ? (
-            <p className="mt-2 text-sm text-ink-2">Sin revisar. Claude mira las imágenes finales, califica el post y propone cambios de diseño, texto y fotos que puedes aplicar con un botón.{editable ? " En un borrador corrige solo lo que impide publicar." : ""}</p>
+            <p className="mt-2 text-sm text-ink-2">Sin revisar. Claude mira las imágenes finales, califica el post y propone cambios de diseño, texto y fotos que puedes aplicar con un botón.</p>
           ) : rev.error ? (
             <p className="mt-2 text-sm text-bad">No se pudo revisar: {rev.error}</p>
           ) : (
             <>
-              <p className="mt-2 text-sm">{rev.resumen}{rev.corregidas > 0 ? ` Se corrigieron solas ${rev.corregidas} lámina(s).` : ""}</p>
+              <p className="mt-2 text-sm">{rev.resumen}{rev.corregidas > 0 ? ` Al generarlo se aplicaron solas ${rev.corregidas} corrección(es).` : ""}</p>
               {rev.desactualizada && <p className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">La calificación es de antes de aplicar cambios. Usa “Revisar de nuevo” para actualizarla.</p>}
               {rev.observaciones.length > 0 && !rev.desactualizada && (
                 <details className="mt-3 text-sm" open={propuestas.length === 0}>

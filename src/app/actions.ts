@@ -629,7 +629,7 @@ export async function revisarCalidad(slug: string, id: number, corregir: boolean
       const r = await revisar(b, id, arreglar);
       if (r.error) throw new Error(r.error);
       return {
-        mensaje: `Calificación ${r.calificacion}/10.${r.corregidas ? ` Se corrigieron ${r.corregidas} lámina(s).` : ""}${r.propuestas?.length ? ` ${r.propuestas.length} propuesta(s) de cambio.` : " Sin propuestas."}`,
+        mensaje: `Calificación ${r.calificacion}/10.${r.corregidas ? ` Se aplicaron ${r.corregidas} corrección(es).` : ""}${r.propuestas?.length ? ` ${r.propuestas.length} propuesta(s) de cambio.` : " Sin propuestas."}`,
         enlace: `/marcas/${b.slug}/posts/${id}`,
       };
     });

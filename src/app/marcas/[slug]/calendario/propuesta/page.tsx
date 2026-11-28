@@ -91,7 +91,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
                       </div>
                       {p.estado !== "generando" && (
                         <div className="flex flex-wrap items-center gap-2">
-                          {listo && <ActionButton action={revisarCalidad.bind(null, b.slug, p.id, editable)} className="btn btn-sm" pendingLabel="Enviando…">{rev ? "Revisar de nuevo" : "Revisar calidad"}</ActionButton>}
+                          {listo && <ActionButton action={revisarCalidad.bind(null, b.slug, p.id, false)} className="btn btn-sm" pendingLabel="Enviando…">{rev ? "Revisar de nuevo" : "Revisar calidad"}</ActionButton>}
                           <Link href={`${base}/posts/${p.id}`} className="btn btn-sm">Abrir post</Link>
                           <ActionButton action={quitarDeSemana.bind(null, b.slug, p.id)} className="btn btn-sm btn-quiet" confirm="¿Quitar este post de la propuesta? Se borra y su tema vuelve a quedar disponible.">Quitar</ActionButton>
                         </div>

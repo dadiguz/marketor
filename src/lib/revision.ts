@@ -10,7 +10,7 @@ import { CON_FOTO, disenoDe, grafoDe, LaminaSchema, MAX_LAMINAS, TIPOS_LAMINA, t
 import { getPost, renderizar } from "./posts";
 import { refsPara } from "./referencias";
 import { ponerFotos } from "./stock";
-import { GUIA, GUIA_LAMINAS } from "./guias";
+import { CRITERIOS, GUIA, GUIA_LAMINAS } from "./guias";
 
 /**
  * Revisión de calidad de un post ya generado. Tres pasos:
@@ -18,8 +18,8 @@ import { GUIA, GUIA_LAMINAS } from "./guias";
  * 2. Revisión visual: Claude mira las imágenes finales, como las vería quien publica, y califica.
  * 3. Propuestas: Claude entrega cambios concretos (diseño, texto del post, fotos, estructura) que una
  *    persona aplica con un botón, uno por uno o todos.
- * Al generar un post, las propuestas "necesarias" sobre una lámina se aplican solas una vez y se revisa
- * de nuevo. La revisión nunca aprueba ni publica nada.
+ * Al generar un post, las propuestas necesarias y recomendadas se aplican solas (hasta dos rondas) y se
+ * revisa de nuevo: la persona recibe el post ya corregido. La revisión nunca aprueba ni publica nada.
  */
 export type Observacion = { lamina: number; gravedad: "menor" | "grave"; texto: string };
 
@@ -147,6 +147,7 @@ async function dictaminar(b: Brand, postId: number, red: Red, d: Diseno, copy: s
       "- Si la foto es de la marca, no propongas cambiarla salvo que se vea mal o no venga al caso.",
       "- No propongas por proponer: si el post está bien, entrega pocas o ninguna.",
       GUIA_LAMINAS,
+      `${CRITERIOS}\nUn post que cumple estos criterios no necesita propuestas sobre ellos. 'necesaria' es solo para lo que los incumple de forma clara o impediría publicar; no marques como necesario quitar el nombre de la empresa protagonista de una noticia.`,
       "Responde en español.",
     ].filter(Boolean).join("\n"),
     prompt: [
@@ -286,30 +287,40 @@ function aplicar(d: Diseno, copy: string, todas: Propuesta[], ids: Set<string>, 
   return { diseno: { ...d, laminas }, copy, aplicadas, cambioDiseno };
 }
 
-/** Revisa un post. Con `corregir`, aplica una vez las propuestas necesarias sobre láminas y vuelve a revisar. */
+/** Revisa un post. Con `corregir`, aplica solo lo necesario y lo recomendado, y vuelve a revisar. */
 export async function revisar(b: Brand, postId: number, corregir = true): Promise<Revision> {
   const p = getPost(postId);
   if (!p) throw new Error("Post no encontrado.");
   let d = disenoDe(p.diseno_json);
   let corregidas = 0;
   try {
-    let x = await dictaminar(b, postId, p.red, d, p.copy);
+    let copy = p.copy;
+    let x = await dictaminar(b, postId, p.red, d, copy);
     if (corregir) {
-      const props = aPropuestas(x, d, p.copy);
-      const r = aplicar(d, p.copy, props, new Set(props.filter((y) => y.prioridad === "necesaria" && y.accion === "cambiar_lamina").map((y) => y.id)), true);
-      if (r.aplicadas && JSON.stringify(r.diseno) !== JSON.stringify(d)) {
-        corregidas = r.aplicadas;
-        d = (await ponerFotos(r.diseno, postId + 7)).diseno;
-        run("UPDATE posts SET diseno_json = ?, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(d), postId);
-        await renderizar(postId, b, d);
-        x = await dictaminar(b, postId, p.red, d, p.copy);
+      // Dos rondas: primero todo lo necesario y lo recomendado; después, solo lo que siga siendo necesario.
+      // Así el post llega a la persona ya corregido y las propuestas que ve son detalles opcionales.
+      for (const prioridades of [["necesaria", "recomendada"], ["necesaria"]]) {
+        const props = aPropuestas(x, d, copy);
+        const r = aplicar(d, copy, props, new Set(props.filter((y) => prioridades.includes(y.prioridad)).map((y) => y.id)), true);
+        const cambioDiseno = JSON.stringify(r.diseno) !== JSON.stringify(d);
+        if (!r.aplicadas || (!cambioDiseno && r.copy === copy)) break;
+        corregidas += r.aplicadas;
+        copy = r.copy;
+        if (cambioDiseno) {
+          d = (await ponerFotos(r.diseno, postId + 7 + corregidas)).diseno;
+          run("UPDATE posts SET diseno_json = ?, copy = ?, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(d), copy, postId);
+          await renderizar(postId, b, d);
+        } else {
+          run("UPDATE posts SET copy = ?, actualizado_en = datetime('now') WHERE id = ?", copy, postId);
+        }
+        x = await dictaminar(b, postId, p.red, d, copy);
       }
     }
     const r: Revision = {
       calificacion: Math.max(1, Math.min(10, Math.round(x.calificacion))),
       resumen: x.resumen,
       observaciones: aObservaciones(x),
-      propuestas: aPropuestas(x, d, p.copy),
+      propuestas: aPropuestas(x, d, copy),
       corregidas,
       fecha: new Date().toISOString(),
     };
