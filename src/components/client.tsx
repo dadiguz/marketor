@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState, useTransition, type ReactNode } fr
 import { useRouter } from "next/navigation";
 import type { FormState } from "@/app/actions";
 import { toast } from "./toaster";
+import { avisarTarea } from "./tareas";
 
 /** Botón que llama una acción del servidor con argumentos y muestra el resultado. */
 export function ActionButton({
@@ -30,6 +31,7 @@ export function ActionButton({
           if (confirm && !window.confirm(confirm)) return;
           start(async () => {
             const r = (await action()) ?? null;
+            avisarTarea();
             // Todo va a un aviso que se puede cerrar.
             if (r?.message) toast(r.message);
             if (r?.error) toast(r.error, "error");
@@ -53,6 +55,10 @@ export function StatefulForm({
   className?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
+  // Si la acción dejó un trabajo en segundo plano, el aviso flotante lo muestra de inmediato.
+  useEffect(() => {
+    if (state) avisarTarea();
+  }, [state]);
   return (
     <form action={formAction} className={className}>
       {children(state, pending)}
@@ -172,6 +178,9 @@ export function Subir({
 /** Comentario sobre una lámina: Claude la rehace con lo que se le pide y las demás no cambian. */
 export function Corregir({ action, n }: { action: (s: FormState, fd: FormData) => Promise<FormState>; n: number }) {
   const [state, formAction, pending] = useActionState(action, null);
+  useEffect(() => {
+    if (state) avisarTarea();
+  }, [state]);
   return (
     <form action={formAction} className="mt-2 space-y-2">
       <label className="block text-xs font-medium text-ink-2" htmlFor={`comentario-${n}`}>¿Qué le cambiarías a la lámina {n}?</label>
@@ -187,9 +196,8 @@ export function Corregir({ action, n }: { action: (s: FormState, fd: FormData) =
           className="input min-w-0 flex-1 basis-64"
           readOnly={pending}
         />
-        <button type="submit" className="btn btn-primary" disabled={pending}>{pending ? "Corrigiendo…" : `Corregir lámina ${n}`}</button>
+        <button type="submit" className="btn btn-primary" disabled={pending}>{pending ? "Enviando…" : `Corregir lámina ${n}`}</button>
       </div>
-      {pending && <p className="text-sm text-ink-2">Claude está rehaciendo esta lámina. Tarda menos de un minuto.</p>}
       <FormMessage state={state} />
     </form>
   );

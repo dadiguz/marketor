@@ -9,7 +9,7 @@ import { get } from "@/lib/db";
 import { PageTitle, Section, Empty, RedChip } from "@/components/ui";
 import { ActionButton, AutoRefresh } from "@/components/client";
 import { PostCard } from "@/components/post-card";
-import { cambiarEstado, llenarSemana, publicarAhora } from "@/app/actions";
+import { cambiarEstado, proponerSemana, publicarAhora } from "@/app/actions";
 import { conexionDe, puedePublicar } from "@/lib/meta";
 import { REDES } from "@/lib/marca";
 
@@ -34,7 +34,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]">) {
       {generando.length > 0 && <AutoRefresh seconds={4} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <PageTitle sub="Lo que hay que hacer hoy, en orden.">Pendientes de {b.nombre}</PageTitle>
-        <ActionButton action={llenarSemana.bind(null, b.slug)} className="btn btn-primary" pendingLabel="Generando…">Llenar la próxima semana</ActionButton>
+        <ActionButton action={proponerSemana.bind(null, b.slug)} className="btn btn-primary" pendingLabel="Enviando…">Proponer semana</ActionButton>
       </div>
 
       {sinLlave && (

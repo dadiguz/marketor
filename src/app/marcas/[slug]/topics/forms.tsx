@@ -129,7 +129,7 @@ export function ProponerForm({ slug, max }: { slug: string; max: number }) {
               <label className="label" htmlFor="p-cuantos">Cuántos topics</label>
               <input id="p-cuantos" name="cuantos" type="number" min={1} max={max} step={1} defaultValue={3} required className="input w-24" />
             </div>
-            <button className="btn btn-primary" disabled={pending}>{pending ? "Buscando en la web… (hasta 2 minutos)" : "Proponer topics"}</button>
+            <button className="btn btn-primary" disabled={pending}>{pending ? "Enviando…" : "Proponer topics"}</button>
           </div>
           <FormMessage state={state} />
         </>

@@ -2,11 +2,12 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
-import { estadoDe, listarPosts, postsEntre } from "@/lib/posts";
+import { estadoDe, huecos, listarPosts, postsEntre } from "@/lib/posts";
 import { redesDe, REDES } from "@/lib/marca";
 import { deIso, diaIso, hoy, iso, nombreMes, sumar } from "@/lib/fechas";
 import { PageTitle, Section, RED_COLOR } from "@/components/ui";
-import { AutoRefresh } from "@/components/client";
+import { ActionButton, AutoRefresh } from "@/components/client";
+import { proponerSemana } from "@/app/actions";
 import { PostCard } from "@/components/post-card";
 
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
@@ -28,6 +29,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
   const cadencia = redesDe(b.id).filter((r) => r.activa);
   const sinFecha = listarPosts(b.id).filter((p) => !p.fecha && p.estado !== "publicado");
   const base = `/marcas/${b.slug}`;
+  const faltan = huecos(b.id, 7).filter((h) => h.fecha > hoy()).length;
   const otroMes = (n: number) => iso(new Date(d.getFullYear(), d.getMonth() + n, 1)).slice(0, 7);
 
   return (
@@ -42,6 +44,12 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
           <Link href={`${base}/calendario`} className="btn">Hoy</Link>
           <Link href={`${base}/calendario?mes=${otroMes(1)}`} className="btn">Mes siguiente →</Link>
         </nav>
+      </div>
+      <div className="card mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
+        <p className="text-sm text-ink-2">
+          {faltan ? `En los próximos 7 días hay ${faltan} día(s) de publicación sin post.` : "Los próximos 7 días ya tienen sus posts."} “Proponer semana” los llena: usa tus topics sin usar y, si faltan, Claude propone temas nuevos.
+        </p>
+        <ActionButton action={proponerSemana.bind(null, b.slug)} className="btn btn-primary" pendingLabel="Enviando…">Proponer semana</ActionButton>
       </div>
 
       <div className="-mx-4 overflow-x-auto px-4 lg:-mx-0 lg:px-0">

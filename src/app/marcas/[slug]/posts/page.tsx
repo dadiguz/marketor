@@ -7,7 +7,8 @@ import { REDES, redesDe } from "@/lib/marca";
 import { PageTitle, Empty } from "@/components/ui";
 import { AutoRefresh } from "@/components/client";
 import { PostCard } from "@/components/post-card";
-import { PostEnBlanco } from "./forms";
+import { MAX_PROPUESTAS } from "@/lib/proponer";
+import { PostEnBlanco, ProponerPosts } from "./forms";
 
 const FILTROS = [
   ["todos", "Todos"],
@@ -36,9 +37,10 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
     <>
       {todos.some((p) => p.estado === "generando") && <AutoRefresh seconds={4} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageTitle sub="Los posts se generan desde Topics. Aquí se revisan, se aprueban y se les pone fecha.">Posts</PageTitle>
+        <PageTitle sub="Aquí se revisan, se aprueban y se les pone fecha.">Posts</PageTitle>
         {redes.length > 0 && <PostEnBlanco slug={b.slug} redes={redes} />}
       </div>
+      {redes.length > 0 && <ProponerPosts slug={b.slug} redes={redes} max={MAX_PROPUESTAS} />}
       <nav className="mb-5 flex flex-wrap gap-2" aria-label="Filtrar por estado">
         {FILTROS.map(([k, label]) => {
           const n = k === "todos" ? todos.length : todos.filter((p) => clave(p) === k).length;

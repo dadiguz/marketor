@@ -3,7 +3,8 @@ import { z } from "zod";
 import { all, get, run } from "./db";
 import { buscarEnWeb, extract } from "./llm";
 import { recientes, rssDe, urlPublica } from "./fuentes";
-import { leerDoc, type Brand } from "./marca";
+import { leerDoc, type Brand, type Red } from "./marca";
+import { esperarPosts, generarPosts } from "./generar";
 
 /**
  * Propone topics. Siempre busca fuera (Claude con búsqueda web) y cruza lo que encuentra con lo más
@@ -127,4 +128,28 @@ export async function proponerTopics(b: Brand, cuantos = 3): Promise<{ topics: n
     }),
   );
   return { topics: creados, fuentesNuevas, busquedas: web.busquedas, cruzados };
+}
+
+/**
+ * Propone posts: cada elemento del plan es un post-tema con las redes donde sale. Usa primero los topics
+ * sin usar; si no alcanzan, propone los que faltan (búsqueda web cruzada con las fuentes) y sigue.
+ * Termina cuando los posts ya están listos para revisar.
+ */
+export async function proponerPosts(b: Brand, plan: Red[][], quien: string): Promise<{ posts: number; fallidos: number; topicsNuevos: number; sinTopic: number }> {
+  const sinUsar = () => all<{ id: number }>("SELECT id FROM topics WHERE brand_id = ? AND estado = 'nuevo' ORDER BY id DESC LIMIT ?", b.id, plan.length);
+  let topics = sinUsar();
+  let topicsNuevos = 0;
+  if (topics.length < plan.length) {
+    try {
+      topicsNuevos = (await proponerTopics(b, Math.min(MAX_PROPUESTAS, plan.length - topics.length))).topics;
+    } catch (e) {
+      // Sin topics no hay nada que generar; con algunos, se sigue con los que hay.
+      if (!topics.length) throw e;
+    }
+    topics = sinUsar();
+  }
+  const ids = plan.slice(0, topics.length).flatMap((redes, i) => generarPosts(b, topics[i].id, redes, quien));
+  // El trabajo termina cuando los posts ya están redactados, dibujados y revisados.
+  const r = await esperarPosts(ids);
+  return { posts: r.listos, fallidos: r.fallidos, topicsNuevos, sinTopic: Math.max(0, plan.length - topics.length) };
 }

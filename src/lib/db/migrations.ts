@@ -174,4 +174,24 @@ ALTER TABLE brands ADD COLUMN estilo_json TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE posts ADD COLUMN revision_json TEXT;
 `,
   },
+  {
+    id: 6,
+    name: "tareas",
+    sql: /* sql */ `
+-- Trabajos largos que corren en segundo plano (buscar topics, revisar un post…). La interfaz los
+-- muestra en un aviso flotante hasta que terminan y alguien lo cierra.
+CREATE TABLE tareas (
+  id INTEGER PRIMARY KEY,
+  brand_id INTEGER REFERENCES brands(id) ON DELETE CASCADE,
+  clave TEXT NOT NULL DEFAULT '',
+  titulo TEXT NOT NULL,
+  estado TEXT NOT NULL DEFAULT 'corriendo' CHECK (estado IN ('corriendo','lista','fallida')),
+  mensaje TEXT NOT NULL DEFAULT '',
+  enlace TEXT NOT NULL DEFAULT '',
+  visto INTEGER NOT NULL DEFAULT 0,
+  creado_en TEXT NOT NULL DEFAULT (datetime('now')),
+  terminado_en TEXT
+);
+`,
+  },
 ];

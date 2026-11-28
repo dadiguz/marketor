@@ -148,6 +148,18 @@ export function generarPosts(b: Brand, topicId: number, redes: Red[], quien: str
   return ids;
 }
 
+/** Espera a que estos posts terminen de generarse y dice cuántos salieron bien. */
+export async function esperarPosts(ids: number[], maxMin = 12): Promise<{ listos: number; fallidos: number }> {
+  if (!ids.length) return { listos: 0, fallidos: 0 };
+  const marcas = ids.map(() => "?").join(",");
+  const cuenta = () => all<{ estado: string; n: number }>(`SELECT estado, COUNT(*) n FROM posts WHERE id IN (${marcas}) GROUP BY estado`, ...ids);
+  const hasta = Date.now() + maxMin * 60_000;
+  while (Date.now() < hasta && cuenta().some((c) => c.estado === "generando")) await new Promise((r) => setTimeout(r, 2000));
+  const c = cuenta();
+  const fallidos = c.find((x) => x.estado === "fallido")?.n ?? 0;
+  return { listos: c.filter((x) => x.estado !== "fallido" && x.estado !== "generando").reduce((a, x) => a + x.n, 0), fallidos };
+}
+
 /** Al arrancar: lo que quedó "Generando" de una sesión anterior ya no va a terminar. */
 export function cerrarGeneracionesHuerfanas() {
   run("UPDATE posts SET estado = 'fallido', error = 'La app se reinició mientras se generaba. Vuelve a generarlo.' WHERE estado = 'generando'");

@@ -1,6 +1,6 @@
 "use client";
 
-import { crearPostManual } from "@/app/actions";
+import { crearPostManual, proponerPostsDe } from "@/app/actions";
 import { FormMessage, StatefulForm } from "@/components/client";
 
 export function PostEnBlanco({ slug, redes }: { slug: string; redes: { red: string; nombre: string }[] }) {
@@ -13,6 +13,34 @@ export function PostEnBlanco({ slug, redes }: { slug: string; redes: { red: stri
             {redes.map((r) => <option key={r.red} value={r.red}>{r.nombre}</option>)}
           </select>
           <button className="btn" disabled={pending}>{pending ? "Creando…" : "Crear post en blanco"}</button>
+          <FormMessage state={state} />
+        </>
+      )}
+    </StatefulForm>
+  );
+}
+
+/** Claude propone posts: toma topics sin usar y, si faltan, busca temas nuevos. */
+export function ProponerPosts({ slug, redes, max }: { slug: string; redes: { red: string; nombre: string }[]; max: number }) {
+  return (
+    <StatefulForm action={proponerPostsDe.bind(null, slug)} className="card mb-6 space-y-3 p-4">
+      {(state, pending) => (
+        <>
+          <p className="text-sm text-ink-2">Proponer posts con Claude: usa tus topics sin usar y, si faltan, busca temas nuevos en la web. Cada tema sale en las redes marcadas.</p>
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+            <div>
+              <label className="label" htmlFor="pp-cuantos">Cuántos temas</label>
+              <input id="pp-cuantos" name="cuantos" type="number" min={1} max={max} step={1} defaultValue={3} required className="input w-24" />
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-2">
+              {redes.map((r) => (
+                <label key={r.red} className="flex items-center gap-1.5 text-sm">
+                  <input type="checkbox" name={`red_${r.red}`} defaultChecked className="accent-[var(--accent)]" /> {r.nombre}
+                </label>
+              ))}
+            </div>
+            <button className="btn btn-primary" disabled={pending}>{pending ? "Enviando…" : "Proponer posts"}</button>
+          </div>
           <FormMessage state={state} />
         </>
       )}
