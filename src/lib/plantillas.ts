@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -506,8 +507,49 @@ function chrome(): string {
   return c;
 }
 
+/**
+ * Chrome de uno en uno. Varios a la vez (al proponer una semana se generan muchos posts juntos) se
+ * estorban: escriben la imagen pero no alcanzan a cerrar bien y devuelven error.
+ */
+let cola: Promise<unknown> = Promise.resolve();
+function enFila<T>(fn: () => Promise<T>): Promise<T> {
+  const r = cola.then(fn, fn);
+  cola = r.catch(() => {});
+  return r;
+}
+
+const tieneContenido = (f: string) => fs.existsSync(f) && fs.statSync(f).size > 0;
+
+/**
+ * Corre Chrome para producir `salida`. Si Chrome escribió el archivo pero cerró mal (pasa cuando la
+ * máquina está cargada), el archivo sirve y no se toma como error. Si no lo escribió, reintenta.
+ */
+async function conChrome(bin: string, args: string[], salida: string, timeout: number): Promise<void> {
+  let ultimo = "";
+  for (let intento = 0; intento < 3; intento++) {
+    const perfil = fs.mkdtempSync(path.join(os.tmpdir(), "marketor-chrome-"));
+    try {
+      fs.rmSync(salida, { force: true });
+      await run(bin, [...args, `--user-data-dir=${perfil}`], { timeout });
+      if (tieneContenido(salida)) return;
+      ultimo = "Chrome terminó sin escribir el archivo.";
+    } catch (e) {
+      if (tieneContenido(salida)) return;
+      ultimo = (e as { killed?: boolean }).killed ? "Chrome tardó demasiado." : "Chrome se cerró con un error.";
+    } finally {
+      fs.rmSync(perfil, { recursive: true, force: true });
+    }
+    await new Promise((r) => setTimeout(r, 1500 * (intento + 1)));
+  }
+  throw new Error(`No se pudo dibujar la imagen después de tres intentos. ${ultimo} Abre el post y pulsa “Guardar cambios” para intentarlo otra vez.`);
+}
+
 /** Genera las imágenes del post (1.jpg, 2.jpg…) y, si es carrusel, carrusel.pdf. Devuelve cuántas imágenes hizo. */
-export async function generarImagenes(postId: number, b: Brand, d: Diseno): Promise<number> {
+export function generarImagenes(postId: number, b: Brand, d: Diseno): Promise<number> {
+  return enFila(() => dibujar(postId, b, d));
+}
+
+async function dibujar(postId: number, b: Brand, d: Diseno): Promise<number> {
   const dir = carpetaPost(postId);
   const tmp = `${dir}.tmp`;
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -520,8 +562,7 @@ export async function generarImagenes(postId: number, b: Brand, d: Diseno): Prom
     const n = cuantas(d);
     for (let i = 1; i <= n; i++) {
       const png = path.join(tmp, `${i}.png`);
-      await run(bin, [...base, "--force-device-scale-factor=1", `--window-size=${ANCHO},${ALTO}`, `--screenshot=${png}`, `${url}?p=${i}`], { timeout: 60_000 });
-      if (!fs.existsSync(png)) throw new Error("Chrome no generó la imagen.");
+      await conChrome(bin, [...base, "--force-device-scale-factor=1", `--window-size=${ANCHO},${ALTO}`, `--screenshot=${png}`, `${url}?p=${i}`], png, 60_000);
       await sharp(png).resize(ANCHO, ALTO, { fit: "cover", position: "top" }).jpeg({ quality: 90, chromaSubsampling: "4:4:4" }).toFile(path.join(tmp, `${i}.jpg`));
       fs.rmSync(png);
     }
@@ -534,7 +575,11 @@ export async function generarImagenes(postId: number, b: Brand, d: Diseno): Prom
       /* sin medidas: la revisión visual sigue funcionando */
     }
     fs.writeFileSync(path.join(tmp, "medidas.json"), JSON.stringify({ desbordes }));
-    if (n > 1) await run(bin, [...base, "--no-pdf-header-footer", `--print-to-pdf=${path.join(tmp, "carrusel.pdf")}`, url], { timeout: 90_000 });
+    if (n > 1) {
+      const pdf = path.join(tmp, "carrusel.pdf");
+      // El PDF es un extra del carrusel: si no sale, el post sigue con sus imágenes.
+      await conChrome(bin, [...base, "--no-pdf-header-footer", `--print-to-pdf=${pdf}`, url], pdf, 90_000).catch(() => {});
+    }
     fs.rmSync(dir, { recursive: true, force: true });
     fs.renameSync(tmp, dir);
     return n;
