@@ -23,7 +23,7 @@ import { DisenoSchema, disenoDe } from "@/lib/plantillas";
 import { conexionDe, desconectar, guardarAuto, guardarConexion, paginasDe, puedePublicar } from "@/lib/meta";
 import { probarAlmacen } from "@/lib/almacen";
 import { ponerFotos, probarPexels } from "@/lib/stock";
-import { aplicarPropuestas, corregirLamina, descartarPropuesta, revisar } from "@/lib/revision";
+import { aplicarPropuestas, cambiarGol, corregirLamina, descartarPropuesta, revisar } from "@/lib/revision";
 import { publicar } from "@/lib/agenda";
 
 export type FormState = { ok?: boolean; error?: string; message?: string } | null;
@@ -259,7 +259,7 @@ export async function generar(slug: string, topicId: number, _: FormState, fd: F
     const redes = (Object.keys(REDES) as Red[]).filter((r) => fd.get(`red_${r}`) === "on");
     if (!redes.length) return { error: "Marca al menos una red." };
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
-    const ids = generarPosts(b, topicId, redes, operador());
+    const ids = generarPosts(b, topicId, redes, operador(), undefined, fd.get("gol") === "on");
     audit(operador(), "posts_generados", `topic ${topicId}: ${redes.join(", ")}`);
     lanzar({ brandId: b.id, titulo: `Generar ${ids.length} post(s)` }, async () => {
       const r = await esperarPosts(ids);
@@ -288,11 +288,12 @@ export async function proponerSemana(slug: string, _: FormState, fd: FormData): 
     if (!faltan.length) return { error: "Esa semana ya tiene todos sus posts, o no le quedan días por delante." };
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
     const quien = operador();
+    const gol = fd.get("gol") === "on";
     const id = crearPropuesta(b.id, lunes, quien);
     try {
       lanzar({ brandId: b.id, titulo: `Proponer semana del ${fechaLarga(lunes).toLowerCase()}: ${faltan.length} post(s)`, clave: `proponer:${b.id}` }, async () => {
         try {
-          const r = await proponerPosts(b, faltan.map((h) => ({ redes: [h.red], fecha: h.fecha, hora: h.hora })), quien, id);
+          const r = await proponerPosts(b, faltan.map((h) => ({ redes: [h.red], fecha: h.fecha, hora: h.hora })), quien, id, gol);
           audit(quien, "semana_propuesta", `${r.posts} posts`);
           if (!r.posts && !r.fallidos) throw new Error("No se encontraron temas para proponer. Intenta de nuevo más tarde.");
           return { mensaje: `La propuesta está lista: ${r.posts} post(s) para revisar.${frase(r)} Nada entra al calendario hasta que la aceptes.`, enlace: `/marcas/${b.slug}/calendario/propuesta` };
@@ -362,8 +363,9 @@ export async function proponerPostsDe(slug: string, _: FormState, fd: FormData):
     if (!redes.length) return { error: "Marca al menos una red." };
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
     const quien = operador();
+    const gol = fd.get("gol") === "on";
     lanzar({ brandId: b.id, titulo: `Proponer posts: ${cuantos} tema(s) en ${redes.length} red(es)`, clave: `proponer:${b.id}` }, async () => {
-      const r = await proponerPosts(b, Array.from({ length: cuantos }, () => ({ redes })), quien);
+      const r = await proponerPosts(b, Array.from({ length: cuantos }, () => ({ redes })), quien, undefined, gol);
       audit(quien, "posts_propuestos", `${r.posts} posts`);
       if (!r.posts) throw new Error(r.fallidos ? "Los posts no se pudieron generar. Ábrelos en Posts para ver el motivo." : "No se encontraron temas para proponer. Intenta de nuevo más tarde.");
       return { mensaje: `${r.posts} post(s) listos para revisar.${frase(r)}`, enlace: `/marcas/${b.slug}/posts` };
@@ -468,7 +470,7 @@ export async function regenerar(slug: string, id: number): Promise<FormState> {
     if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
     if (!p.topic_id) return { error: "Este post no viene de un topic; edítalo a mano." };
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
-    const [nuevo] = generarPosts(b, p.topic_id, [p.red], operador());
+    const [nuevo] = generarPosts(b, p.topic_id, [p.red], operador(), undefined, !!p.gol);
     run("UPDATE posts SET fecha = ?, hora = ? WHERE id = ?", p.fecha, p.hora, nuevo);
     borrarPost(id);
     redirect(`/marcas/${slug}/posts/${nuevo}`);
@@ -707,6 +709,27 @@ export async function proponerTopics(slug: string, _: FormState, fd: FormData): 
       };
     });
     return { ok: true, message: "Buscando temas. Puedes seguir en otra pantalla; el aviso de abajo te dice cuando termine." };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/** Pone o quita el "gol" de un post: Claude reescribe el texto para mencionar (o dejar de mencionar) a la marca. */
+export async function meterGol(slug: string, id: number, gol: boolean): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    const p = getPost(id);
+    if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
+    if (p.estado !== "borrador" && p.estado !== "fallido") return { error: EDITABLE };
+    if (!p.copy.trim()) return { error: "El post todavía no tiene texto." };
+    if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
+    const quien = operador();
+    lanzar({ brandId: b.id, titulo: `${gol ? "Meter gol" : "Quitar el gol"}: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
+      const que = await cambiarGol(b, id, gol);
+      audit(quien, gol ? "gol_metido" : "gol_quitado", String(id));
+      return { mensaje: que, enlace: `/marcas/${b.slug}/posts/${id}` };
+    });
+    return { ok: true, message: `${gol ? "Metiendo gol" : "Quitando el gol"}. Puedes seguir en otra pantalla; el aviso de abajo te dice cuando termine.` };
   } catch (e) {
     return fallo(e);
   }

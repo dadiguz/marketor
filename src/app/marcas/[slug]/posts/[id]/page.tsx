@@ -11,7 +11,7 @@ import { fechaLarga } from "@/lib/fechas";
 import { Badge, RedChip } from "@/components/ui";
 import { ActionButton, AutoRefresh, CopyButton, Visor } from "@/components/client";
 import { miniatura } from "@/components/post-card";
-import { aplicarPropuesta, cambiarEstado, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
+import { aplicarPropuesta, cambiarEstado, meterGol, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
 import { AREAS, cambiosDe, PRIORIDADES, revisionDe } from "@/lib/revision";
 import { conexionDe, puedePublicar } from "@/lib/meta";
 import { REDES } from "@/lib/marca";
@@ -46,6 +46,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-2">
             <RedChip red={p.red} />
             <Badge tone={e.tone}>{e.label}</Badge>
+            {p.gol ? <Badge tone="accent">Mete gol</Badge> : null}
             <span>{IDIOMAS[p.idioma]}</span>
             <span>· {p.fecha ? `${fechaLarga(p.fecha)}${p.hora ? `, ${p.hora}` : ""}` : "sin fecha"}</span>
           </div>
@@ -225,6 +226,11 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
           />
           <div className="mt-10 flex flex-wrap gap-2 border-t border-line pt-5">
             <CopyButton text={p.copy} label="Copiar texto" />
+            {editable && !generando && p.copy.trim() && (
+              <ActionButton action={meterGol.bind(null, b.slug, p.id, !p.gol)} className="btn" pendingLabel="Enviando…" confirm={p.gol ? `¿Quitar del texto la mención a ${b.nombre}?` : `¿Reescribir el texto para que cierre con “En ${b.nombre}…”? Solo cambia el texto del post, no las láminas.`}>
+                {p.gol ? "Quitar el gol" : `Meter gol (mencionar a ${b.nombre})`}
+              </ActionButton>
+            )}
             {p.topic_id && !generando && (
               <ActionButton action={regenerar.bind(null, b.slug, p.id)} className="btn" confirm="¿Volver a generar este post con Claude? Se pierde el texto actual." pendingLabel="Generando…">Volver a generar con Claude</ActionButton>
             )}

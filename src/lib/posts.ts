@@ -16,6 +16,8 @@ export type Post = {
   enlace: string | null; publicado_por: string | null; intento_en: string | null; revision_json: string | null;
   /** Con valor, el post es parte de una semana propuesta que nadie ha aceptado: no sale en listas ni calendario. */
   propuesta_id: number | null;
+  /** 1 = "mete gol": el texto conecta el tema con lo que hace la marca. */
+  gol: number;
 };
 
 /** Estado en palabras: un post aprobado con fecha está "Agendado". */

@@ -211,4 +211,12 @@ CREATE TABLE propuestas (
 ALTER TABLE posts ADD COLUMN propuesta_id INTEGER REFERENCES propuestas(id) ON DELETE SET NULL;
 `,
   },
+  {
+    id: 8,
+    name: "meter_gol",
+    sql: /* sql */ `
+-- "Meter gol": el post cierra conectando el tema con lo que hace la marca ("En <marca>…").
+ALTER TABLE posts ADD COLUMN gol INTEGER NOT NULL DEFAULT 0;
+`,
+  },
 ];

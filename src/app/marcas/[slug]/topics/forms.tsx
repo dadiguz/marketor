@@ -61,6 +61,9 @@ export function GenerarForm({ slug, topicId, redes }: { slug: string; topicId: n
               <input type="checkbox" name={`red_${r.red}`} defaultChecked className="accent-[var(--accent)]" /> {r.nombre}
             </label>
           ))}
+          <label className="flex items-center gap-1.5 text-sm" title="El texto cierra conectando el tema con lo que hace la marca">
+              <input type="checkbox" name="gol" className="accent-[var(--accent)]" /> Meter gol (mencionar a la marca)
+            </label>
           <button className="btn btn-sm btn-primary" disabled={pending}>{pending ? "Enviando…" : "Generar posts"}</button>
           <FormMessage state={state} />
         </>

@@ -30,6 +30,10 @@ Formato:
 - Poco texto por lámina: se lee en dos segundos.
 - Las láminas con foto se ven mejor: en portada, puntos, numerada, tarjeta y frase pon foto de la marca o una búsqueda.`;
 
+/** "Meter gol": cómo conectar el tema con la marca sin volver el post un anuncio. */
+export const golDe = (marca: string) =>
+  `Este post "mete gol": además de aportar al tema, conecta con lo que hace ${marca}. Hacia el final del texto, antes de la pregunta de cierre y de los hashtags, escribe uno o dos renglones que empiecen con "En ${marca}" y digan, con naturalidad, cómo la marca trabaja ese tema con sus clientes. Usa solo lo que la marca sí puede afirmar de sí misma: nada de clientes, cifras, premios ni promesas de resultado. Que suene a criterio de quien hace ese trabajo, no a anuncio, y que no repita el resto del texto. La última lámina puede invitar a escribirle a la marca.`;
+
 /**
  * Lo que debe cumplir un post para publicarse tal cual. Lo lee quien redacta (para entregarlo bien
  * desde el inicio) y quien revisa (para juzgar con la misma vara). Sale de lo que la revisión

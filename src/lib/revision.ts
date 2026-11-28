@@ -10,7 +10,7 @@ import { CON_FOTO, disenoDe, grafoDe, LaminaSchema, MAX_LAMINAS, TIPOS_LAMINA, t
 import { getPost, renderizar } from "./posts";
 import { refsPara } from "./referencias";
 import { ponerFotos } from "./stock";
-import { CRITERIOS, GUIA, GUIA_LAMINAS } from "./guias";
+import { CRITERIOS, golDe, GUIA, GUIA_LAMINAS } from "./guias";
 
 /**
  * Revisión de calidad de un post ya generado. Tres pasos:
@@ -114,7 +114,7 @@ function desbordes(postId: number): number[] {
   }
 }
 
-async function dictaminar(b: Brand, postId: number, red: Red, d: Diseno, copy: string) {
+async function dictaminar(b: Brand, postId: number, red: Red, d: Diseno, copy: string, gol = false) {
   const doc = leerDoc(b);
   const fuera = desbordes(postId);
   const refs = refsPara(b.id, red, 4);
@@ -148,6 +148,7 @@ async function dictaminar(b: Brand, postId: number, red: Red, d: Diseno, copy: s
       "- No propongas por proponer: si el post está bien, entrega pocas o ninguna.",
       GUIA_LAMINAS,
       `${CRITERIOS}\nUn post que cumple estos criterios no necesita propuestas sobre ellos. 'necesaria' es solo para lo que los incumple de forma clara o impediría publicar; no marques como necesario quitar el nombre de la empresa protagonista de una noticia.`,
+      gol ? `${golDe(doc.nombre)}\nEsa mención de la marca va a propósito: no propongas quitarla. Si falta, o si suena a anuncio o promete resultados, propón el texto corregido.` : "",
       "Responde en español.",
     ].filter(Boolean).join("\n"),
     prompt: [
@@ -295,7 +296,7 @@ export async function revisar(b: Brand, postId: number, corregir = true): Promis
   let corregidas = 0;
   try {
     let copy = p.copy;
-    let x = await dictaminar(b, postId, p.red, d, copy);
+    let x = await dictaminar(b, postId, p.red, d, copy, !!p.gol);
     if (corregir) {
       // Dos rondas: primero todo lo necesario y lo recomendado; después, solo lo que siga siendo necesario.
       // Así el post llega a la persona ya corregido y las propuestas que ve son detalles opcionales.
@@ -313,7 +314,7 @@ export async function revisar(b: Brand, postId: number, corregir = true): Promis
         } else {
           run("UPDATE posts SET copy = ?, actualizado_en = datetime('now') WHERE id = ?", copy, postId);
         }
-        x = await dictaminar(b, postId, p.red, d, copy);
+        x = await dictaminar(b, postId, p.red, d, copy, !!p.gol);
       }
     }
     const r: Revision = {
@@ -446,4 +447,36 @@ export async function corregirLamina(b: Brand, postId: number, n: number, coment
   run("UPDATE posts SET diseno_json = ?, revision_json = NULL, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(r.diseno), postId);
   await renderizar(postId, b, r.diseno);
   return { queCambio: x.que_cambio.trim(), sinFoto: r.sinFoto };
+}
+
+const TextoNuevo = z.object({ copy: z.string().describe("El texto del post completo, listo para publicar"), que_cambio: z.string().describe("Una frase que dice qué cambiaste") });
+
+/** Pone o quita el "gol" en un post que ya existe: reescribe solo el texto que acompaña a la imagen. */
+export async function cambiarGol(b: Brand, postId: number, gol: boolean): Promise<string> {
+  const p = getPost(postId);
+  if (!p) throw new Error("Post no encontrado.");
+  const doc = leerDoc(b);
+  const x = await extract({
+    tier: "alto",
+    paso: "meter_gol",
+    maxTokens: 3000,
+    schema: TextoNuevo,
+    system: [
+      `Editas el texto de una publicación de ${doc.nombre} para ${GUIA[p.red]}`,
+      doc.descripcion && `Sobre la marca: ${doc.descripcion}`,
+      doc.voz && `Voz: ${doc.voz}`,
+      doc.si.length ? `Lo que la marca sí puede afirmar de sí misma:\n${doc.si.map((y) => `- ${y}`).join("\n")}` : "",
+      doc.no.length ? `Lo que nunca debe afirmar:\n${doc.no.map((y) => `- ${y}`).join("\n")}` : "",
+      gol
+        ? golDe(doc.nombre)
+        : `Quita del texto la parte que habla de ${doc.nombre} y de lo que hace: el post debe aportar al tema sin mencionar a la marca. Si al quitarla queda un hueco, une los párrafos.`,
+      "Cambia lo menos posible: conserva el resto del texto, su orden, su pregunta de cierre y sus hashtags. Sin enlaces. Responde en el idioma del texto.",
+    ].filter(Boolean).join("\n"),
+    prompt: `Texto actual:\n"""\n${p.copy}\n"""`,
+  });
+  const copy = x.copy.trim();
+  if (!copy) throw new Error("Claude no devolvió el texto.");
+  // La revisión anterior ya no corresponde a este texto.
+  run("UPDATE posts SET copy = ?, gol = ?, revision_json = NULL, actualizado_en = datetime('now') WHERE id = ?", copy, gol ? 1 : 0, postId);
+  return x.que_cambio.trim();
 }

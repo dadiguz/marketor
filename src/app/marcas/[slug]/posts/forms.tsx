@@ -39,6 +39,9 @@ export function ProponerPosts({ slug, redes, max }: { slug: string; redes: { red
                 </label>
               ))}
             </div>
+            <div className="pb-2"><label className="flex items-center gap-1.5 text-sm" title="El texto cierra conectando el tema con lo que hace la marca">
+              <input type="checkbox" name="gol" className="accent-[var(--accent)]" /> Meter gol (mencionar a la marca)
+            </label></div>
             <button className="btn btn-primary" disabled={pending}>{pending ? "Enviando…" : "Proponer posts"}</button>
           </div>
           <FormMessage state={state} />

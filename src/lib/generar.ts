@@ -7,7 +7,7 @@ import { archivosDe, IDIOMAS, leerDoc, REDES, redesDe, TIPOS, type Brand, type R
 import { CON_FOTO, DisenoSchema, grafoDe, MAX_LAMINAS } from "./plantillas";
 import { ponerFotos } from "./stock";
 import { revisar } from "./revision";
-import { CRITERIOS, GUIA, GUIA_LAMINAS } from "./guias";
+import { CRITERIOS, golDe, GUIA, GUIA_LAMINAS } from "./guias";
 import { renderizar, siguienteHueco } from "./posts";
 
 /**
@@ -40,7 +40,7 @@ const Salida = z.object({
   pilar: z.string().describe("Nombre exacto de un pilar de la lista si el post encaja en uno; vacío si no"),
 });
 
-async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
+async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en", gol: boolean) {
   const doc = leerDoc(b);
   const fotos = archivosDe(b.slug, "fotos");
   const refs = refsPara(b.id, red);
@@ -57,7 +57,7 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
     "Reglas:",
     "- No inventes datos, cifras, clientes, citas ni fechas. Sobre la marca, usa solo lo que está arriba.",
     "- Si el tema es una noticia, usa solo lo que dice el texto de la fuente; si no hay fuente, habla del tema en general sin dar cifras ni fechas concretas.",
-    sobreLaMarca ? "- Este post es sobre la marca." : "- Este post no es un anuncio: aporta al tema. Menciona a la marca solo si viene al caso, y como mucho una vez.",
+    sobreLaMarca ? "- Este post es sobre la marca." : gol ? `- ${golDe(doc.nombre)}` : "- Este post no es un anuncio: aporta al tema. Menciona a la marca solo si viene al caso, y como mucho una vez.",
     "- Nombra a otras empresas o productos en texto; no describas ni pidas sus logos.",
     "- No pongas enlaces en el texto.",
     "- Sin frases hechas de marketing ni exceso de emojis (dos como máximo, o ninguno).",
@@ -111,7 +111,7 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
 }
 
 /** Crea un post "Generando" por cada red y lo completa en segundo plano. Devuelve los ids. */
-export function generarPosts(b: Brand, topicId: number, redes: Red[], quien: string, en?: { fecha: string; hora: string; propuestaId: number }): number[] {
+export function generarPosts(b: Brand, topicId: number, redes: Red[], quien: string, en?: { fecha: string; hora: string; propuestaId: number }, gol = false): number[] {
   const t = get<Topic>("SELECT id, brand_id, titulo, notas, tipo, url, pillar_id FROM topics WHERE id = ? AND brand_id = ?", topicId, b.id);
   if (!t) throw new Error("Topic no encontrado.");
   const cfg = redesDe(b.id);
@@ -123,14 +123,14 @@ export function generarPosts(b: Brand, topicId: number, redes: Red[], quien: str
     const hueco = en ?? siguienteHueco(b.id, red);
     const id = Number(
       run(
-        "INSERT INTO posts (brand_id, topic_id, red, idioma, tipo, pillar_id, titulo, estado, fecha, hora, creado_por, propuesta_id) VALUES (?, ?, ?, ?, ?, ?, ?, 'generando', ?, ?, ?, ?)",
-        b.id, t.id, red, idioma, t.tipo, t.pillar_id, t.titulo.slice(0, 80), hueco?.fecha ?? null, hueco?.hora ?? null, `Claude (pedido por ${quien})`, en?.propuestaId ?? null,
+        "INSERT INTO posts (brand_id, topic_id, red, idioma, tipo, pillar_id, titulo, estado, fecha, hora, creado_por, propuesta_id, gol) VALUES (?, ?, ?, ?, ?, ?, ?, 'generando', ?, ?, ?, ?, ?)",
+        b.id, t.id, red, idioma, t.tipo, t.pillar_id, t.titulo.slice(0, 80), hueco?.fecha ?? null, hueco?.hora ?? null, `Claude (pedido por ${quien})`, en?.propuestaId ?? null, gol ? 1 : 0,
       ).lastInsertRowid,
     );
     ids.push(id);
     void (async () => {
       try {
-        const r = await redactar(b, t, red, idioma);
+        const r = await redactar(b, t, red, idioma, gol);
         const { diseno } = await ponerFotos(r.diseno, id);
         run("UPDATE posts SET titulo = ?, copy = ?, diseno_json = ?, pillar_id = ?, actualizado_en = datetime('now') WHERE id = ?", r.titulo, r.copy, JSON.stringify(diseno), r.pillarId ?? null, id);
         await renderizar(id, b, diseno);
