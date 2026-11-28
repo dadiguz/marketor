@@ -17,7 +17,8 @@ import { analizarPendientes, borrarRef } from "@/lib/referencias";
 import { esperarPosts, generarPosts } from "@/lib/generar";
 import { MAX_PROPUESTAS, proponerPosts, proponerTopics as proponer } from "@/lib/proponer";
 import { lanzar } from "@/lib/tareas";
-import { borrarPost, getPost, huecos, renderizar, siguienteHueco } from "@/lib/posts";
+import { aceptarPropuesta, crearPropuesta, descartarPropuesta as descartarPropuestaSemana, huecosSemana, postsDePropuesta, propuestaAbierta, quitarDePropuesta, semanas, type Propuesta } from "@/lib/propuestas";
+import { borrarPost, getPost, renderizar, siguienteHueco } from "@/lib/posts";
 import { DisenoSchema, disenoDe } from "@/lib/plantillas";
 import { conexionDe, desconectar, guardarAuto, guardarConexion, paginasDe, puedePublicar } from "@/lib/meta";
 import { probarAlmacen } from "@/lib/almacen";
@@ -273,26 +274,79 @@ export async function generar(slug: string, topicId: number, _: FormState, fd: F
 }
 
 /**
- * Propone la semana: un post por cada día de los próximos 7 que toca publicar y está vacío. Usa los
- * topics sin usar y propone los que falten. Corre en segundo plano.
+ * Propone una semana: un post por cada día de esa semana que toca publicar y está vacío. Usa los topics
+ * sin usar y propone los que falten. Los posts quedan en una propuesta, fuera del calendario, hasta
+ * que alguien la acepta. Corre en segundo plano.
  */
-export async function proponerSemana(slug: string): Promise<FormState> {
+export async function proponerSemana(slug: string, _: FormState, fd: FormData): Promise<FormState> {
   try {
     const b = marca(slug);
-    const faltan = huecos(b.id, 7).filter((h) => h.fecha > hoy());
-    if (!faltan.length) return { ok: true, message: "La próxima semana ya está completa." };
+    const lunes = texto(fd, "semana");
+    if (!semanas(12).includes(lunes)) return { error: "Elige la semana que quieres proponer." };
+    if (propuestaAbierta(b.id)) return { error: "Ya hay una propuesta de semana abierta. Acéptala o descártala antes de pedir otra." };
+    const faltan = huecosSemana(b.id, lunes);
+    if (!faltan.length) return { error: "Esa semana ya tiene todos sus posts, o no le quedan días por delante." };
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
     const quien = operador();
-    lanzar({ brandId: b.id, titulo: `Proponer semana: ${faltan.length} post(s)`, clave: `proponer:${b.id}` }, async () => {
-      const r = await proponerPosts(b, faltan.map((h) => [h.red]), quien);
-      audit(quien, "semana_propuesta", `${r.posts} posts`);
-      if (!r.posts) throw new Error(r.fallidos ? "Los posts no se pudieron generar. Ábrelos en Posts para ver el motivo." : "No se encontraron temas para proponer. Intenta de nuevo más tarde.");
-      return { mensaje: `${r.posts} post(s) listos para revisar en la semana.${frase(r)}`, enlace: `/marcas/${b.slug}/calendario` };
-    });
-    return { ok: true, message: `Proponiendo ${faltan.length} post(s) para la semana. Puedes seguir en otra pantalla; el aviso de abajo te dice cuando termine.` };
+    const id = crearPropuesta(b.id, lunes, quien);
+    try {
+      lanzar({ brandId: b.id, titulo: `Proponer semana del ${fechaLarga(lunes).toLowerCase()}: ${faltan.length} post(s)`, clave: `proponer:${b.id}` }, async () => {
+        try {
+          const r = await proponerPosts(b, faltan.map((h) => ({ redes: [h.red], fecha: h.fecha, hora: h.hora })), quien, id);
+          audit(quien, "semana_propuesta", `${r.posts} posts`);
+          if (!r.posts && !r.fallidos) throw new Error("No se encontraron temas para proponer. Intenta de nuevo más tarde.");
+          return { mensaje: `La propuesta está lista: ${r.posts} post(s) para revisar.${frase(r)} Nada entra al calendario hasta que la aceptes.`, enlace: `/marcas/${b.slug}/calendario/propuesta` };
+        } catch (e) {
+          // Sin posts no queda nada que revisar: la propuesta se cierra para poder pedir otra.
+          if (!postsDePropuesta(id).length) descartarPropuestaSemana({ id } as Propuesta);
+          throw e;
+        }
+      });
+    } catch (e) {
+      descartarPropuestaSemana({ id } as Propuesta);
+      throw e;
+    }
   } catch (e) {
     return fallo(e);
   }
+  // La propuesta se va llenando en su pestaña mientras Claude trabaja.
+  redirect(`/marcas/${slug}/calendario/propuesta`);
+}
+
+const deLaMarca = (slug: string) => {
+  const b = marca(slug);
+  return { b, pr: propuestaAbierta(b.id) };
+};
+
+/** Acepta la propuesta abierta: sus posts entran al calendario. */
+export async function aceptarSemana(slug: string): Promise<FormState> {
+  const { b, pr } = deLaMarca(slug);
+  if (!pr) return { error: "No hay una propuesta abierta." };
+  if (postsDePropuesta(pr.id).some((p) => p.estado === "generando")) return { error: "Todavía se están generando posts. Espera a que terminen." };
+  const r = aceptarPropuesta(pr);
+  audit(operador(), "semana_aceptada", `${r.calendarizados} posts`);
+  redirect(`/marcas/${b.slug}/calendario?mes=${pr.semana.slice(0, 7)}`);
+}
+
+/** Descarta la propuesta abierta: borra sus posts y libera sus topics. */
+export async function descartarSemana(slug: string): Promise<FormState> {
+  const { b, pr } = deLaMarca(slug);
+  if (!pr) return { error: "No hay una propuesta abierta." };
+  if (postsDePropuesta(pr.id).some((p) => p.estado === "generando")) return { error: "Todavía se están generando posts. Espera a que terminen para descartarla." };
+  descartarPropuestaSemana(pr);
+  audit(operador(), "semana_descartada", String(pr.id));
+  redirect(`/marcas/${b.slug}/calendario`);
+}
+
+/** Quita un post de la propuesta abierta. */
+export async function quitarDeSemana(slug: string, postId: number): Promise<FormState> {
+  const { pr } = deLaMarca(slug);
+  const p = getPost(postId);
+  if (!pr || !p || p.propuesta_id !== pr.id) return { error: "Ese post ya no está en la propuesta." };
+  if (p.estado === "generando") return { error: "Espera a que termine de generarse." };
+  quitarDePropuesta(p);
+  refresh();
+  return { ok: true, message: "Post quitado de la propuesta." };
 }
 
 const frase = (r: { fallidos: number; topicsNuevos: number; sinTopic: number }) =>
@@ -309,7 +363,7 @@ export async function proponerPostsDe(slug: string, _: FormState, fd: FormData):
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
     const quien = operador();
     lanzar({ brandId: b.id, titulo: `Proponer posts: ${cuantos} tema(s) en ${redes.length} red(es)`, clave: `proponer:${b.id}` }, async () => {
-      const r = await proponerPosts(b, Array.from({ length: cuantos }, () => redes), quien);
+      const r = await proponerPosts(b, Array.from({ length: cuantos }, () => ({ redes })), quien);
       audit(quien, "posts_propuestos", `${r.posts} posts`);
       if (!r.posts) throw new Error(r.fallidos ? "Los posts no se pudieron generar. Ábrelos en Posts para ver el motivo." : "No se encontraron temas para proponer. Intenta de nuevo más tarde.");
       return { mensaje: `${r.posts} post(s) listos para revisar.${frase(r)}`, enlace: `/marcas/${b.slug}/posts` };

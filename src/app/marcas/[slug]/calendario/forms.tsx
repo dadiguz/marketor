@@ -1,0 +1,32 @@
+"use client";
+
+import { proponerSemana } from "@/app/actions";
+import { FormMessage, StatefulForm } from "@/components/client";
+
+/** Elegir qué semana proponer. La propuesta se revisa en su pestaña antes de entrar al calendario. */
+export function SemanaForm({ slug, semanas }: { slug: string; semanas: { lunes: string; label: string; faltan: number }[] }) {
+  const primera = semanas.find((s) => s.faltan > 0)?.lunes ?? semanas[0]?.lunes;
+  return (
+    <StatefulForm action={proponerSemana.bind(null, slug)} className="card mb-6 space-y-3 p-4">
+      {(state, pending) => (
+        <>
+          <p className="text-sm text-ink-2">Proponer semana con Claude: arma un post por cada día de publicación que esté vacío, con tus topics sin usar o con temas nuevos. Primero la ves como propuesta; nada entra al calendario hasta que la aceptes.</p>
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className="label" htmlFor="semana">Semana</label>
+              <select id="semana" name="semana" className="select w-80 max-w-full" defaultValue={primera}>
+                {semanas.map((s) => (
+                  <option key={s.lunes} value={s.lunes} disabled={s.faltan === 0}>
+                    {s.label} · {s.faltan ? `faltan ${s.faltan} post(s)` : "completa"}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button className="btn btn-primary" disabled={pending}>{pending ? "Enviando…" : "Proponer semana"}</button>
+          </div>
+          <FormMessage state={state} />
+        </>
+      )}
+    </StatefulForm>
+  );
+}

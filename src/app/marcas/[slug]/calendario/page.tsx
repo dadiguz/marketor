@@ -2,12 +2,14 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
-import { estadoDe, huecos, listarPosts, postsEntre } from "@/lib/posts";
+import { estadoDe, listarPosts, postsEntre } from "@/lib/posts";
+import { huecosSemana, postsDePropuesta, propuestaAbierta, semanas } from "@/lib/propuestas";
 import { redesDe, REDES } from "@/lib/marca";
-import { deIso, diaIso, hoy, iso, nombreMes, sumar } from "@/lib/fechas";
+import { deIso, diaIso, fechaLarga, hoy, iso, nombreMes, sumar } from "@/lib/fechas";
 import { PageTitle, Section, RED_COLOR } from "@/components/ui";
-import { ActionButton, AutoRefresh } from "@/components/client";
-import { proponerSemana } from "@/app/actions";
+import { AutoRefresh } from "@/components/client";
+import { SemanaForm } from "./forms";
+import { Pestanas } from "./pestanas";
 import { PostCard } from "@/components/post-card";
 
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
@@ -29,7 +31,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
   const cadencia = redesDe(b.id).filter((r) => r.activa);
   const sinFecha = listarPosts(b.id).filter((p) => !p.fecha && p.estado !== "publicado");
   const base = `/marcas/${b.slug}`;
-  const faltan = huecos(b.id, 7).filter((h) => h.fecha > hoy()).length;
+  const abierta = propuestaAbierta(b.id);
   const otroMes = (n: number) => iso(new Date(d.getFullYear(), d.getMonth() + n, 1)).slice(0, 7);
 
   return (
@@ -45,12 +47,15 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
           <Link href={`${base}/calendario?mes=${otroMes(1)}`} className="btn">Mes siguiente →</Link>
         </nav>
       </div>
-      <div className="card mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
-        <p className="text-sm text-ink-2">
-          {faltan ? `En los próximos 7 días hay ${faltan} día(s) de publicación sin post.` : "Los próximos 7 días ya tienen sus posts."} “Proponer semana” los llena: usa tus topics sin usar y, si faltan, Claude propone temas nuevos.
-        </p>
-        <ActionButton action={proponerSemana.bind(null, b.slug)} className="btn btn-primary" pendingLabel="Enviando…">Proponer semana</ActionButton>
-      </div>
+      <Pestanas base={base} propuesta={abierta ? postsDePropuesta(abierta.id).length : null} actual="mes" />
+      {abierta ? (
+        <div className="card mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
+          <p className="text-sm">Hay una propuesta abierta para la semana del {fechaLarga(abierta.semana).toLowerCase()}. Revísala y acéptala para que entre al calendario.</p>
+          <Link href={`${base}/calendario/propuesta`} className="btn btn-primary">Ver propuesta</Link>
+        </div>
+      ) : (
+        <SemanaForm slug={b.slug} semanas={semanas(8).map((l) => ({ lunes: l, label: `Del ${fechaLarga(l).toLowerCase()} al ${fechaLarga(sumar(l, 6)).toLowerCase()}`, faltan: huecosSemana(b.id, l).length }))} />
+      )}
 
       <div className="-mx-4 overflow-x-auto px-4 lg:-mx-0 lg:px-0">
         <div className="card min-w-[760px] overflow-hidden">

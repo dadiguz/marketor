@@ -131,12 +131,16 @@ export async function proponerTopics(b: Brand, cuantos = 3): Promise<{ topics: n
 }
 
 /**
- * Propone posts: cada elemento del plan es un post-tema con las redes donde sale. Usa primero los topics
+ * Propone posts: cada elemento del plan es un tema con las redes donde sale (y, en una semana propuesta, su día). Usa primero los topics
  * sin usar; si no alcanzan, propone los que faltan (búsqueda web cruzada con las fuentes) y sigue.
  * Termina cuando los posts ya están listos para revisar.
  */
-export async function proponerPosts(b: Brand, plan: Red[][], quien: string): Promise<{ posts: number; fallidos: number; topicsNuevos: number; sinTopic: number }> {
-  const sinUsar = () => all<{ id: number }>("SELECT id FROM topics WHERE brand_id = ? AND estado = 'nuevo' ORDER BY id DESC LIMIT ?", b.id, plan.length);
+export type Plan = { redes: Red[]; fecha?: string; hora?: string };
+
+export async function proponerPosts(b: Brand, plan: Plan[], quien: string, propuestaId?: number): Promise<{ posts: number; fallidos: number; topicsNuevos: number; sinTopic: number }> {
+  const sinUsar = () =>
+    // Un topic con un post vivo ya se usó, aunque siga marcado como nuevo (pasa si su post falló y luego se recuperó).
+    all<{ id: number }>("SELECT id FROM topics t WHERE brand_id = ? AND estado = 'nuevo' AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.topic_id = t.id AND p.estado <> 'fallido') ORDER BY id DESC LIMIT ?", b.id, plan.length);
   let topics = sinUsar();
   let topicsNuevos = 0;
   if (topics.length < plan.length) {
@@ -148,7 +152,7 @@ export async function proponerPosts(b: Brand, plan: Red[][], quien: string): Pro
     }
     topics = sinUsar();
   }
-  const ids = plan.slice(0, topics.length).flatMap((redes, i) => generarPosts(b, topics[i].id, redes, quien));
+  const ids = plan.slice(0, topics.length).flatMap((p, i) => generarPosts(b, topics[i].id, p.redes, quien, propuestaId && p.fecha ? { fecha: p.fecha, hora: p.hora ?? "10:00", propuestaId } : undefined));
   // El trabajo termina cuando los posts ya están redactados, dibujados y revisados.
   const r = await esperarPosts(ids);
   return { posts: r.listos, fallidos: r.fallidos, topicsNuevos, sinTopic: Math.max(0, plan.length - topics.length) };

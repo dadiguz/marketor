@@ -11,14 +11,14 @@ export async function sidebarBrands(): Promise<SidebarBrand[]> {
   await io();
   return all<SidebarBrand>(
     `SELECT b.slug, b.nombre,
-      (SELECT COUNT(*) FROM posts p WHERE p.brand_id = b.id AND p.estado IN ('borrador','fallido')) AS borradores,
+      (SELECT COUNT(*) FROM posts p WHERE p.brand_id = b.id AND p.propuesta_id IS NULL AND p.estado IN ('borrador','fallido')) AS borradores,
       (SELECT COUNT(*) FROM topics t WHERE t.brand_id = b.id AND t.estado = 'nuevo') AS topics,
-      (SELECT COUNT(*) FROM posts p WHERE p.brand_id = b.id AND p.estado = 'generando') AS generando,
-      (SELECT COUNT(*) FROM posts p WHERE p.brand_id = b.id AND p.estado = 'aprobado' AND p.fecha <= ?) AS hoy,
+      (SELECT COUNT(*) FROM posts p WHERE p.brand_id = b.id AND p.propuesta_id IS NULL AND p.estado = 'generando') AS generando,
+      (SELECT COUNT(*) FROM posts p WHERE p.brand_id = b.id AND p.propuesta_id IS NULL AND p.estado = 'aprobado' AND p.fecha <= ?) AS hoy,
       -- El más reciente de cada contador: la barra lateral lo compara con lo último que se vio.
-      (SELECT COALESCE(MAX(p.id), 0) FROM posts p WHERE p.brand_id = b.id AND p.estado IN ('borrador','fallido')) AS ultBorrador,
+      (SELECT COALESCE(MAX(p.id), 0) FROM posts p WHERE p.brand_id = b.id AND p.propuesta_id IS NULL AND p.estado IN ('borrador','fallido')) AS ultBorrador,
       (SELECT COALESCE(MAX(t.id), 0) FROM topics t WHERE t.brand_id = b.id AND t.estado = 'nuevo') AS ultTopic,
-      (SELECT COALESCE(MAX(p.id), 0) FROM posts p WHERE p.brand_id = b.id AND p.estado = 'aprobado' AND p.fecha <= ?) AS ultHoy
+      (SELECT COALESCE(MAX(p.id), 0) FROM posts p WHERE p.brand_id = b.id AND p.propuesta_id IS NULL AND p.estado = 'aprobado' AND p.fecha <= ?) AS ultHoy
      FROM brands b ORDER BY b.id`,
     hoy(), hoy(),
   );

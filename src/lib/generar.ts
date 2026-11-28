@@ -110,7 +110,7 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en") {
 }
 
 /** Crea un post "Generando" por cada red y lo completa en segundo plano. Devuelve los ids. */
-export function generarPosts(b: Brand, topicId: number, redes: Red[], quien: string): number[] {
+export function generarPosts(b: Brand, topicId: number, redes: Red[], quien: string, en?: { fecha: string; hora: string; propuestaId: number }): number[] {
   const t = get<Topic>("SELECT id, brand_id, titulo, notas, tipo, url, pillar_id FROM topics WHERE id = ? AND brand_id = ?", topicId, b.id);
   if (!t) throw new Error("Topic no encontrado.");
   const cfg = redesDe(b.id);
@@ -118,11 +118,12 @@ export function generarPosts(b: Brand, topicId: number, redes: Red[], quien: str
   for (const red of redes) {
     const c = cfg.find((x) => x.red === red);
     const idioma = c?.idioma ?? "es";
-    const hueco = siguienteHueco(b.id, red);
+    // En una semana propuesta el día ya viene decidido; si no, el post toma el siguiente día libre de su red.
+    const hueco = en ?? siguienteHueco(b.id, red);
     const id = Number(
       run(
-        "INSERT INTO posts (brand_id, topic_id, red, idioma, tipo, pillar_id, titulo, estado, fecha, hora, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, 'generando', ?, ?, ?)",
-        b.id, t.id, red, idioma, t.tipo, t.pillar_id, t.titulo.slice(0, 80), hueco?.fecha ?? null, hueco?.hora ?? null, `Claude (pedido por ${quien})`,
+        "INSERT INTO posts (brand_id, topic_id, red, idioma, tipo, pillar_id, titulo, estado, fecha, hora, creado_por, propuesta_id) VALUES (?, ?, ?, ?, ?, ?, ?, 'generando', ?, ?, ?, ?)",
+        b.id, t.id, red, idioma, t.tipo, t.pillar_id, t.titulo.slice(0, 80), hueco?.fecha ?? null, hueco?.hora ?? null, `Claude (pedido por ${quien})`, en?.propuestaId ?? null,
       ).lastInsertRowid,
     );
     ids.push(id);
@@ -135,7 +136,8 @@ export function generarPosts(b: Brand, topicId: number, redes: Red[], quien: str
         // Revisión de calidad: corrige lo que tiene arreglo y deja anotado lo demás. Si falla, el post sigue.
         await revisar(b, id).catch(() => {});
         // Sin aprobación humana en esa red, el post queda aprobado de una vez.
-        const auto = c && !c.aprobacion;
+        // Un post de una propuesta espera a que acepten la semana; no se aprueba solo.
+        const auto = c && !c.aprobacion && !en;
         run("UPDATE posts SET estado = ?, aprobado_por = ?, error = NULL, actualizado_en = datetime('now') WHERE id = ? AND estado = 'generando'", auto ? "aprobado" : "borrador", auto ? "Automático (la red no pide aprobación)" : null, id);
       } catch (e) {
         run("UPDATE posts SET estado = 'fallido', error = ?, actualizado_en = datetime('now') WHERE id = ?", `No se pudo generar: ${errorLegible(e)}`, id);

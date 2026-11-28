@@ -73,6 +73,11 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
         </div>
       </div>
 
+      {p.propuesta_id && (
+        <p className="mb-6 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
+          Este post es parte de una semana propuesta y todavía no está en el calendario. <Link href={`${base}/calendario/propuesta`} className="font-medium underline underline-offset-4">Volver a la propuesta</Link>
+        </p>
+      )}
       {generando && <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">Claude está redactando este post. La página se actualiza sola; suele tardar menos de un minuto.</p>}
       {p.error && <p className="mb-6 rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad">{p.error}</p>}
 

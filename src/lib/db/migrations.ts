@@ -194,4 +194,21 @@ CREATE TABLE tareas (
 );
 `,
   },
+  {
+    id: 7,
+    name: "propuestas_de_semana",
+    sql: /* sql */ `
+-- Una semana propuesta por Claude que todavía no se acepta. Sus posts existen pero no aparecen en el
+-- calendario ni en las listas hasta que alguien la acepta (ahí se les quita propuesta_id).
+CREATE TABLE propuestas (
+  id INTEGER PRIMARY KEY,
+  brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+  semana TEXT NOT NULL,
+  estado TEXT NOT NULL DEFAULT 'abierta' CHECK (estado IN ('abierta','aceptada','descartada')),
+  creado_por TEXT NOT NULL DEFAULT '',
+  creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+);
+ALTER TABLE posts ADD COLUMN propuesta_id INTEGER REFERENCES propuestas(id) ON DELETE SET NULL;
+`,
+  },
 ];

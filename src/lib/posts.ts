@@ -14,6 +14,8 @@ export type Post = {
   fecha: string | null; hora: string | null; publicado_en: string | null; error: string | null;
   creado_por: string; aprobado_por: string | null; creado_en: string; actualizado_en: string;
   enlace: string | null; publicado_por: string | null; intento_en: string | null; revision_json: string | null;
+  /** Con valor, el post es parte de una semana propuesta que nadie ha aceptado: no sale en listas ni calendario. */
+  propuesta_id: number | null;
 };
 
 /** Estado en palabras: un post aprobado con fecha está "Agendado". */
@@ -26,9 +28,9 @@ export function estadoDe(p: Pick<Post, "estado" | "fecha">): { clave: string; la
 }
 
 export const getPost = (id: number) => get<Post>("SELECT * FROM posts WHERE id = ?", id);
-export const listarPosts = (brandId: number) => all<Post>("SELECT * FROM posts WHERE brand_id = ? ORDER BY (fecha IS NULL), fecha, hora, id", brandId);
+export const listarPosts = (brandId: number) => all<Post>("SELECT * FROM posts WHERE brand_id = ? AND propuesta_id IS NULL ORDER BY (fecha IS NULL), fecha, hora, id", brandId);
 export const postsEntre = (brandId: number, desde: string, hasta: string) =>
-  all<Post>("SELECT * FROM posts WHERE brand_id = ? AND fecha BETWEEN ? AND ? ORDER BY fecha, hora, id", brandId, desde, hasta);
+  all<Post>("SELECT * FROM posts WHERE brand_id = ? AND propuesta_id IS NULL AND fecha BETWEEN ? AND ? ORDER BY fecha, hora, id", brandId, desde, hasta);
 
 /** Próximo día de la cadencia de esa red (a partir de mañana) que todavía no tiene post. */
 export function siguienteHueco(brandId: number, red: Red): { fecha: string; hora: string } | null {

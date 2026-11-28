@@ -52,7 +52,7 @@ export function vencidos(ahora = new Date()): Post[] {
   const ayer = new Date(ahora);
   ayer.setDate(ayer.getDate() - 1);
   const posts = all<Post>(
-    `SELECT * FROM posts WHERE estado = 'aprobado' AND intento_en IS NULL AND fecha IS NOT NULL
+    `SELECT * FROM posts WHERE estado = 'aprobado' AND propuesta_id IS NULL AND intento_en IS NULL AND fecha IS NOT NULL
        AND (fecha < ? OR (fecha = ? AND COALESCE(hora, '00:00') <= ?))
        AND (fecha > ? OR (fecha = ? AND COALESCE(hora, '00:00') >= ?))
      ORDER BY fecha, hora, id`,
