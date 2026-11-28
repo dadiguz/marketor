@@ -9,6 +9,7 @@ import { AutoRefresh } from "@/components/client";
 import { PostCard } from "@/components/post-card";
 import { MAX_PROPUESTAS } from "@/lib/proponer";
 import { PostEnBlanco, ProponerPosts } from "./forms";
+import { Casilla, Seleccion } from "./seleccion";
 
 const FILTROS = [
   ["todos", "Todos"],
@@ -56,9 +57,16 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
           {todos.length === 0 ? "Todavía no hay posts. Ve a Topics, agrega un tema y genera sus posts." : "No hay posts con ese estado."}
         </Empty>
       ) : (
-        <div className="space-y-3">
-          {posts.map((p) => <PostCard key={p.id} slug={b.slug} post={p} />)}
-        </div>
+        <Seleccion slug={b.slug} filas={posts.map((p) => ({ id: p.id, titulo: p.titulo, borrador: p.estado === "borrador" || p.estado === "fallido" }))}>
+          <div className="space-y-3">
+            {posts.map((p) => (
+              <div key={p.id} className="flex items-start gap-3">
+                <Casilla id={p.id} titulo={p.titulo} />
+                <div className="min-w-0 flex-1"><PostCard slug={b.slug} post={p} /></div>
+              </div>
+            ))}
+          </div>
+        </Seleccion>
       )}
     </>
   );

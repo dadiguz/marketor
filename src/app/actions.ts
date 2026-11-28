@@ -489,6 +489,25 @@ export async function eliminarPost(slug: string, id: number): Promise<FormState>
   redirect(`/marcas/${slug}/posts`);
 }
 
+/** Elimina varios posts de una vez (selección en la lista de Posts). */
+export async function eliminarPosts(slug: string, ids: number[]): Promise<FormState> {
+  try {
+    const b = marca(slug);
+    let n = 0;
+    for (const id of ids.filter((x) => Number.isInteger(x)).slice(0, 500)) {
+      const p = getPost(id);
+      if (!p || p.brand_id !== b.id) continue;
+      borrarPost(id);
+      n++;
+    }
+    if (n) audit(operador(), "posts_eliminados", String(n));
+    refresh();
+    return n ? { ok: true, message: `${n} post(s) eliminados.` } : { error: "No se eliminó nada: esos posts ya no existen." };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
 /* ---------- Referencias ---------- */
 
 export async function leerReferencias(slug: string): Promise<FormState> {
