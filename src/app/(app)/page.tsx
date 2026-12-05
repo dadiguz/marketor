@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { io } from "next/cache";
 import Link from "next/link";
 import { sidebarBrands } from "@/lib/queries";
 import { listarCuentas } from "@/lib/meta";
@@ -6,6 +7,8 @@ import { PageTitle, Empty, Section } from "@/components/ui";
 import { ImportarMarcaForm, NuevaMarcaForm } from "./home-forms";
 
 async function HomeContent() {
+  // Sin io() el build intentaría leer la base al prerenderizar.
+  await io();
   const [brands, cuentas] = await Promise.all([sidebarBrands(), listarCuentas()]);
   return (
     <>
