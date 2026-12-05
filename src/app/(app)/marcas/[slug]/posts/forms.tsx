@@ -2,6 +2,7 @@
 
 import { crearPostManual, proponerPostsDe } from "@/app/actions";
 import { FormMessage, StatefulForm } from "@/components/client";
+import { Info } from "@/components/info";
 
 export function PostEnBlanco({ slug, redes }: { slug: string; redes: { red: string; nombre: string }[] }) {
   return (
@@ -26,7 +27,7 @@ export function ProponerPosts({ slug, redes, max }: { slug: string; redes: { red
     <StatefulForm action={proponerPostsDe.bind(null, slug)} className="card mb-6 space-y-3 p-4">
       {(state, pending) => (
         <>
-          <p className="text-sm text-ink-2">Proponer posts con Claude: usa tus topics sin usar y, si faltan, busca temas nuevos en la web. Cada tema sale en las redes marcadas.</p>
+          <p className="flex items-center gap-1.5 text-sm font-medium">Proponer posts con Claude <Info>Usa tus topics sin usar y, si faltan, busca temas nuevos en la web. Cada tema sale en las redes marcadas.</Info></p>
           <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
             <div>
               <label className="label" htmlFor="pp-cuantos">Cuántos temas</label>

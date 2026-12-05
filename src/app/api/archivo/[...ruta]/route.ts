@@ -1,7 +1,9 @@
 import { exigirSesion } from "@/lib/sesion";
 import fs from "node:fs";
+import path from "node:path";
+import sharp from "sharp";
 import { connection } from "next/server";
-import { dentroDeDatos } from "@/lib/paths";
+import { dataDir, dentroDeDatos } from "@/lib/paths";
 
 const TIPOS: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", pdf: "application/pdf",
@@ -10,7 +12,20 @@ const TIPOS: Record<string, string> = {
 /** Solo archivos de marca, de posts y fotos de banco; nunca la base, los ajustes ni los secretos. */
 const PERMITIDO = /^(marcas\/[a-z0-9-]+\/(logos|fotos|fuentes|referencias)\/[^/]+|posts\/\d+\/(\d+\.jpg|carrusel\.pdf)|stock\/[a-z0-9-]+\.jpg)$/;
 
-export async function GET(_: Request, ctx: RouteContext<"/api/archivo/[...ruta]">) {
+const ANCHOS = new Set([160, 240, 480, 720]);
+
+/** Miniatura guardada en <datos>/cache: la primera vez se genera, después se sirve tal cual. */
+async function miniatura(abs: string, rel: string, w: number): Promise<Buffer> {
+  const destino = path.join(dataDir(), "cache", `${w}`, rel.replace(/\.[a-z0-9]+$/i, ".webp"));
+  const fuente = fs.statSync(abs).mtimeMs;
+  if (fs.existsSync(destino) && fs.statSync(destino).mtimeMs >= fuente) return fs.readFileSync(destino);
+  const out = await sharp(abs, { failOn: "none" }).resize({ width: w, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+  fs.mkdirSync(path.dirname(destino), { recursive: true });
+  fs.writeFileSync(destino, out);
+  return out;
+}
+
+export async function GET(req: Request, ctx: RouteContext<"/api/archivo/[...ruta]">) {
   const negado = await exigirSesion();
   if (negado) return negado;
   await connection();
@@ -18,10 +33,16 @@ export async function GET(_: Request, ctx: RouteContext<"/api/archivo/[...ruta]"
   const abs = PERMITIDO.test(rel) ? dentroDeDatos(rel) : null;
   const tipo = TIPOS[rel.split(".").pop()?.toLowerCase() ?? ""];
   if (!abs || !tipo || !fs.existsSync(abs)) return new Response("No encontrado", { status: 404 });
-  return new Response(new Uint8Array(fs.readFileSync(abs)), {
+  const url = new URL(req.url);
+  const w = Number(url.searchParams.get("w"));
+  const reducible = ANCHOS.has(w) && /^image\/(jpeg|png|webp)$/.test(tipo);
+  const datos = reducible ? await miniatura(abs, rel, w) : fs.readFileSync(abs);
+  // Con ?v= (la fecha del cambio) la URL cambia cuando cambia el archivo: se puede guardar sin preguntar.
+  const versionada = url.searchParams.has("v");
+  return new Response(new Uint8Array(datos), {
     headers: {
-      "Content-Type": tipo,
-      "Cache-Control": "private, no-cache",
+      "Content-Type": reducible ? "image/webp" : tipo,
+      "Cache-Control": versionada ? "private, max-age=31536000, immutable" : "private, no-cache",
       // Un SVG subido no debe poder ejecutar scripts si se abre directo.
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
       "X-Content-Type-Options": "nosniff",

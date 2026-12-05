@@ -38,7 +38,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
     <>
       {(todos).some((p) => p.estado === "generando") && <AutoRefresh seconds={4} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageTitle sub="Aquí se revisan, se aprueban y se les pone fecha.">Posts</PageTitle>
+        <PageTitle>Posts</PageTitle>
         {redes.length > 0 && <PostEnBlanco slug={b.slug} redes={redes} />}
       </div>
       {redes.length > 0 && <ProponerPosts slug={b.slug} redes={redes} max={MAX_PROPUESTAS} />}

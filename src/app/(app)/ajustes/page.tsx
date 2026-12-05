@@ -1,71 +1,104 @@
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { readSettings } from "@/lib/profile";
-import { getSecret, mask } from "@/lib/secrets";
-import { dataDir } from "@/lib/paths";
+import { dondeSecreto, getSecret, mask } from "@/lib/secrets";
 import { all } from "@/lib/db";
 import { PageTitle, Section, Badge, Fold } from "@/components/ui";
+import { Info } from "@/components/info";
+import { Avatar } from "@/components/persona";
 import { PexelsForm, ApiKeyForm, BlobForm, DatosButtons, SourceTokenForm } from "./forms";
+
+const ACCION: Record<string, string> = {
+  post_aprobado: "aprobó un post", post_publicado: "publicó un post", post_borrador: "regresó un post a borrador", post_editado: "editó un post",
+  posts_generados: "generó posts", posts_propuestos: "pidió posts", semana_propuesta: "pidió una semana", semana_aceptada: "aceptó una semana",
+  semana_descartada: "descartó una semana", topics_propuestos: "pidió topics", marca_creada: "creó una marca", marca_importada: "importó una marca",
+  marca_guardada: "editó una marca", cuenta_conectada: "conectó una cuenta", cuenta_asignada: "cambió la cuenta de una marca",
+  propuesta_aplicada: "aplicó un cambio", lamina_corregida: "corrigió una lámina", posts_eliminados: "eliminó posts", post_eliminado: "eliminó un post",
+};
 
 async function AjustesContent() {
   await io();
-  const settings = await readSettings();
-  const key = await getSecret("anthropic_api_key");
-  const blob = Boolean(await getSecret("vercel_blob"));
-  const pexels = Boolean(await getSecret("pexels_key"));
-  const dailydev = Boolean(await getSecret("dailydev_token"));
-  const xBearer = Boolean(await getSecret("x_bearer"));
-  const uso = await all<{ modelo: string; llamadas: number; costo: number }>(
-    "SELECT modelo, COUNT(*) llamadas, SUM(costo_usd) costo FROM usage_log WHERE fecha >= date('now','-30 day') GROUP BY modelo ORDER BY costo DESC",
-  );
+  const [settings, key, blob, pexels, dailydev, xBearer, uso, actividad] = await Promise.all([
+    readSettings(),
+    getSecret("anthropic_api_key"),
+    getSecret("vercel_blob").then(Boolean),
+    getSecret("pexels_key").then(Boolean),
+    getSecret("dailydev_token").then(Boolean),
+    getSecret("x_bearer").then(Boolean),
+    all<{ modelo: string; llamadas: number; costo: number }>("SELECT modelo, COUNT(*) llamadas, SUM(costo_usd) costo FROM usage_log WHERE fecha >= date('now','-30 day') GROUP BY modelo ORDER BY costo DESC"),
+    all<{ id: number; quien: string; que: string; detalle: string; fecha: string; foto: string | null; tipo: string | null }>(
+      "SELECT a.id, COALESCE(u.nombre, a.quien) AS quien, a.que, a.detalle, datetime(a.fecha, 'localtime') AS fecha, u.foto, u.tipo FROM audit_log a LEFT JOIN usuarios u ON u.id = a.usuario_id ORDER BY a.id DESC LIMIT 15",
+    ),
+  ]);
+  const enEntorno = dondeSecreto("anthropic_api_key") === "entorno";
 
   return (
     <div className="max-w-2xl">
       <PageTitle>Ajustes</PageTitle>
 
-      <Section title="API key de Claude" aside={key ? <Badge tone="ok">Conectada</Badge> : <Badge tone="warn">Sin conectar</Badge>}>
-        <p className="mb-3 text-sm text-ink-2">Lo único obligatorio. Se guarda en el llavero de este equipo.</p>
+      <Section
+        title="API key de Claude"
+        info="Lo único obligatorio. Se guarda cifrada en la base, o se toma de la variable ANTHROPIC_API_KEY del servidor."
+        aside={key ? <Badge tone="ok">{enEntorno ? "Del servidor" : "Conectada"}</Badge> : <Badge tone="warn">Sin conectar</Badge>}
+      >
         {key && <p className="mb-3 font-mono text-sm text-ink-2">{mask(key)}</p>}
-        <ApiKeyForm hasKey={Boolean(key)} />
+        {!enEntorno && <ApiKeyForm hasKey={Boolean(key)} />}
       </Section>
 
-
-      <Section title="Mis datos" aside={<DatosButtons />}>
-        <p className="text-sm text-ink-2">
-          Todo vive fuera del repositorio, en <code className="font-mono text-xs">{dataDir()}</code>. “Exportar todo” baja un .zip con la base, las marcas y las imágenes de los posts (sin la llave de Claude) para llevarlo a otra máquina.
-        </p>
+      <Section title="Mis datos" info="“Exportar todo” baja un .zip con los datos, las marcas y las imágenes (nunca llaves ni tokens). “Importar todo” lo restaura; también acepta el .zip de la versión de escritorio." aside={<DatosButtons />}>
+        <span />
       </Section>
 
       <h2 className="mb-1 mt-10 text-sm font-medium uppercase tracking-wider text-ink-2">Conexiones opcionales</h2>
       <Fold title={<>Banco de fotos · {pexels ? "Pexels conectado" : "Openverse, sin llave"}</>}>
-        <p className="mb-3 text-sm text-ink-2">
-          Las láminas usan fotos libres de internet. Sin configurar nada se buscan en Openverse, limitadas a fotos de dominio público (CC0) de bancos de stock, que no piden atribución. Opcional: con una llave gratuita de{" "}
-          <a href="https://www.pexels.com/api/" target="_blank" rel="noreferrer noopener" className="text-accent underline underline-offset-4">pexels.com/api</a> se busca primero en Pexels, que tiene más variedad y fotos verticales.
+        <p className="mb-3 flex items-center gap-1.5 text-sm text-ink-2">
+          Llave gratuita de <a href="https://www.pexels.com/api/" target="_blank" rel="noreferrer noopener" className="text-accent underline underline-offset-4">pexels.com/api</a>
+          <Info>Sin llave se buscan fotos de dominio público (CC0) en Openverse, que no piden atribución. Con llave de Pexels se busca primero ahí: más variedad y fotos verticales.</Info>
         </p>
         <PexelsForm hasKey={pexels} />
       </Fold>
 
       <Fold title={<>Almacenamiento para publicar en Instagram · {blob ? "conectado" : "sin conectar"}</>}>
-        <p className="mb-3 text-sm text-ink-2">
-          Instagram no recibe el archivo de la imagen: la descarga de una dirección pública. Marketor sube la imagen a Vercel Blob justo antes de publicar y la borra al terminar. En Vercel crea un almacén Blob de acceso público y copia su token de lectura y escritura. Facebook no lo necesita.
+        <p className="mb-3 flex items-center gap-1.5 text-sm text-ink-2">
+          Token de lectura y escritura de un almacén Vercel Blob público
+          <Info>Instagram no recibe el archivo: lo descarga de una dirección pública. Marketor sube la imagen justo antes de publicar y la borra al terminar. Facebook no lo necesita.</Info>
         </p>
         <BlobForm hasToken={blob} />
       </Fold>
 
       <Fold title={<>daily.dev como fuente de topics · {dailydev ? "conectado" : "sin conectar"}</>}>
-        <p className="mb-3 text-sm text-ink-2">
-          Opcional. Crea un token personal en daily.dev (Ajustes → API) y pégalo aquí. Las cuentas gratis tienen 200 solicitudes cada 30 días; cada lectura de una fuente gasta una. Sin token también puedes usar el RSS de tus marcadores como fuente RSS.
+        <p className="mb-3 flex items-center gap-1.5 text-sm text-ink-2">
+          Token personal de daily.dev (Ajustes → API)
+          <Info>Las cuentas gratis tienen 200 solicitudes cada 30 días; cada lectura de una fuente gasta una. Sin token también sirve el RSS de tus marcadores.</Info>
         </p>
         <SourceTokenForm cual="dailydev_token" hasToken={dailydev} label="Token personal de daily.dev" />
       </Fold>
 
       <Fold title={<>X como fuente de topics · {xBearer ? "conectado" : "sin conectar"}</>}>
-        <p className="mb-3 text-sm text-ink-2">
-          Opcional y de paga. X cobra por cada post leído, con créditos que compras en su consola de desarrollador. Crea una app ahí y pega su Bearer Token. Marketor solo lee X cuando pulsas “Leer” en una fuente, y te muestra antes el costo estimado.
+        <p className="mb-3 flex items-center gap-1.5 text-sm text-ink-2">
+          Bearer Token de tu app de X
+          <Info>De paga: X cobra por cada post leído. Marketor solo lee X cuando pulsas “Leer” en una fuente, y antes te muestra el costo estimado.</Info>
         </p>
         <SourceTokenForm cual="x_bearer" hasToken={xBearer} label="Bearer Token de la app de X" />
       </Fold>
 
+      <Fold title="Actividad reciente">
+        {actividad.length === 0 ? (
+          <p className="text-sm text-ink-2">Sin actividad todavía.</p>
+        ) : (
+          <ul className="space-y-2 text-sm">
+            {actividad.map((a) => (
+              <li key={a.id} className="flex items-center gap-2">
+                <Avatar nombre={a.quien} foto={a.foto} tipo={a.tipo ?? undefined} size={20} />
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="font-medium">{a.quien}</span> <span className="text-ink-2">{ACCION[a.que] ?? a.que.replace(/_/g, " ")}</span>
+                </span>
+                <span className="shrink-0 text-xs text-ink-3">{a.fecha.slice(0, 16)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Fold>
 
       <Fold title="Consumo de Claude de los últimos 30 días">
         {uso.length === 0 ? (
@@ -83,9 +116,8 @@ async function AjustesContent() {
             </tbody>
           </table>
         )}
-        <p className="mt-2 text-xs text-ink-3">Modelos: redacción {settings.modelos.alto} · lectura de referencias {settings.modelos.medio}</p>
+        <p className="mt-2 text-xs text-ink-3">Modelos: redacción {settings.modelos.alto} · revisión {settings.modelos.medio}</p>
       </Fold>
-
     </div>
   );
 }

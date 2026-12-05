@@ -38,7 +38,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
     <>
       {posts.some((p) => p.estado === "generando") && <AutoRefresh seconds={4} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageTitle sub="Para mover un post, ábrelo y cambia su fecha.">
+        <PageTitle info="Para mover un post, ábrelo y cambia su fecha.">
           {nombreMes(primero)}
         </PageTitle>
         <nav className="flex gap-2" aria-label="Cambiar de mes">

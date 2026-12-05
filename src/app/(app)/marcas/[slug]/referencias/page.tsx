@@ -17,7 +17,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/referencias">) {
   return (
     <>
       {leyendo && <AutoRefresh seconds={4} />}
-      <PageTitle sub="Capturas de posts que te gustan. Claude las usa como guía de estilo; nunca se republican.">Referencias</PageTitle>
+      <PageTitle info="Capturas de posts que te gustan. Claude las usa como guía de estilo; nunca se republican.">Referencias</PageTitle>
 
       <Section title="Subir screenshots">
         <Subir url={`/api/marcas/${b.slug}/archivos`} campos={{ carpeta: "referencias" }} accept="image/png,image/jpeg,image/webp,image/gif" label="Elegir imágenes" ayuda="Arrastra aquí los screenshots o elígelos con el botón. PNG, JPG o WebP." />
@@ -37,7 +37,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/referencias">) {
               <div key={r.id} className="card flex min-w-0 gap-4 p-4">
                 <a href={`/api/archivo/marcas/${b.slug}/referencias/${encodeURIComponent(r.archivo)}`} target="_blank" rel="noreferrer" className="block h-28 w-20 shrink-0 overflow-hidden rounded-lg border border-line bg-[#f1efe8]" aria-label={`Abrir ${r.archivo}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/archivo/marcas/${b.slug}/referencias/${encodeURIComponent(r.archivo)}`} alt="" className="h-full w-full object-cover object-top" loading="lazy" />
+                  <img src={`/api/archivo/marcas/${b.slug}/referencias/${encodeURIComponent(r.archivo)}?w=240`} alt="" className="h-full w-full object-cover object-top" loading="lazy" />
                 </a>
                 <div className="min-w-0 flex-1 text-sm">
                   {r.analizado ? (

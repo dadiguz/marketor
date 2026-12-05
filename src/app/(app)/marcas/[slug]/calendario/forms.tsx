@@ -2,6 +2,7 @@
 
 import { proponerSemana } from "@/app/actions";
 import { FormMessage, StatefulForm } from "@/components/client";
+import { Info } from "@/components/info";
 
 /** Elegir qué semana proponer. La propuesta se revisa en su pestaña antes de entrar al calendario. */
 export function SemanaForm({ slug, semanas }: { slug: string; semanas: { lunes: string; label: string; faltan: number }[] }) {
@@ -10,7 +11,7 @@ export function SemanaForm({ slug, semanas }: { slug: string; semanas: { lunes: 
     <StatefulForm action={proponerSemana.bind(null, slug)} className="card mb-6 space-y-3 p-4">
       {(state, pending) => (
         <>
-          <p className="text-sm text-ink-2">Proponer semana con Claude: arma un post por cada día de publicación que esté vacío, con tus topics sin usar o con temas nuevos. Primero la ves como propuesta; nada entra al calendario hasta que la aceptes.</p>
+          <p className="flex items-center gap-1.5 text-sm font-medium">Proponer semana con Claude <Info>Arma un post por cada día de publicación que esté vacío, con tus topics sin usar o con temas nuevos. Primero la ves como propuesta; nada entra al calendario hasta que la aceptes.</Info></p>
           <div className="flex flex-wrap items-end gap-3">
             <div>
               <label className="label" htmlFor="semana">Semana</label>

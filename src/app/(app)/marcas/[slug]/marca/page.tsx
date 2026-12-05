@@ -32,7 +32,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageTitle sub="Con esto se redactan los posts y se arman sus imágenes.">Marca y redes</PageTitle>
+        <PageTitle info="Con esto se redactan los posts y se arman sus imágenes. Se exporta e importa como un paquete .zip.">Marca y redes</PageTitle>
         <a href={`/api/marcas/${b.slug}/exportar`} download className="btn">Exportar marca (.zip)</a>
       </div>
 
@@ -65,8 +65,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
         </div>
       </Section>
 
-      <Section title={`Fotos de la marca (${fotos.length})`}>
-        <p className="mb-3 text-sm text-ink-2">Fotos propias. Ponles nombres descriptivos: Claude elige por el nombre del archivo.</p>
+      <Section title={`Fotos de la marca (${fotos.length})`} info={<>Fotos propias. Ponles nombres descriptivos: Claude elige por el nombre del archivo.</>}>
         {fotos.length > 0 && (
           <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {fotos.map((f) => (
@@ -99,8 +98,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
         <Subir url={subir} campos={{ carpeta: "fuentes" }} accept=".woff,.woff2,.ttf,.otf" label="Subir tipografías" compacto />
       </Fold>
 
-      <Section title="Redes">
-        <p className="mb-3 text-sm text-ink-2">El idioma y los días de cada red. Los posts nuevos se agendan en el siguiente día libre de su red.</p>
+      <Section title="Redes" info={<>El idioma y los días de cada red. Los posts nuevos se agendan en el siguiente día libre de su red.</>}>
         <RedesForm slug={b.slug} redes={(doc).redes} nombres={REDES} idiomas={Object.entries(IDIOMAS)} />
       </Section>
 

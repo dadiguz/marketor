@@ -44,13 +44,13 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
 
   return (
     <>
-      <PageTitle sub="Los temas de los que se va a publicar.">Topics</PageTitle>
+      <PageTitle info="Los temas de los que se va a publicar. Agrégalos a mano, pide a Claude que los proponga o léelos de tus fuentes.">Topics</PageTitle>
 
       <Section title="Agregar un topic">
         <NuevoTopic slug={b.slug} tipos={Object.entries(TIPOS)} pilares={pilares} />
       </Section>
 
-      <Section title="Proponer topics con Claude">
+      <Section title="Topics nuevos">
         <ProponerForm slug={b.slug} max={MAX_PROPUESTAS} />
       </Section>
 

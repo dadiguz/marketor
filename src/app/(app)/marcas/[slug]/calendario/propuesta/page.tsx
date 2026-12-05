@@ -23,7 +23,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
   if (!pr) {
     return (
       <>
-        <PageTitle sub="Aquí se revisa la semana que propone Claude antes de que entre al calendario.">Propuesta de semana</PageTitle>
+        <PageTitle info="Aquí se revisa la semana que propone Claude antes de que entre al calendario.">Propuesta de semana</PageTitle>
         <Pestanas base={base} propuesta={null} actual="propuesta" />
         <Empty>
           No hay una propuesta abierta. Ve a <Link href={`${base}/calendario`} className="text-accent underline underline-offset-4">Calendario</Link>, elige una semana y pulsa “Proponer semana”.
@@ -77,7 +77,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
                     <div className="flex flex-wrap items-start gap-4">
                       <div className="h-[100px] w-20 shrink-0 overflow-hidden rounded-lg border border-line bg-[#f1efe8]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        {p.imagenes > 0 && <img src={miniatura(p)} alt="" className="h-full w-full object-cover" loading="lazy" />}
+                        {p.imagenes > 0 && <img src={miniatura(p, 1, 240)} alt="" className="h-full w-full object-cover" loading="lazy" />}
                       </div>
                       <div className="min-w-0 flex-1 basis-64">
                         <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -103,7 +103,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
                         <summary className="cursor-pointer text-sm text-ink-2 hover:text-ink">Ver láminas, texto y corregir</summary>
                         <div className="mt-4 grid gap-6 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
                           <Visor
-                            imagenes={Array.from({ length: p.imagenes }, (_, i) => miniatura(p, i + 1))}
+                            imagenes={Array.from({ length: p.imagenes }, (_, i) => miniatura(p, i + 1, 720))}
                             corregir={editable ? Array.from({ length: p.imagenes }, (_, i) => corregirLaminaDe.bind(null, b.slug, p.id, i + 1)) : undefined}
                           />
                           <div>

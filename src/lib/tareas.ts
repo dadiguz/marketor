@@ -5,7 +5,7 @@ import { errorLegible } from "./llm";
  * Trabajos largos en segundo plano. La acción que los pide responde de inmediato y el trabajo sigue
  * aunque la persona cambie de pantalla; un aviso flotante lo muestra hasta que termina y se cierra.
  */
-export type Tarea = { id: number; titulo: string; estado: "corriendo" | "lista" | "fallida"; mensaje: string; enlace: string; creado_en: string };
+export type Tarea = { id: number; titulo: string; estado: "corriendo" | "lista" | "fallida"; mensaje: string; enlace: string; creado_en: string; terminado_en: string | null; segundos: number; persona: string | null; foto: string | null; tipo: string | null };
 
 export class Ocupado extends Error {}
 
@@ -36,7 +36,13 @@ export async function lanzar(o: { brandId: number; titulo: string; clave?: strin
 
 /** Lo que debe verse en el aviso flotante: lo que corre y lo terminado que nadie ha cerrado. */
 export const tareasVisibles = async () =>
-  await all<Tarea>("SELECT id, titulo, estado, mensaje, enlace, creado_en FROM tareas WHERE visto = 0 AND (estado = 'corriendo' OR terminado_en >= datetime('now', '-1 day')) ORDER BY id");
+  await all<Tarea>(
+    `SELECT t.id, t.titulo, t.estado, t.mensaje, t.enlace, t.creado_en, t.terminado_en,
+       CAST(extract(epoch FROM (COALESCE(t.terminado_en, datetime('now'))::timestamp - t.creado_en::timestamp)) AS INTEGER) AS segundos,
+       u.nombre AS persona, u.foto, u.tipo
+     FROM tareas t LEFT JOIN usuarios u ON u.id = t.usuario_id
+     WHERE t.visto = 0 AND (t.estado = 'corriendo' OR t.terminado_en >= datetime('now', '-1 day')) ORDER BY t.id`,
+  );
 
 export const cerrarTarea = async (id: number) => await run("UPDATE tareas SET visto = 1 WHERE id = ? AND estado <> 'corriendo'", id);
 

@@ -131,7 +131,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
                           <div className="flex flex-wrap items-start gap-4">
                             {conImagen && (
                               // eslint-disable-next-line @next/next/no-img-element
-                              <img src={miniatura(p, x.lamina)} alt={`Lámina ${x.lamina}`} className="w-16 shrink-0 rounded-md border border-line" loading="lazy" />
+                              <img src={miniatura(p, x.lamina, 160)} alt={`Lámina ${x.lamina}`} className="w-16 shrink-0 rounded-md border border-line" loading="lazy" />
                             )}
                             <div className="min-w-0 flex-1 basis-72">
                               <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs">
@@ -181,7 +181,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             <p className="rounded-xl border border-dashed border-line-strong px-5 py-10 text-center text-sm text-ink-2">{generando ? "La imagen aparece al terminar." : "Sin imagen todavía. Guarda los cambios para generarla."}</p>
           ) : (
             <Visor
-              imagenes={Array.from({ length: p.imagenes }, (_, i) => miniatura(p, i + 1))}
+              imagenes={Array.from({ length: p.imagenes }, (_, i) => miniatura(p, i + 1, 720))}
               corregir={editable && !generando ? Array.from({ length: p.imagenes }, (_, i) => corregirLaminaDe.bind(null, b.slug, p.id, i + 1)) : undefined}
             />
           )}

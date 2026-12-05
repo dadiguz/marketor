@@ -33,7 +33,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]">) {
     <>
       {generando.length > 0 && <AutoRefresh seconds={4} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageTitle sub="Lo que hay que hacer hoy, en orden.">Pendientes de {b.nombre}</PageTitle>
+        <PageTitle info="Lo que hay que hacer hoy, en orden: publicar lo que ya toca, revisar borradores y llenar los días sin post.">Pendientes de {b.nombre}</PageTitle>
         <Link href={`${base}/calendario`} className="btn btn-primary">Proponer semana</Link>
       </div>
 
@@ -51,10 +51,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]">) {
       )}
 
       {toca.length > 0 && (
-        <Section title={`Toca publicar (${toca.length})`}>
-          <p className="mb-3 text-sm text-ink-2">
-            En las redes conectadas usa “Publicar ahora”{meta && (meta.auto.facebook || meta.auto.instagram) ? " (las que tienen publicación automática salen solas en menos de un minuto)" : ""}. En las demás, descarga el paquete, publícalo a mano y márcalo como publicado.
-          </p>
+        <Section title={`Toca publicar (${toca.length})`} info={<>En las redes conectadas usa “Publicar ahora”{meta && (meta.auto.facebook || meta.auto.instagram) ? " (las que tienen publicación automática salen solas en menos de un minuto)" : ""}. En las demás, descarga el paquete, publícalo a mano y márcalo como publicado.</>}>
           <div className="space-y-3">
             {toca.map((p) => (
               <PostCard key={p.id} slug={b.slug} post={p}>

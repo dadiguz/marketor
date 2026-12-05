@@ -6,7 +6,7 @@ import { revisionDe } from "@/lib/revision";
 import { Badge, RedChip } from "./ui";
 import { Avatar } from "./persona";
 
-export const miniatura = (p: Pick<Post, "id" | "actualizado_en">, n = 1) => `/api/archivo/posts/${p.id}/${n}.jpg?v=${encodeURIComponent(p.actualizado_en)}`;
+export const miniatura = (p: Pick<Post, "id" | "actualizado_en">, n = 1, w?: 160 | 240 | 480 | 720) => `/api/archivo/posts/${p.id}/${n}.jpg?v=${encodeURIComponent(p.actualizado_en)}${w ? `&w=${w}` : ""}`;
 
 /** Fila de un post: miniatura, red, estado, fecha y acciones. */
 export function PostCard({ slug, post, children }: { slug: string; post: Post; children?: ReactNode }) {
@@ -18,7 +18,7 @@ export function PostCard({ slug, post, children }: { slug: string; post: Post; c
       <Link href={`/marcas/${slug}/posts/${post.id}`} className="block h-[100px] w-20 shrink-0 overflow-hidden rounded-lg border border-line bg-[#f1efe8]" aria-label={`Abrir post: ${post.titulo}`}>
         {post.imagenes > 0 && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={miniatura(post)} alt="" className="h-full w-full object-cover" loading="lazy" />
+          <img src={miniatura(post, 1, 240)} alt="" className="h-full w-full object-cover" loading="lazy" />
         )}
       </Link>
       <div className="min-w-0 flex-1 basis-64">

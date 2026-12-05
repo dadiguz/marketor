@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { agregarFuente, crearTopic, generar, proponerTopics } from "@/app/actions";
 import { FormMessage, StatefulForm } from "@/components/client";
+import { Info } from "@/components/info";
 
 export function NuevoTopic({ slug, tipos, pilares }: { slug: string; tipos: [string, string][]; pilares: { id: number; nombre: string }[] }) {
   return (
@@ -126,7 +127,7 @@ export function ProponerForm({ slug, max }: { slug: string; max: number }) {
     <StatefulForm action={proponerTopics.bind(null, slug)} className="card space-y-3 p-5">
       {(state, pending) => (
         <>
-          <p className="text-sm text-ink-2">Claude busca en la web qué se está hablando, lo cruza con tus fuentes guardadas y deja los temas con sus enlaces. Los sitios que encuentra se guardan como fuentes.</p>
+          <p className="flex items-center gap-1.5 text-sm font-medium">Proponer topics con Claude <Info>Claude busca en la web qué se está hablando, lo cruza con tus fuentes guardadas y deja los temas con sus enlaces. Los sitios que encuentra se guardan como fuentes.</Info></p>
           <div className="flex flex-wrap items-end gap-3">
             <div>
               <label className="label" htmlFor="p-cuantos">Cuántos topics</label>
