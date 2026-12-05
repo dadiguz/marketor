@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { SidebarBrand } from "@/lib/queries";
 import { AppLogo } from "./logo";
-import { CalendarDays, Check, ChevronDown, House, Images, Lightbulb, ListChecks, Menu, Palette, Plus, Settings, SquarePen } from "lucide-react";
+import { Avatar } from "./persona";
+import { CalendarDays, Check, LogOut, ChevronDown, House, Images, Lightbulb, ListChecks, Menu, Palette, Plus, Settings, SquarePen } from "lucide-react";
 
 const ic = { size: 18, strokeWidth: 1.6, "aria-hidden": true } as const;
 
@@ -77,7 +78,9 @@ function Item({ href, icon, label, active, count, tone, onNavigate }: { href: st
   );
 }
 
-export function Sidebar({ brands }: { brands: SidebarBrand[] }) {
+type UsuarioBarra = { nombre: string; email: string; foto: string; tipo: string };
+
+export function Sidebar({ brands, usuario, salir }: { brands: SidebarBrand[]; usuario: UsuarioBarra | null; salir: () => Promise<void> }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false); // cajón en pantallas angostas
   const [picker, setPicker] = useState(false);
@@ -168,6 +171,21 @@ export function Sidebar({ brands }: { brands: SidebarBrand[] }) {
         <Item href="/" icon={<House {...ic} />} label="Todas las marcas" active={is("/")} onNavigate={cerrar} />
         <Item href="/ajustes" icon={<Settings {...ic} />} label="Ajustes" active={starts("/ajustes")} onNavigate={cerrar} />
       </nav>
+
+      {usuario && (
+        <div className="flex items-center gap-2.5 border-t border-line px-2 pt-4">
+          <Avatar nombre={usuario.nombre} foto={usuario.foto} tipo={usuario.tipo} size={30} />
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate text-sm font-medium">{usuario.nombre}</p>
+            <p className="truncate text-xs text-ink-3">{usuario.email}</p>
+          </div>
+          <form action={salir}>
+            <button type="submit" className="rounded-md p-1.5 text-ink-3 hover:bg-[#efede5] hover:text-ink" aria-label="Cerrar sesión" title="Cerrar sesión">
+              <LogOut size={16} strokeWidth={1.7} aria-hidden />
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 

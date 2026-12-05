@@ -2,6 +2,7 @@ import { all, get, run, insert } from "./db";
 import { diaIso, hoy, sumar } from "./fechas";
 import { redesDe, type Red } from "./marca";
 import { borrarPost, type Post } from "./posts";
+import type { Autor } from "./sesion";
 
 /**
  * Semana propuesta: Claude arma los posts de una semana y quedan aparte, sin tocar el calendario,
@@ -33,8 +34,8 @@ export async function huecosSemana(brandId: number, lunes: string): Promise<{ fe
   return out.sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
-export async function crearPropuesta(brandId: number, lunes: string, quien: string): Promise<number> {
-  return await insert("INSERT INTO propuestas (brand_id, semana, creado_por) VALUES (?, ?, ?)", brandId, lunes, quien);
+export async function crearPropuesta(brandId: number, lunes: string, quien: Autor): Promise<number> {
+  return await insert("INSERT INTO propuestas (brand_id, semana, creado_por, creado_por_id) VALUES (?, ?, ?, ?)", brandId, lunes, quien.nombre, quien.id);
 }
 
 /** Un topic vuelve a estar disponible si ya no le queda ningún post. */
@@ -51,7 +52,7 @@ export async function quitarDePropuesta(p: Post) {
  * Acepta la propuesta: sus posts pasan al calendario en el día que tenían. Los que fallaron se borran.
  * En las redes que no piden aprobación quedan aprobados de una vez; en las demás, como borradores.
  */
-export async function aceptarPropuesta(pr: Propuesta): Promise<{ calendarizados: number; aprobados: number; }> {
+export async function aceptarPropuesta(pr: Propuesta, quien: Autor): Promise<{ calendarizados: number; aprobados: number; }> {
   const sinAprobacion = new Set((await redesDe(pr.brand_id)).filter((r) => !r.aprobacion).map((r) => r.red));
   let calendarizados = 0;
   let aprobados = 0;
@@ -65,7 +66,7 @@ export async function aceptarPropuesta(pr: Propuesta): Promise<{ calendarizados:
     calendarizados++;
     if (auto || p.estado === "aprobado") aprobados++;
   }
-  await run("UPDATE propuestas SET estado = 'aceptada' WHERE id = ?", pr.id);
+  await run("UPDATE propuestas SET estado = 'aceptada', aceptada_por_id = ?, aceptada_en = datetime('now') WHERE id = ?", quien.id, pr.id);
   return { calendarizados, aprobados };
 }
 

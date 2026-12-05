@@ -13,9 +13,16 @@ export class Ocupado extends Error {}
  * Empieza un trabajo. `clave` impide dos trabajos sobre lo mismo a la vez (por ejemplo, el mismo post).
  * La función devuelve el mensaje final y, si quiere, a dónde ir a ver el resultado.
  */
-export async function lanzar(o: { brandId: number; titulo: string; clave?: string }, fn: () => Promise<{ mensaje: string; enlace?: string }>): Promise<number> {
+export async function lanzar(o: { brandId: number; titulo: string; clave?: string; usuarioId?: number | null }, fn: () => Promise<{ mensaje: string; enlace?: string }>): Promise<number> {
   if (o.clave && await get("SELECT 1 FROM tareas WHERE clave = ? AND estado = 'corriendo'", o.clave)) throw new Ocupado("Ya hay un trabajo en curso sobre esto. Espera a que termine.");
-  const id = await insert("INSERT INTO tareas (brand_id, clave, titulo) VALUES (?, ?, ?)", o.brandId, o.clave ?? "", o.titulo);
+  let id: number;
+  try {
+    id = await insert("INSERT INTO tareas (brand_id, clave, titulo, usuario_id) VALUES (?, ?, ?, ?)", o.brandId, o.clave ?? "", o.titulo, o.usuarioId ?? null);
+  } catch (e) {
+    // Dos clics a la vez: el índice único de la base detiene el segundo.
+    if ((e as { code?: string }).code === "23505") throw new Ocupado("Ya hay un trabajo en curso sobre esto. Espera a que termine.");
+    throw e;
+  }
   void (async () => {
     try {
       const r = await fn();

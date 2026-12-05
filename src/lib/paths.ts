@@ -18,8 +18,6 @@ export function dataDir(): string {
   return dir;
 }
 
-export const dbPath = () => path.join(dataDir(), "marketor.db");
-export const settingsPath = () => path.join(dataDir(), "ajustes.json");
 
 /** Archivos de una marca: logos, fotos, fuentes tipográficas y referencias. */
 export function carpetaMarca(slug: string, sub?: "logos" | "fotos" | "fuentes" | "referencias"): string {

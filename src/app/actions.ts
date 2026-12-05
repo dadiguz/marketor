@@ -5,7 +5,9 @@ import path from "node:path";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { all, audit, get, run, insert } from "@/lib/db";
-import { operador, readSettings, SettingsSchema, writeSettings } from "@/lib/profile";
+import { quien as sesion } from "@/lib/sesion";
+import { signIn, signOut } from "@/auth";
+import { AuthError } from "next-auth";
 import { deleteSecret, getSecret, setSecret } from "@/lib/secrets";
 import { validateApiKey } from "@/lib/llm";
 import { carpetaMarca } from "@/lib/paths";
@@ -33,52 +35,85 @@ const lineas = (fd: FormData, k: string) => texto(fd, k).split(/\r?\n/).map((l) 
 const esRed = (r: string): r is Red => r in REDES;
 const fallo = (e: unknown): FormState => ({ error: e instanceof Error ? e.message : String(e) });
 
+/** Nombre de quien está usando la app (de su sesión de Google). */
+const operador = async () => (await sesion()).nombre;
+
+/** Constancia de algo que terminó en segundo plano (ya sin la sesión a la mano). */
+const auditar = (u: { nombre: string; id: number | null }, que: string, detalle = "") =>
+  run("INSERT INTO audit_log (quien, que, detalle, usuario_id) VALUES (?, ?, ?, ?)", u.nombre, que, detalle, u.id);
+
+/** Deja constancia de una acción, ligada a la persona. */
+async function registrar(que: string, detalle = "") {
+  const u = await sesion();
+  await run("INSERT INTO audit_log (quien, que, detalle, usuario_id) VALUES (?, ?, ?, ?)", u.nombre, que, detalle, u.id);
+}
+
 async function marca(slug: string): Promise<Brand> {
   const b = await getBrand(slug);
   if (!b) throw new Error("Marca no encontrada.");
   return b;
 }
 
+/* ---------- Sesión ---------- */
+
+export async function entrarConGoogle(volver: string) {
+  await signIn("google", { redirectTo: volver || "/" });
+}
+
+export async function entrarConToken(volver: string, fd: FormData) {
+  try {
+    await signIn("bot", { token: String(fd.get("token") ?? ""), redirectTo: volver || "/" });
+  } catch (e) {
+    if (e instanceof AuthError) redirect(`/login?error=${e.type}`);
+    throw e;
+  }
+}
+
+export async function entrarDePrueba(volver: string) {
+  await signIn("dev", { redirectTo: volver || "/" });
+}
+
+export async function salir() {
+  await signOut({ redirectTo: "/login" });
+}
+
 /* ---------- Ajustes ---------- */
 
 export async function saveApiKey(_: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   const key = texto(fd, "apiKey");
   if (!key) return { error: "Pega tu API key." };
   const v = await validateApiKey(key);
   if (!v.ok) return { error: v.error };
   const where = await setSecret("anthropic_api_key", key);
-  await audit(operador(), "api_key_guardada", where);
+  await registrar("api_key_guardada", where);
   refresh();
   return { ok: true, message: where === "llavero" ? "Conectada. Guardada en el llavero del sistema." : "Conectada. Guardada en un archivo cifrado (no hay llavero disponible)." };
 }
 
 export async function removeApiKey(): Promise<FormState> {
+  await sesion();
   await deleteSecret("anthropic_api_key");
-  await audit(operador(), "api_key_borrada");
+  await registrar("api_key_borrada");
   refresh();
   return { ok: true, message: "Llave borrada de este equipo." };
 }
 
-export async function saveSettings(_: FormState, fd: FormData): Promise<FormState> {
-  const parsed = SettingsSchema.safeParse({ ...readSettings(), operador: texto(fd, "operador") });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
-  writeSettings(parsed.data);
-  refresh();
-  return { ok: true, message: "Ajustes guardados." };
-}
 
 /* ---------- Marca ---------- */
 
 export async function crearMarca(_: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   const nombre = texto(fd, "nombre");
   if (!nombre) return { error: "Escribe el nombre de la marca." };
   if (await getBrand(slugify(nombre))) return { error: "Ya existe una marca con ese nombre." };
   const { slug } = await guardarDoc(docVacio(nombre));
-  await audit(operador(), "marca_creada", slug);
+  await registrar("marca_creada", slug);
   redirect(`/marcas/${slug}/marca`);
 }
 
 export async function guardarMarca(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const actual = await leerDoc(b);
@@ -102,7 +137,7 @@ export async function guardarMarca(slug: string, _: FormState, fd: FormData): Pr
     });
     if (!parsed.success) return { error: parsed.error.issues[0].message };
     await guardarDoc(parsed.data, slug);
-    await audit(operador(), "marca_guardada", slug);
+    await registrar("marca_guardada", slug);
     refresh();
     return { ok: true, message: "Marca guardada." };
   } catch (e) {
@@ -111,6 +146,7 @@ export async function guardarMarca(slug: string, _: FormState, fd: FormData): Pr
 }
 
 export async function guardarRedes(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const parsed = BrandDocSchema.safeParse({
@@ -126,7 +162,7 @@ export async function guardarRedes(slug: string, _: FormState, fd: FormData): Pr
     });
     if (!parsed.success) return { error: parsed.error.issues[0].message };
     await guardarDoc(parsed.data, slug);
-    await audit(operador(), "redes_guardadas", slug);
+    await registrar("redes_guardadas", slug);
     refresh();
     return { ok: true, message: "Redes guardadas." };
   } catch (e) {
@@ -135,6 +171,7 @@ export async function guardarRedes(slug: string, _: FormState, fd: FormData): Pr
 }
 
 export async function borrarArchivo(slug: string, carpeta: "logos" | "fotos" | "fuentes", nombre: string): Promise<FormState> {
+  await sesion();
   await marca(slug);
   if (nombre.includes("/") || nombre.includes("\\") || nombre.startsWith(".")) return { error: "Nombre no válido." };
   fs.rmSync(path.join(carpetaMarca(slug, carpeta), nombre), { force: true });
@@ -143,15 +180,17 @@ export async function borrarArchivo(slug: string, carpeta: "logos" | "fotos" | "
 }
 
 export async function eliminarMarca(slug: string): Promise<FormState> {
+  await sesion();
   await borrarMarca(slug);
   await deleteSecret(`meta:${slug}`);
-  await audit(operador(), "marca_eliminada", slug);
+  await registrar("marca_eliminada", slug);
   redirect("/");
 }
 
 /* ---------- Topics y fuentes ---------- */
 
 export async function crearTopic(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const titulo = texto(fd, "titulo");
@@ -161,7 +200,7 @@ export async function crearTopic(slug: string, _: FormState, fd: FormData): Prom
     if (url && !urlPublica(url)) return { error: "El enlace debe ser una dirección pública que empiece con http." };
     if (!(tipo in TIPOS)) return { error: "Elige un tipo de post." };
     const pilar = Number(fd.get("pilar")) || null;
-    await run("INSERT INTO topics (brand_id, titulo, notas, tipo, pillar_id, url, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?)", b.id, titulo.slice(0, 200), texto(fd, "notas"), tipo, pilar, url, operador());
+    await run("INSERT INTO topics (brand_id, titulo, notas, tipo, pillar_id, url, creado_por, creado_por_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", b.id, titulo.slice(0, 200), texto(fd, "notas"), tipo, pilar, url, (await sesion()).nombre, (await sesion()).id);
     refresh();
     return { ok: true, message: `Topic agregado: “${titulo.slice(0, 60)}”.` };
   } catch (e) {
@@ -170,12 +209,14 @@ export async function crearTopic(slug: string, _: FormState, fd: FormData): Prom
 }
 
 export async function estadoTopic(slug: string, id: number, estado: "nuevo" | "descartado"): Promise<FormState> {
+  await sesion();
   await run("UPDATE topics SET estado = ? WHERE id = ? AND brand_id = ?", estado, id, (await marca(slug)).id);
   refresh();
   return { ok: true, message: estado === "descartado" ? "Topic descartado." : "Topic restaurado." };
 }
 
 export async function agregarFuente(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const tipo = texto(fd, "tipo");
@@ -221,12 +262,14 @@ export async function agregarFuente(slug: string, _: FormState, fd: FormData): P
 }
 
 export async function quitarFuente(slug: string, id: number): Promise<FormState> {
+  await sesion();
   await run("DELETE FROM sources WHERE id = ? AND brand_id = ?", id, (await marca(slug)).id);
   refresh();
   return { ok: true, message: "Fuente quitada. Sus topics se conservan." };
 }
 
 export async function leerFuentesAhora(slug: string, soloId?: number): Promise<FormState> {
+  await sesion();
   const r = await leerFuentes((await marca(slug)).id, soloId);
   refresh();
   if (r.errores.length) return { error: `${r.nuevos} topics nuevos. No se pudo leer: ${r.errores.join(" · ")}` };
@@ -235,6 +278,7 @@ export async function leerFuentesAhora(slug: string, soloId?: number): Promise<F
 
 /** Lee todas las fuentes que no cobran por lectura (RSS y daily.dev). Las de X se leen una por una, con confirmación. */
 export async function leerGratis(slug: string): Promise<FormState> {
+  await sesion();
   const b = await marca(slug);
   const ids = await all<{ id: number }>("SELECT id FROM sources WHERE brand_id = ? AND activa = 1 AND tipo <> 'x'", b.id);
   let nuevos = 0;
@@ -254,14 +298,15 @@ export async function leerGratis(slug: string): Promise<FormState> {
 const SIN_LLAVE = "Falta conectar Claude. Pega tu API key en Ajustes y vuelve a intentarlo.";
 
 export async function generar(slug: string, topicId: number, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const redes = (Object.keys(REDES) as Red[]).filter((r) => fd.get(`red_${r}`) === "on");
     if (!redes.length) return { error: "Marca al menos una red." };
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
-    const ids = await generarPosts(b, topicId, redes, operador(), undefined, fd.get("gol") === "on");
-    await audit(operador(), "posts_generados", `topic ${topicId}: ${redes.join(", ")}`);
-    await lanzar({ brandId: b.id, titulo: `Generar ${(ids).length} post(s)` }, async () => {
+    const ids = await generarPosts(b, topicId, redes, await sesion(), undefined, fd.get("gol") === "on");
+    await registrar("posts_generados", `topic ${topicId}: ${redes.join(", ")}`);
+    await lanzar({ brandId: b.id, usuarioId: (await sesion()).id, titulo: `Generar ${(ids).length} post(s)` }, async () => {
       const r = await esperarPosts(ids);
       if (!r.listos) throw new Error("Los posts no se pudieron generar. Ábrelos en Posts para ver el motivo.");
       return { mensaje: `${r.listos} post(s) listos para revisar.${r.fallidos ? ` ${r.fallidos} no se pudieron generar.` : ""}`, enlace: (ids).length === 1 ? `/marcas/${b.slug}/posts/${ids[0]}` : `/marcas/${b.slug}/posts` };
@@ -279,6 +324,7 @@ export async function generar(slug: string, topicId: number, _: FormState, fd: F
  * que alguien la acepta. Corre en segundo plano.
  */
 export async function proponerSemana(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const lunes = texto(fd, "semana");
@@ -287,14 +333,14 @@ export async function proponerSemana(slug: string, _: FormState, fd: FormData): 
     const faltan = await huecosSemana(b.id,lunes);
     if (!faltan.length) return { error: "Esa semana ya tiene todos sus posts, o no le quedan días por delante." };
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
-    const quien = operador();
+    const quien = await sesion();
     const gol = fd.get("gol") === "on";
     const id = await crearPropuesta(b.id, lunes, quien);
     try {
-      await lanzar({ brandId: b.id, titulo: `Proponer semana del ${fechaLarga(lunes).toLowerCase()}: ${faltan.length} post(s)`, clave: `proponer:${b.id}` }, async () => {
+      await lanzar({ brandId: b.id, usuarioId: (await sesion()).id, titulo: `Proponer semana del ${fechaLarga(lunes).toLowerCase()}: ${faltan.length} post(s)`, clave: `proponer:${b.id}` }, async () => {
         try {
           const r = await proponerPosts(b, faltan.map((h) => ({ redes: [h.red], fecha: h.fecha, hora: h.hora })), quien, id, gol);
-          await audit(quien, "semana_propuesta", `${r.posts} posts`);
+          await auditar(quien, "semana_propuesta", `${r.posts} posts`);
           if (!r.posts && !r.fallidos) throw new Error("No se encontraron temas para proponer. Intenta de nuevo más tarde.");
           return { mensaje: `La propuesta está lista: ${r.posts} post(s) para revisar.${frase(r)} Nada entra al calendario hasta que la aceptes.`, enlace: `/marcas/${b.slug}/calendario/propuesta` };
         } catch (e) {
@@ -321,26 +367,29 @@ const deLaMarca = async (slug: string) => {
 
 /** Acepta la propuesta abierta: sus posts entran al calendario. */
 export async function aceptarSemana(slug: string): Promise<FormState> {
+  await sesion();
   const { b, pr } = await deLaMarca(slug);
   if (!pr) return { error: "No hay una propuesta abierta." };
   if ((await postsDePropuesta(pr.id)).some((p) => p.estado === "generando")) return { error: "Todavía se están generando posts. Espera a que terminen." };
-  const r = await aceptarPropuesta(pr);
-  await audit(operador(), "semana_aceptada", `${r.calendarizados} posts`);
+  const r = await aceptarPropuesta(pr, await sesion());
+  await registrar("semana_aceptada", `${r.calendarizados} posts`);
   redirect(`/marcas/${b.slug}/calendario?mes=${pr.semana.slice(0, 7)}`);
 }
 
 /** Descarta la propuesta abierta: borra sus posts y libera sus topics. */
 export async function descartarSemana(slug: string): Promise<FormState> {
+  await sesion();
   const { b, pr } = await deLaMarca(slug);
   if (!pr) return { error: "No hay una propuesta abierta." };
   if ((await postsDePropuesta(pr.id)).some((p) => p.estado === "generando")) return { error: "Todavía se están generando posts. Espera a que terminen para descartarla." };
   await descartarPropuestaSemana(pr);
-  await audit(operador(), "semana_descartada", String(pr.id));
+  await registrar("semana_descartada", String(pr.id));
   redirect(`/marcas/${b.slug}/calendario`);
 }
 
 /** Quita un post de la propuesta abierta. */
 export async function quitarDeSemana(slug: string, postId: number): Promise<FormState> {
+  await sesion();
   const { pr } = await deLaMarca(slug);
   const p = await getPost(postId);
   if (!pr || !p || p.propuesta_id !== pr.id) return { error: "Ese post ya no está en la propuesta." };
@@ -355,6 +404,7 @@ const frase = (r: { fallidos: number; topicsNuevos: number; sinTopic: number }) 
 
 /** Propone posts: tantos temas como se pidan, cada uno en las redes marcadas. Corre en segundo plano. */
 export async function proponerPostsDe(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const cuantos = Number(texto(fd, "cuantos"));
@@ -362,11 +412,11 @@ export async function proponerPostsDe(slug: string, _: FormState, fd: FormData):
     const redes = (Object.keys(REDES) as Red[]).filter((r) => fd.get(`red_${r}`) === "on");
     if (!redes.length) return { error: "Marca al menos una red." };
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
-    const quien = operador();
+    const quien = await sesion();
     const gol = fd.get("gol") === "on";
-    await lanzar({ brandId: b.id, titulo: `Proponer posts: ${cuantos} tema(s) en ${redes.length} red(es)`, clave: `proponer:${b.id}` }, async () => {
+    await lanzar({ brandId: b.id, usuarioId: (await sesion()).id, titulo: `Proponer posts: ${cuantos} tema(s) en ${redes.length} red(es)`, clave: `proponer:${b.id}` }, async () => {
       const r = await proponerPosts(b, Array.from({ length: cuantos }, () => ({ redes })), quien, undefined, gol);
-      await audit(quien, "posts_propuestos", `${r.posts} posts`);
+      await auditar(quien, "posts_propuestos", `${r.posts} posts`);
       if (!r.posts) throw new Error(r.fallidos ? "Los posts no se pudieron generar. Ábrelos en Posts para ver el motivo." : "No se encontraron temas para proponer. Intenta de nuevo más tarde.");
       return { mensaje: `${r.posts} post(s) listos para revisar.${frase(r)}`, enlace: `/marcas/${b.slug}/posts` };
     });
@@ -379,14 +429,15 @@ export async function proponerPostsDe(slug: string, _: FormState, fd: FormData):
 /* ---------- Posts ---------- */
 
 export async function crearPostManual(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   const b = await marca(slug);
   const red = texto(fd, "red");
   if (!esRed(red)) return { error: "Elige una red." };
   const cfg = (await redesDe(b.id)).find((r) => r.red === red);
   const hueco = await siguienteHueco(b.id, red);
   const id = await insert(
-      "INSERT INTO posts (brand_id, red, idioma, tipo, titulo, diseno_json, fecha, hora, creado_por) VALUES (?, ?, ?, 'empresa', 'Post nuevo', ?, ?, ?, ?)",
-      b.id, red, cfg?.idioma ?? "es", JSON.stringify(DisenoSchema.parse({ laminas: [{ tipo: "portada", titulo: "Escribe aquí el *titular*" }] })), hueco?.fecha ?? null, hueco?.hora ?? null, operador());
+      "INSERT INTO posts (brand_id, red, idioma, tipo, titulo, diseno_json, fecha, hora, creado_por, creado_por_id) VALUES (?, ?, ?, 'empresa', 'Post nuevo', ?, ?, ?, ?, ?)",
+      b.id, red, cfg?.idioma ?? "es", JSON.stringify(DisenoSchema.parse({ laminas: [{ tipo: "portada", titulo: "Escribe aquí el *titular*" }] })), hueco?.fecha ?? null, hueco?.hora ?? null, (await sesion()).nombre, (await sesion()).id);
   try {
     await renderizar(id, b);
   } catch {
@@ -396,6 +447,7 @@ export async function crearPostManual(slug: string, _: FormState, fd: FormData):
 }
 
 export async function guardarPost(slug: string, id: number, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const p = await getPost(id);
@@ -426,7 +478,7 @@ export async function guardarPost(slug: string, id: number, _: FormState, fd: Fo
     if (cambioImagen) await renderizar(id, b, diseno.data);
     // La revisión anterior y sus propuestas ya no corresponden a este post.
     if (cambioImagen || texto(fd, "copy") !== p.copy) await run("UPDATE posts SET revision_json = NULL WHERE id = ?", id);
-    await audit(operador(), "post_editado", String(id));
+    await registrar("post_editado", String(id));
     refresh();
     if (sinFoto) return { ok: true, message: `Guardado. No se encontró foto para ${sinFoto} lámina(s); prueba con otra búsqueda.` };
     return { ok: true, message: cambioImagen ? "Guardado. La imagen se volvió a generar." : "Guardado." };
@@ -436,6 +488,7 @@ export async function guardarPost(slug: string, id: number, _: FormState, fd: Fo
 }
 
 export async function cambiarEstado(slug: string, id: number, a: "aprobado" | "borrador" | "publicado"): Promise<FormState> {
+  await sesion();
   const b = await marca(slug);
   const p = await getPost(id);
   if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
@@ -443,13 +496,15 @@ export async function cambiarEstado(slug: string, id: number, a: "aprobado" | "b
   if (a === "aprobado") {
     if (!p.copy.trim()) return { error: "No se puede aprobar: el post no tiene texto." };
     if (!p.imagenes) return { error: "No se puede aprobar: el post no tiene imagen. Guárdalo para generarla." };
-    await run("UPDATE posts SET estado = 'aprobado', aprobado_por = ?, error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", operador(), id);
+    const yo = await sesion();
+    await run("UPDATE posts SET estado = 'aprobado', aprobado_por = ?, aprobado_por_id = ?, aprobado_en = datetime('now'), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", yo.nombre, yo.id, id);
   } else if (a === "publicado") {
-    await run("UPDATE posts SET estado = 'publicado', publicado_en = datetime('now','localtime'), publicado_por = ?, fecha = COALESCE(fecha, ?), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", `${operador()} (a mano)`, hoy(), id);
+    const yo = await sesion();
+    await run("UPDATE posts SET estado = 'publicado', publicado_en = datetime('now','localtime'), publicado_por = ?, publicado_por_id = ?, fecha = COALESCE(fecha, ?), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", `${yo.nombre} (a mano)`, yo.id, hoy(), id);
   } else {
     await run("UPDATE posts SET estado = 'borrador', aprobado_por = NULL, publicado_en = NULL, publicado_por = NULL, enlace = NULL, error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", id);
   }
-  await audit(operador(), `post_${a}`, String(id));
+  await registrar(`post_${a}`, String(id));
   refresh();
   const fresco = (await getPost(id))!;
   return {
@@ -461,13 +516,14 @@ export async function cambiarEstado(slug: string, id: number, a: "aprobado" | "b
 
 /** Vuelve a pedirle el post a Claude con el mismo topic, red y fecha. */
 export async function regenerar(slug: string, id: number): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const p = await getPost(id);
     if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
     if (!p.topic_id) return { error: "Este post no viene de un topic; edítalo a mano." };
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
-    const [nuevo] = await generarPosts(b, p.topic_id, [p.red], operador(), undefined, !!p.gol);
+    const [nuevo] = await generarPosts(b, p.topic_id, [p.red], await sesion(), undefined, !!p.gol);
     await run("UPDATE posts SET fecha = ?, hora = ? WHERE id = ?", p.fecha, p.hora, nuevo);
     await borrarPost(id);
     redirect(`/marcas/${slug}/posts/${nuevo}`);
@@ -478,16 +534,18 @@ export async function regenerar(slug: string, id: number): Promise<FormState> {
 }
 
 export async function eliminarPost(slug: string, id: number): Promise<FormState> {
+  await sesion();
   const p = await getPost(id);
   if (p && p.brand_id === (await marca(slug)).id) {
     await borrarPost(id);
-    await audit(operador(), "post_eliminado", String(id));
+    await registrar("post_eliminado", String(id));
   }
   redirect(`/marcas/${slug}/posts`);
 }
 
 /** Elimina varios posts de una vez (selección en la lista de Posts). */
 export async function eliminarPosts(slug: string, ids: number[]): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     let n = 0;
@@ -497,7 +555,7 @@ export async function eliminarPosts(slug: string, ids: number[]): Promise<FormSt
       await borrarPost(id);
       n++;
     }
-    if (n) await audit(operador(), "posts_eliminados", String(n));
+    if (n) await registrar("posts_eliminados", String(n));
     refresh();
     return n ? { ok: true, message: `${n} post(s) eliminados.` } : { error: "No se eliminó nada: esos posts ya no existen." };
   } catch (e) {
@@ -508,6 +566,7 @@ export async function eliminarPosts(slug: string, ids: number[]): Promise<FormSt
 /* ---------- Referencias ---------- */
 
 export async function leerReferencias(slug: string): Promise<FormState> {
+  await sesion();
   const b = await marca(slug);
   const n = await analizarPendientes(b.id, slug);
   refresh();
@@ -515,6 +574,7 @@ export async function leerReferencias(slug: string): Promise<FormState> {
 }
 
 export async function quitarReferencia(slug: string, id: number): Promise<FormState> {
+  await sesion();
   await borrarRef((await marca(slug)).id, slug, id);
   refresh();
   return { ok: true, message: "Referencia quitada." };
@@ -523,16 +583,18 @@ export async function quitarReferencia(slug: string, id: number): Promise<FormSt
 /* ---------- Publicación ---------- */
 
 export async function publicarAhora(slug: string, id: number): Promise<FormState> {
+  await sesion();
   const b = await marca(slug);
   const p = await getPost(id);
   if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
-  const r = await publicar(id, operador());
+  const r = await publicar(id, (await operador()));
   refresh();
   return r.ok ? { ok: true, message: "Publicado." } : { error: r.error };
 }
 
 /** Paso 1: valida las credenciales y, si solo hay una página, la conecta; si hay varias, pide elegir con "pagina". */
 export async function conectarMeta(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const appId = texto(fd, "appId");
@@ -546,7 +608,7 @@ export async function conectarMeta(slug: string, _: FormState, fd: FormData): Pr
     const p = paginas.length === 1 ? paginas[0] : paginas.find((x) => x.id === elegida || x.nombre.toLowerCase() === elegida.toLowerCase());
     if (!p) return { error: `El token administra varias páginas. Escribe en “Página” el nombre exacto de una: ${paginas.map((x) => x.nombre).join(" · ")}` };
     await guardarConexion(b.id, slug, { appId, appSecret, userToken }, p);
-    await audit(operador(), "meta_conectada", `${slug}: ${p.nombre}`);
+    await registrar("meta_conectada", `${slug}: ${p.nombre}`);
     refresh();
     return { ok: true, message: `Conectada la página “${p.nombre}”${p.igUsuario ? ` y la cuenta de Instagram @${p.igUsuario}` : " (sin Instagram vinculado)"}.` };
   } catch (e) {
@@ -555,37 +617,41 @@ export async function conectarMeta(slug: string, _: FormState, fd: FormData): Pr
 }
 
 export async function desconectarMeta(slug: string): Promise<FormState> {
+  await sesion();
   await desconectar((await marca(slug)).id, slug);
-  await audit(operador(), "meta_desconectada", slug);
+  await registrar("meta_desconectada", slug);
   refresh();
   return { ok: true, message: "Cuenta desconectada. Los tokens se borraron de este equipo." };
 }
 
 export async function guardarPublicacion(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   const b = await marca(slug);
   const c = await conexionDe(b.id);
   if (!c) return { error: "Primero conecta la cuenta." };
   const auto = { facebook: fd.get("auto_facebook") === "on", instagram: fd.get("auto_instagram") === "on" && puedePublicar(c, "instagram") };
   if (auto.instagram && !(await getSecret("vercel_blob"))) return { error: "Para publicar solo en Instagram falta el token de Vercel Blob. Agrégalo en Ajustes." };
   await guardarAuto(b.id, auto);
-  await audit(operador(), "publicacion_automatica", `${slug}: facebook ${auto.facebook ? "sí" : "no"}, instagram ${auto.instagram ? "sí" : "no"}`);
+  await registrar("publicacion_automatica", `${slug}: facebook ${auto.facebook ? "sí" : "no"}, instagram ${auto.instagram ? "sí" : "no"}`);
   refresh();
   const on = [auto.facebook && "Facebook", auto.instagram && "Instagram"].filter(Boolean);
   return { ok: true, message: on.length ? `Publicación automática encendida en ${on.join(" e ")}.` : "Publicación automática apagada: todo se publica a mano." };
 }
 
 export async function saveBlobToken(_: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   const t = texto(fd, "blobToken");
   if (!t) return { error: "Pega el token de Vercel Blob." };
   const v = await probarAlmacen(t);
   if (!v.ok) return { error: v.error };
   await setSecret("vercel_blob", t);
-  await audit(operador(), "blob_guardado");
+  await registrar("blob_guardado");
   refresh();
   return { ok: true, message: "Almacenamiento conectado y probado." };
 }
 
 export async function removeBlobToken(): Promise<FormState> {
+  await sesion();
   await deleteSecret("vercel_blob");
   refresh();
   return { ok: true, message: "Token borrado de este equipo." };
@@ -594,6 +660,7 @@ export async function removeBlobToken(): Promise<FormState> {
 /* ---------- Tokens de fuentes ---------- */
 
 export async function saveSourceToken(cual: "dailydev_token" | "x_bearer", _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   const t = texto(fd, "token");
   if (!t) return { error: "Pega el token." };
   if (cual === "dailydev_token") {
@@ -604,29 +671,32 @@ export async function saveSourceToken(cual: "dailydev_token" | "x_bearer", _: Fo
     if (!res.ok && res.status !== 429) return { error: `daily.dev respondió ${res.status}.` };
   }
   await setSecret(cual, t);
-  await audit(operador(), "token_de_fuente_guardado", cual);
+  await registrar("token_de_fuente_guardado", cual);
   refresh();
   return { ok: true, message: cual === "dailydev_token" ? "Token de daily.dev guardado y probado." : "Bearer Token de X guardado. No se probó, porque en X cada lectura cuesta." };
 }
 
 export async function removeSourceToken(cual: "dailydev_token" | "x_bearer"): Promise<FormState> {
+  await sesion();
   await deleteSecret(cual);
   refresh();
   return { ok: true, message: "Token borrado de este equipo." };
 }
 
 export async function savePexelsKey(_: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   const k = texto(fd, "token");
   if (!k) return { error: "Pega la llave de Pexels." };
   const v = await probarPexels(k);
   if (!v.ok) return { error: v.error };
   await setSecret("pexels_key", k);
-  await audit(operador(), "pexels_guardado");
+  await registrar("pexels_guardado");
   refresh();
   return { ok: true, message: "Banco de fotos conectado y probado." };
 }
 
 export async function removePexelsKey(): Promise<FormState> {
+  await sesion();
   await deleteSecret("pexels_key");
   refresh();
   return { ok: true, message: "Llave borrada de este equipo." };
@@ -635,6 +705,7 @@ export async function removePexelsKey(): Promise<FormState> {
 /* ---------- Revisión de calidad ---------- */
 
 export async function revisarCalidad(slug: string, id: number, corregir: boolean): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const p = await getPost(id);
@@ -643,7 +714,7 @@ export async function revisarCalidad(slug: string, id: number, corregir: boolean
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
     // Un post aprobado o publicado solo se revisa; no se le cambia nada.
     const arreglar = corregir && (p.estado === "borrador" || p.estado === "fallido");
-    await lanzar({ brandId: b.id, titulo: `Revisar calidad: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
+    await lanzar({ brandId: b.id, usuarioId: (await sesion()).id, titulo: `Revisar calidad: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
       const r = await revisar(b, id, arreglar);
       if (r.error) throw new Error(r.error);
       return {
@@ -661,6 +732,7 @@ const EDITABLE = "Solo se pueden aplicar cambios a un borrador. Regresa el post 
 
 /** Aplica una propuesta de la revisión (o todas las pendientes con "todas"). */
 export async function aplicarPropuesta(slug: string, id: number, cual: string): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const p = await getPost(id);
@@ -669,7 +741,7 @@ export async function aplicarPropuesta(slug: string, id: number, cual: string): 
     const r = await aplicarPropuestas(b, id, cual === "todas" ? "todas" : [cual]);
     refresh();
     if (!r.aplicadas) return { error: "Esa propuesta ya no se puede aplicar. Revisa de nuevo para obtener propuestas al día." };
-    await audit(operador(), "propuesta_aplicada", `${id}:${cual}`);
+    await registrar("propuesta_aplicada", `${id}:${cual}`);
     return { ok: true, message: `${r.aplicadas === 1 ? "Propuesta aplicada" : `${r.aplicadas} propuestas aplicadas`}.${r.sinFoto ? ` No se encontró foto para ${r.sinFoto} lámina(s).` : ""} Revisa de nuevo para actualizar la calificación.` };
   } catch (e) {
     return fallo(e);
@@ -677,6 +749,7 @@ export async function aplicarPropuesta(slug: string, id: number, cual: string): 
 }
 
 export async function descartarPropuestaDe(slug: string, id: number, cual: string): Promise<FormState> {
+  await sesion();
   const b = await marca(slug);
   const p = await getPost(id);
   if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
@@ -687,6 +760,7 @@ export async function descartarPropuestaDe(slug: string, id: number, cual: strin
 
 /** Rehace una lámina con el comentario de quien la revisa. Las demás no cambian. */
 export async function corregirLaminaDe(slug: string, id: number, n: number, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const p = await getPost(id);
@@ -695,10 +769,10 @@ export async function corregirLaminaDe(slug: string, id: number, n: number, _: F
     const comentario = texto(fd, "comentario").slice(0, 1000);
     if (comentario.length < 3) return { error: "Escribe qué quieres que cambie en esta lámina." };
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
-    const quien = operador();
-    await lanzar({ brandId: b.id, titulo: `Corregir lámina ${n}: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
+    const quien = await sesion();
+    await lanzar({ brandId: b.id, usuarioId: (await sesion()).id, titulo: `Corregir lámina ${n}: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
       const r = await corregirLamina(b, id, n, comentario);
-      await audit(quien, "lamina_corregida", `${id}:${n}`);
+      await auditar(quien, "lamina_corregida", `${id}:${n}`);
       return { mensaje: `${r.queCambio}${r.sinFoto ? " No se encontró foto; prueba pidiendo otra." : ""}`, enlace: `/marcas/${b.slug}/posts/${id}` };
     });
     return { ok: true, message: `Corrigiendo la lámina ${n}. Puedes seguir en otra pantalla; el aviso de abajo te dice cuando termine.` };
@@ -709,15 +783,16 @@ export async function corregirLaminaDe(slug: string, id: number, n: number, _: F
 
 /** Claude busca en la web, cruza con las fuentes guardadas y deja tres topics propuestos. */
 export async function proponerTopics(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
     const cuantos = Number(texto(fd, "cuantos"));
     if (!Number.isInteger(cuantos) || cuantos < 1 || cuantos > MAX_PROPUESTAS) return { error: `Escribe cuántos topics proponer, de 1 a ${MAX_PROPUESTAS}.` };
-    const quien = operador();
-    await lanzar({ brandId: b.id, titulo: `Proponer ${cuantos} topic(s)`, clave: `proponer:${b.id}` }, async () => {
+    const quien = await sesion();
+    await lanzar({ brandId: b.id, usuarioId: (await sesion()).id, titulo: `Proponer ${cuantos} topic(s)`, clave: `proponer:${b.id}` }, async () => {
       const r = await proponer(b, cuantos);
-      await audit(quien, "topics_propuestos", `${b.slug}:${r.topics}`);
+      await auditar(quien, "topics_propuestos", `${b.slug}:${r.topics}`);
       if (!r.topics) throw new Error("Claude buscó pero no encontró temas nuevos con una fuente clara. Intenta de nuevo más tarde.");
       return {
         mensaje: `${r.topics} topic(s) propuestos con ${r.busquedas} búsqueda(s) en la web.${r.cruzados ? ` ${r.cruzados} también aparece(n) en tus fuentes.` : ""}${r.fuentesNuevas.length ? ` Fuentes nuevas: ${r.fuentesNuevas.join(", ")}.` : ""}`,
@@ -732,6 +807,7 @@ export async function proponerTopics(slug: string, _: FormState, fd: FormData): 
 
 /** Pone o quita el "gol" de un post: Claude reescribe el texto para mencionar (o dejar de mencionar) a la marca. */
 export async function meterGol(slug: string, id: number, gol: boolean): Promise<FormState> {
+  await sesion();
   try {
     const b = await marca(slug);
     const p = await getPost(id);
@@ -739,10 +815,10 @@ export async function meterGol(slug: string, id: number, gol: boolean): Promise<
     if (p.estado !== "borrador" && p.estado !== "fallido") return { error: EDITABLE };
     if (!p.copy.trim()) return { error: "El post todavía no tiene texto." };
     if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
-    const quien = operador();
-    await lanzar({ brandId: b.id, titulo: `${gol ? "Meter gol" : "Quitar el gol"}: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
+    const quien = await sesion();
+    await lanzar({ brandId: b.id, usuarioId: (await sesion()).id, titulo: `${gol ? "Meter gol" : "Quitar el gol"}: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
       const que = await cambiarGol(b, id, gol);
-      await audit(quien, gol ? "gol_metido" : "gol_quitado", String(id));
+      await auditar(quien, gol ? "gol_metido" : "gol_quitado", String(id));
       return { mensaje: que, enlace: `/marcas/${b.slug}/posts/${id}` };
     });
     return { ok: true, message: `${gol ? "Metiendo gol" : "Quitando el gol"}. Puedes seguir en otra pantalla; el aviso de abajo te dice cuando termine.` };

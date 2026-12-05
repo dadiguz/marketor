@@ -14,7 +14,7 @@ import type { Post } from "./posts";
  * cambia por uno de larga duración y de ahí sale el token de la página, que es el que publica.
  * Los tokens viven en el llavero; en la base solo queda el nombre de la página y de la cuenta.
  */
-const graph = (ruta: string) => `https://graph.facebook.com/${readSettings().metaVersion}/${ruta.replace(/^\//, "")}`;
+const graph = async (ruta: string) => `https://graph.facebook.com/${(await readSettings()).metaVersion}/${ruta.replace(/^\//, "")}`;
 
 export class MetaError extends Error {}
 
@@ -31,7 +31,7 @@ function explicar(e: ErrorMeta): string {
 }
 
 async function llamar<T>(ruta: string, opts: { metodo?: "GET" | "POST"; params?: Record<string, string>; form?: FormData } = {}): Promise<T> {
-  const url = new URL(graph(ruta));
+  const url = new URL(await graph(ruta));
   let body: BodyInit | undefined;
   if (opts.form) {
     for (const [k, v] of Object.entries(opts.params ?? {})) opts.form.append(k, v);

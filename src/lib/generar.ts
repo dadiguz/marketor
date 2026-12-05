@@ -7,6 +7,7 @@ import { archivosDe, IDIOMAS, leerDoc, REDES, redesDe, TIPOS, type Brand, type R
 import { CON_FOTO, DisenoSchema, grafoDe, MAX_LAMINAS } from "./plantillas";
 import { ponerFotos } from "./stock";
 import { revisar } from "./revision";
+import type { Autor } from "./sesion";
 import { CRITERIOS, golDe, GUIA, GUIA_LAMINAS } from "./guias";
 import { renderizar, siguienteHueco } from "./posts";
 
@@ -111,7 +112,7 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en", gol: 
 }
 
 /** Crea un post "Generando" por cada red y lo completa en segundo plano. Devuelve los ids. */
-export async function generarPosts(b: Brand, topicId: number, redes: Red[], quien: string, en?: { fecha: string; hora: string; propuestaId: number }, gol = false): Promise<number[]> {
+export async function generarPosts(b: Brand, topicId: number, redes: Red[], quien: Autor, en?: { fecha: string; hora: string; propuestaId: number }, gol = false): Promise<number[]> {
   const t = await get<Topic>("SELECT id, brand_id, titulo, notas, tipo, url, pillar_id FROM topics WHERE id = ? AND brand_id = ?", topicId, b.id);
   if (!t) throw new Error("Topic no encontrado.");
   const cfg = await redesDe(b.id);
@@ -122,8 +123,8 @@ export async function generarPosts(b: Brand, topicId: number, redes: Red[], quie
     // En una semana propuesta el día ya viene decidido; si no, el post toma el siguiente día libre de su red.
     const hueco = en ?? await siguienteHueco(b.id, red);
     const id = await insert(
-        "INSERT INTO posts (brand_id, topic_id, red, idioma, tipo, pillar_id, titulo, estado, fecha, hora, creado_por, propuesta_id, gol) VALUES (?, ?, ?, ?, ?, ?, ?, 'generando', ?, ?, ?, ?, ?)",
-        b.id, t.id, red, idioma, t.tipo, t.pillar_id, t.titulo.slice(0, 80), hueco?.fecha ?? null, hueco?.hora ?? null, `Claude (pedido por ${quien})`, en?.propuestaId ?? null, gol ? 1 : 0);
+        "INSERT INTO posts (brand_id, topic_id, red, idioma, tipo, pillar_id, titulo, estado, fecha, hora, creado_por, propuesta_id, gol, creado_por_id) VALUES (?, ?, ?, ?, ?, ?, ?, 'generando', ?, ?, ?, ?, ?, ?)",
+        b.id, t.id, red, idioma, t.tipo, t.pillar_id, t.titulo.slice(0, 80), hueco?.fecha ?? null, hueco?.hora ?? null, `Claude (pedido por ${quien.nombre})`, en?.propuestaId ?? null, gol ? 1 : 0, quien.id);
     ids.push(id);
     void (async () => {
       try {

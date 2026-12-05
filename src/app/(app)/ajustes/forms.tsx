@@ -1,6 +1,6 @@
 "use client";
 
-import { removePexelsKey, savePexelsKey, removeApiKey, removeBlobToken, removeSourceToken, saveApiKey, saveBlobToken, saveSettings, saveSourceToken } from "@/app/actions";
+import { removePexelsKey, savePexelsKey, removeApiKey, removeBlobToken, removeSourceToken, saveApiKey, saveBlobToken, saveSourceToken } from "@/app/actions";
 import { useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/toaster";
@@ -28,20 +28,6 @@ export function ApiKeyForm({ hasKey }: { hasKey: boolean }) {
   );
 }
 
-export function OperadorForm({ operador }: { operador: string }) {
-  return (
-    <StatefulForm action={saveSettings} className="flex flex-wrap items-start gap-2">
-      {(state, pending) => (
-        <>
-          <label className="sr-only" htmlFor="operador">Nombre de quien opera</label>
-          <input id="operador" name="operador" className="input min-w-0 flex-1" placeholder="Tu nombre, o el del bot que opera" defaultValue={operador} maxLength={60} />
-          <button className="btn" disabled={pending}>{pending ? "Guardando…" : "Guardar"}</button>
-          <div className="w-full"><FormMessage state={state} /></div>
-        </>
-      )}
-    </StatefulForm>
-  );
-}
 
 export function DatosButtons() {
   const router = useRouter();

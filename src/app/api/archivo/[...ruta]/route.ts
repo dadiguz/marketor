@@ -1,3 +1,4 @@
+import { exigirSesion } from "@/lib/sesion";
 import fs from "node:fs";
 import { connection } from "next/server";
 import { dentroDeDatos } from "@/lib/paths";
@@ -10,6 +11,8 @@ const TIPOS: Record<string, string> = {
 const PERMITIDO = /^(marcas\/[a-z0-9-]+\/(logos|fotos|fuentes|referencias)\/[^/]+|posts\/\d+\/(\d+\.jpg|carrusel\.pdf)|stock\/[a-z0-9-]+\.jpg)$/;
 
 export async function GET(_: Request, ctx: RouteContext<"/api/archivo/[...ruta]">) {
+  const negado = await exigirSesion();
+  if (negado) return negado;
   await connection();
   const rel = (await ctx.params).ruta.map(decodeURIComponent).join("/");
   const abs = PERMITIDO.test(rel) ? dentroDeDatos(rel) : null;

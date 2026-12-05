@@ -1,11 +1,8 @@
-import fs from "node:fs";
 import { z } from "zod";
-import { settingsPath } from "./paths";
+import { kvJson, kvSet } from "./kv";
 
-/** Ajustes no secretos. Viven en ~/.marketor/ajustes.json, nunca en el repo. */
+/** Ajustes no secretos. Viven en la base (tabla kv, clave "ajustes"), nunca en el repo. */
 export const SettingsSchema = z.object({
-  /** Quién opera esta instalación; queda en el registro de cada post. */
-  operador: z.string().trim().max(60).default(""),
   /** Versión de la Graph API de Meta. Meta retira versiones viejas cada cierto tiempo. */
   metaVersion: z.string().regex(/^v\d+\.\d+$/).default("v27.0"),
   modelos: z
@@ -18,16 +15,17 @@ export const SettingsSchema = z.object({
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
-export function readSettings(): Settings {
-  try {
-    return SettingsSchema.parse(JSON.parse(fs.readFileSync(settingsPath(), "utf8")));
-  } catch {
-    return SettingsSchema.parse({});
-  }
+// Se leen en casi cada llamada a Claude: se guardan en memoria hasta que alguien los cambia.
+let cache: { valor: Settings; hasta: number } | null = null;
+
+export async function readSettings(): Promise<Settings> {
+  if (cache && cache.hasta > Date.now()) return cache.valor;
+  const valor = SettingsSchema.parse((await kvJson<unknown>("ajustes")) ?? {});
+  cache = { valor, hasta: Date.now() + 60_000 };
+  return valor;
 }
 
-export function writeSettings(s: Settings) {
-  fs.writeFileSync(settingsPath(), JSON.stringify(s, null, 2) + "\n", { mode: 0o600 });
+export async function writeSettings(s: Settings) {
+  await kvSet("ajustes", JSON.stringify(s));
+  cache = null;
 }
-
-export const operador = () => readSettings().operador || "Operador";

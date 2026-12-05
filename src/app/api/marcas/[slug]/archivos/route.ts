@@ -1,3 +1,4 @@
+import { exigirSesion } from "@/lib/sesion";
 import fs from "node:fs";
 import path from "node:path";
 import { connection } from "next/server";
@@ -11,6 +12,8 @@ const CARPETAS = ["logos", "fotos", "fuentes", "referencias"] as const;
 
 /** Sube archivos a una carpeta de la marca. En logos, el campo "como" fija el nombre (logo, logo-claro, isotipo). */
 export async function POST(req: Request, ctx: RouteContext<"/api/marcas/[slug]/archivos">) {
+  const negado = await exigirSesion();
+  if (negado) return negado;
   await connection();
   if (!mismoOrigen(req)) return ajeno();
   const { slug } = await ctx.params;

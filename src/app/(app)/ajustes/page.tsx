@@ -5,11 +5,11 @@ import { getSecret, mask } from "@/lib/secrets";
 import { dataDir } from "@/lib/paths";
 import { all } from "@/lib/db";
 import { PageTitle, Section, Badge, Fold } from "@/components/ui";
-import { PexelsForm, ApiKeyForm, BlobForm, DatosButtons, OperadorForm, SourceTokenForm } from "./forms";
+import { PexelsForm, ApiKeyForm, BlobForm, DatosButtons, SourceTokenForm } from "./forms";
 
 async function AjustesContent() {
   await io();
-  const settings = readSettings();
+  const settings = await readSettings();
   const key = await getSecret("anthropic_api_key");
   const blob = Boolean(await getSecret("vercel_blob"));
   const pexels = Boolean(await getSecret("pexels_key"));
@@ -29,10 +29,6 @@ async function AjustesContent() {
         <ApiKeyForm hasKey={Boolean(key)} />
       </Section>
 
-      <Section title="Quién opera">
-        <p className="mb-3 text-sm text-ink-2">El nombre que queda en cada post creado o aprobado aquí.</p>
-        <OperadorForm operador={settings.operador} />
-      </Section>
 
       <Section title="Mis datos" aside={<DatosButtons />}>
         <p className="text-sm text-ink-2">

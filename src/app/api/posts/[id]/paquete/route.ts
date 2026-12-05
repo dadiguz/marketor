@@ -1,8 +1,11 @@
+import { exigirSesion } from "@/lib/sesion";
 import { connection } from "next/server";
 import { getPost, paquete } from "@/lib/posts";
 
 /** Paquete para publicar a mano: imágenes, PDF del carrusel y texto. */
 export async function GET(_: Request, ctx: RouteContext<"/api/posts/[id]/paquete">) {
+  const negado = await exigirSesion();
+  if (negado) return negado;
   await connection();
   const { id } = await ctx.params;
   const p = /^\d+$/.test(id) ? await getPost(Number(id)) : undefined;

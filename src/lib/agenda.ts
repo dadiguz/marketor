@@ -25,8 +25,10 @@ export async function publicar(postId: number, quien: string): Promise<{ ok: tru
   const b = await get<{ slug: string }>("SELECT slug FROM brands WHERE id = ?", p.brand_id);
   if (!b || !puedePublicar(await conexionDe(p.brand_id), p.red)) return { ok: false, error: `${REDES[p.red]} no está conectada para esta marca.` };
 
+  // Reclamo atómico: si otro proceso (un despliegue nuevo, por ejemplo) ya lo tomó, no se publica dos veces.
+  const tomado = await run("UPDATE posts SET intento_en = datetime('now') WHERE id = ? AND estado = 'aprobado' AND intento_en IS NULL", p.id);
+  if (tomado.changes !== 1) return { ok: false, error: "Este post ya se está publicando." };
   enCurso().add(p.id);
-  await run("UPDATE posts SET intento_en = datetime('now') WHERE id = ?", p.id);
   try {
     const enlace = await (g.__marketorPublicador ?? publicarEnMeta)(b.slug, p);
     await run(
@@ -68,15 +70,20 @@ export async function vencidos(ahora = new Date()): Promise<Post[]> {
   return out;
 }
 
+/** Un intento sin cerrar por más de 10 minutos es de un proceso que ya no existe. */
+const cerrarIntentosViejos = () =>
+  run(
+    "UPDATE posts SET estado = 'fallido', intento_en = NULL, error = 'La app se cerró mientras publicaba. Revisa en la red si el post salió antes de reintentar.' WHERE intento_en IS NOT NULL AND estado = 'aprobado' AND intento_en < datetime('now', '-10 minutes')",
+  );
+
 export async function tick() {
+  await cerrarIntentosViejos();
   for (const p of await vencidos()) await publicar(p.id, "Agendador automático");
 }
 
 /** Al arrancar: cierra los intentos que quedaron a medias y enciende el reloj. */
 export async function iniciarAgenda() {
-  await run(
-    "UPDATE posts SET estado = 'fallido', intento_en = NULL, error = 'La app se cerró mientras publicaba. Revisa en la red si el post salió antes de reintentar.' WHERE intento_en IS NOT NULL AND estado = 'aprobado'",
-  );
+  await cerrarIntentosViejos();
   if (g.__marketorAgenda) clearInterval(g.__marketorAgenda);
   g.__marketorAgenda = setInterval(() => void tick().catch(() => {}), 60_000);
   g.__marketorAgenda.unref?.();

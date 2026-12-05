@@ -1,8 +1,11 @@
+import { exigirSesion } from "@/lib/sesion";
 import { connection } from "next/server";
 import { exportarTodo } from "@/lib/exportar";
 
 /** Descarga todos los datos: CSV por tabla, copia de la base y archivos. Sin secretos. */
 export async function GET() {
+  const negado = await exigirSesion();
+  if (negado) return negado;
   await connection();
   const fecha = new Date().toISOString().slice(0, 10);
   return new Response(new Uint8Array(await exportarTodo()), {

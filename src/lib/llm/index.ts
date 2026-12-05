@@ -21,7 +21,7 @@ const PRICES: Record<string, [number, number]> = {
   "claude-haiku-5-5": [0.1, 0.5],
 };
 
-export const modelFor = (tier: Tier): string => readSettings().modelos[tier];
+export const modelFor = async (tier: Tier): Promise<string> => (await readSettings()).modelos[tier];
 
 async function client(): Promise<Anthropic> {
   const apiKey = await getSecret("anthropic_api_key");
@@ -66,7 +66,7 @@ export type Hallazgo = { url: string; titulo: string; fecha: string | null };
  */
 export async function buscarEnWeb(opts: { tier: Tier; system: string; prompt: string; paso: string; maxBusquedas?: number }): Promise<{ texto: string; paginas: Hallazgo[]; busquedas: number }> {
   const c = await client();
-  const model = modelFor(opts.tier);
+  const model = await modelFor(opts.tier);
   const t0 = Date.now();
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: opts.prompt }];
   const paginas = new Map<string, Hallazgo>();
@@ -113,7 +113,7 @@ export async function extract<S extends z.ZodType>(opts: {
   maxTokens?: number;
 }): Promise<z.infer<S>> {
   const c = await client();
-  const model = modelFor(opts.tier);
+  const model = await modelFor(opts.tier);
   const t0 = Date.now();
   const content: Anthropic.ContentBlockParam[] = [
     ...(opts.imagenes ?? []).map((i): Anthropic.ContentBlockParam => ({ type: "image", source: { type: "base64", media_type: i.tipo, data: i.base64 } })),

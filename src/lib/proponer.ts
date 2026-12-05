@@ -5,6 +5,7 @@ import { buscarEnWeb, extract } from "./llm";
 import { recientes, rssDe, urlPublica } from "./fuentes";
 import { leerDoc, type Brand, type Red } from "./marca";
 import { esperarPosts, generarPosts } from "./generar";
+import type { Autor } from "./sesion";
 
 /**
  * Propone topics. Siempre busca fuera (Claude con búsqueda web) y cruza lo que encuentra con lo más
@@ -137,7 +138,7 @@ export async function proponerTopics(b: Brand, cuantos = 3): Promise<{ topics: n
  */
 export type Plan = { redes: Red[]; fecha?: string; hora?: string };
 
-export async function proponerPosts(b: Brand, plan: Plan[], quien: string, propuestaId?: number, gol = false): Promise<{ posts: number; fallidos: number; topicsNuevos: number; sinTopic: number }> {
+export async function proponerPosts(b: Brand, plan: Plan[], quien: Autor, propuestaId?: number, gol = false): Promise<{ posts: number; fallidos: number; topicsNuevos: number; sinTopic: number }> {
   const sinUsar = async () =>
     // Un topic con un post vivo ya se usó, aunque siga marcado como nuevo (pasa si su post falló y luego se recuperó).
     await all<{ id: number }>("SELECT id FROM topics t WHERE brand_id = ? AND estado = 'nuevo' AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.topic_id = t.id AND p.estado <> 'fallido') ORDER BY id DESC LIMIT ?", b.id, plan.length);
