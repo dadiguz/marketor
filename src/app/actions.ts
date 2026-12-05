@@ -763,7 +763,14 @@ export async function aplicarPropuesta(slug: string, id: number, cual: string): 
     refresh();
     if (!r.aplicadas) return { error: "Esa propuesta ya no se puede aplicar. Revisa de nuevo para obtener propuestas al día." };
     await registrar("propuesta_aplicada", `${id}:${cual}`);
-    return { ok: true, message: `${r.aplicadas === 1 ? "Propuesta aplicada" : `${r.aplicadas} propuestas aplicadas`}.${r.sinFoto ? ` No se encontró foto para ${r.sinFoto} lámina(s).` : ""} Revisa de nuevo para actualizar la calificación.` };
+    // Segunda revisión con el post ya cambiado: la calificación y las propuestas quedan al día solas.
+    const quien = await sesion();
+    await lanzar({ brandId: b.id, usuarioId: quien.id, titulo: `Segunda revisión: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
+      const rev = await revisar(b, id, false);
+      if (rev.error) throw new Error(rev.error);
+      return { mensaje: nuevaNota(rev).trim(), enlace: `/marcas/${b.slug}/posts/${id}` };
+    }).catch(() => {});
+    return { ok: true, message: `${r.aplicadas === 1 ? "Propuesta aplicada" : `${r.aplicadas} propuestas aplicadas`}.${r.sinFoto ? ` No se encontró foto para ${r.sinFoto} lámina(s).` : ""} Claude vuelve a revisar el post.` };
   } catch (e) {
     return fallo(e);
   }
@@ -794,7 +801,9 @@ export async function corregirLaminaDe(slug: string, id: number, n: number, _: F
     await lanzar({ brandId: b.id, usuarioId: (await sesion()).id, titulo: `Corregir lámina ${n}: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
       const r = await corregirLamina(b, id, n, comentario);
       await auditar(quien, "lamina_corregida", `${id}:${n}`);
-      return { mensaje: `${r.queCambio}${r.sinFoto ? " No se encontró foto; prueba pidiendo otra." : ""}`, enlace: `/marcas/${b.slug}/posts/${id}` };
+      // Segunda revisión: la calificación se pone al día con la lámina nueva (solo propone, no cambia nada).
+      const rev = await revisar(b, id, false);
+      return { mensaje: `${r.queCambio}${r.sinFoto ? " No se encontró foto; prueba pidiendo otra." : ""}${nuevaNota(rev)}`, enlace: `/marcas/${b.slug}/posts/${id}` };
     });
     return { ok: true, message: `Corrigiendo la lámina ${n}. Puedes seguir en otra pantalla; el aviso de abajo te dice cuando termine.` };
   } catch (e) {
@@ -840,13 +849,20 @@ export async function meterGol(slug: string, id: number, gol: boolean): Promise<
     await lanzar({ brandId: b.id, usuarioId: (await sesion()).id, titulo: `${gol ? "Meter gol" : "Quitar el gol"}: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
       const que = await cambiarGol(b, id, gol);
       await auditar(quien, gol ? "gol_metido" : "gol_quitado", String(id));
-      return { mensaje: que, enlace: `/marcas/${b.slug}/posts/${id}` };
+      const rev = await revisar(b, id, false);
+      return { mensaje: `${que}${nuevaNota(rev)}`, enlace: `/marcas/${b.slug}/posts/${id}` };
     });
     return { ok: true, message: `${gol ? "Metiendo gol" : "Quitando el gol"}. Puedes seguir en otra pantalla; el aviso de abajo te dice cuando termine.` };
   } catch (e) {
     return fallo(e);
   }
 }
+
+/* ---------- Segunda revisión ---------- */
+
+/** Calificación en palabras para el aviso: "Nueva calificación: 8/10, 2 observación(es)." */
+const nuevaNota = (r: { calificacion: number; observaciones: unknown[]; error?: string }) =>
+  r.error ? " La revisión de calidad no se pudo hacer." : ` Nueva calificación: ${r.calificacion}/10${r.observaciones.length ? `, ${r.observaciones.length} observación(es)` : ", sin observaciones"}.`;
 
 /* ---------- Anuncios ---------- */
 
@@ -869,7 +885,8 @@ export async function corregirVarianteDe(slug: string, id: number, orden: number
     await lanzar({ brandId: b.id, usuarioId: quien.id, titulo: `Corregir variante ${orden}: ${ad.nombre.slice(0, 40)}`, clave: `ad:${id}` }, async () => {
       const que = await corregirVariante(b, id, orden, comentario);
       await auditar(quien, "ad_corregido", `${id}:${orden}`);
-      return { mensaje: que, enlace: `/marcas/${b.slug}/ads/${id}?v=${orden}` };
+      const rev = await revisarVariante(b, id, orden, false);
+      return { mensaje: `${que}${nuevaNota(rev)}`, enlace: `/marcas/${b.slug}/ads/${id}?v=${orden}` };
     });
     return { ok: true, message: "Corrigiendo la variante. El aviso de abajo te dice cuando termine." };
   } catch (e) {

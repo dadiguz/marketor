@@ -99,7 +99,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
           ) : (
             <>
               <p className="mt-2 text-sm">{rev.resumen}{rev.corregidas > 0 ? ` Al generarlo se aplicaron solas ${rev.corregidas} corrección(es).` : ""}</p>
-              {rev.desactualizada && <p className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">La calificación es de antes de aplicar cambios. Usa “Revisar de nuevo” para actualizarla.</p>}
+              {rev.desactualizada && <p className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">La calificación es de antes de aplicar cambios; Claude lo está revisando de nuevo y se actualiza sola.</p>}
               {rev.observaciones.length > 0 && !rev.desactualizada && (
                 <details className="mt-3 text-sm" open={propuestas.length === 0}>
                 <summary className="cursor-pointer text-ink-2 hover:text-ink">Ver {rev.observaciones.length} observación{rev.observaciones.length === 1 ? "" : "es"}</summary>
