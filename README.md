@@ -6,29 +6,25 @@ The interface is in Spanish. Everything runs on your computer. Your brand, your 
 
 ## What you need
 
-- Node.js 22.13 or newer
-- Google Chrome (it turns the post templates into images)
-- A Claude API key (from console.anthropic.com), for drafting posts and reading reference screenshots
+- Node.js 22.13 or newer, and Docker (for Postgres)
+- Google Chrome or Chromium (it turns the post templates into images; the Docker image brings its own)
+- A Claude API key (from console.anthropic.com)
+- A Google OAuth client for sign-in (only accounts of `ALLOWED_EMAIL_DOMAIN` can enter)
 
-## Setup
+## Run it locally
 
 ```bash
 npm install
+docker compose up -d db
+cp .env.example .env.local   # fill AUTH_SECRET and APP_SECRET; ALLOW_DEV_LOGIN=true for a test login
 npm run dev
 ```
 
-Open http://127.0.0.1:4331 and:
+Open http://127.0.0.1:4331, sign in, then **Ajustes → API key de Claude**.
 
-1. **Ajustes → API key de Claude**: paste your key. It is checked and saved in your system keychain.
-2. **Inicio → Importar una marca**: import a brand package, or create a brand and fill it in.
+## Deploy (Dokploy or any Docker host)
 
-## Keep it running (Mac)
-
-```bash
-npm run servicio -- instalar
-```
-
-After `git pull`, run `npm run servicio -- actualizar`. Other commands: `estado`, `logs`, `reiniciar`, `desinstalar`. On Windows or Linux use `npm run build && npm start`.
+The `Dockerfile` builds the app with Chromium and fonts. It needs Postgres (`DATABASE_URL`) and a volume at `/data` for brand files and post images. Step-by-step guide in Spanish: [docs/dokploy.md](docs/dokploy.md).
 
 ## Brands
 
@@ -71,4 +67,4 @@ The repo ships with no brands. A brand is a package: a `.zip` with
 
 ## Where your data lives
 
-Outside the repo, in `~/.marketor` (Mac/Linux) or `%APPDATA%\Marketor` (Windows): the database, the brand files and the post images. The Claude key and the network tokens are stored in the system keychain. **Ajustes → Exportar todo** downloads everything except keys and tokens as one `.zip`, and **Importar todo** restores it on another machine.
+The database is Postgres. Files (logos, photos, references, post images, stock photos) live in `MARKETOR_HOME` (`/data` in Docker, `~/.marketor` by default). Settings and secrets are stored in the database; secrets are encrypted with `APP_SECRET`, and environment variables such as `ANTHROPIC_API_KEY` take precedence. **Ajustes → Exportar todo** downloads the data and files (never secrets) as one `.zip`, and **Importar todo** restores it; it also accepts the `.zip` exported by the old desktop version (SQLite).
