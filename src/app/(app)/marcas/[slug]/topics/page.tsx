@@ -4,7 +4,7 @@ import { marcaDe } from "@/lib/queries";
 import { all } from "@/lib/db";
 import { REDES, redesDe, TIPOS } from "@/lib/marca";
 import { DAILYDEV, POR_LECTURA, X_USD_POR_POST } from "@/lib/fuentes";
-import { PageTitle, Section, Empty, Badge, Fold } from "@/components/ui";
+import { PageTitle, Section, Empty, Badge, Fold, Esqueleto } from "@/components/ui";
 import { ActionButton } from "@/components/client";
 import { estadoTopic, leerFuentesAhora, leerGratis as leerTodas, quitarFuente } from "@/app/actions";
 import { MAX_PROPUESTAS } from "@/lib/proponer";
@@ -123,7 +123,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
 
 export default function Page(props: PageProps<"/marcas/[slug]/topics">) {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+    <Suspense fallback={<Esqueleto />}>
       <Contenido {...props} />
     </Suspense>
   );

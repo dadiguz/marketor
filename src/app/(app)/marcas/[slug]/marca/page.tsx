@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
 import { archivosDe, IDIOMAS, leerDoc, REDES } from "@/lib/marca";
-import { PageTitle, Section, Badge, Fold } from "@/components/ui";
+import { PageTitle, Section, Badge, Fold, Esqueleto } from "@/components/ui";
 import { conexionDe, listarCuentas } from "@/lib/meta";
 import { hayAlmacen } from "@/lib/almacen";
 import { ActionButton, Subir } from "@/components/client";
@@ -131,7 +131,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
 
 export default function Page(props: PageProps<"/marcas/[slug]/marca">) {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+    <Suspense fallback={<Esqueleto />}>
       <Contenido {...props} />
     </Suspense>
   );

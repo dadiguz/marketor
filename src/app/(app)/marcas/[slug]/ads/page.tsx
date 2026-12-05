@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
 import { formatosPara, imagenAd, listarAds, OBJETIVOS, PLATAFORMAS, plataformasDe } from "@/lib/ads";
-import { PageTitle, Section, Empty, Badge } from "@/components/ui";
+import { PageTitle, Section, Empty, Badge, Esqueleto } from "@/components/ui";
 import { Avatar } from "@/components/persona";
 import { AutoRefresh } from "@/components/client";
 import { NuevoAd } from "./nuevo";
@@ -59,7 +59,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/ads">) {
 
 export default function Page(props: PageProps<"/marcas/[slug]/ads">) {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+    <Suspense fallback={<Esqueleto />}>
       <Contenido {...props} />
     </Suspense>
   );

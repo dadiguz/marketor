@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { listarCuentas } from "@/lib/meta";
-import { PageTitle, Section, Empty, Badge } from "@/components/ui";
+import { PageTitle, Section, Empty, Badge, Esqueleto } from "@/components/ui";
 import { ActionButton } from "@/components/client";
 import { Persona } from "@/components/persona";
 import { ConectarCuentaForm } from "@/components/cuentas";
@@ -50,7 +50,7 @@ async function Contenido() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+    <Suspense fallback={<Esqueleto />}>
       <Contenido />
     </Suspense>
   );

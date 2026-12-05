@@ -4,7 +4,7 @@ import { readSettings } from "@/lib/profile";
 import { dondeSecreto, getSecret, mask } from "@/lib/secrets";
 import { all } from "@/lib/db";
 import { dominioPublico } from "@/lib/almacen";
-import { PageTitle, Section, Badge, Fold } from "@/components/ui";
+import { PageTitle, Section, Badge, Fold, Esqueleto } from "@/components/ui";
 import { Info } from "@/components/info";
 import { Avatar } from "@/components/persona";
 import { PexelsForm, ApiKeyForm, BlobForm, DatosButtons, SourceTokenForm } from "./forms";
@@ -125,7 +125,7 @@ async function AjustesContent() {
 
 export default function Ajustes() {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+    <Suspense fallback={<Esqueleto />}>
       <AjustesContent />
     </Suspense>
   );

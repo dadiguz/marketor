@@ -2,11 +2,11 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
-import { copyDe, CTAS_LINKEDIN, CTAS_META, disenoDe, ESTILOS, FORMATOS, formatosPara, getAd, imagenAd, LIMITES, OBJETIVOS, PLATAFORMAS, plataformasDe, variantesDe } from "@/lib/ads";
-import { Badge } from "@/components/ui";
+import { copyDe, revisionAdDe, CTAS_LINKEDIN, CTAS_META, disenoDe, ESTILOS, FORMATOS, formatosPara, getAd, imagenAd, LIMITES, OBJETIVOS, PLATAFORMAS, plataformasDe, variantesDe } from "@/lib/ads";
+import { Badge, Esqueleto } from "@/components/ui";
 import { Persona } from "@/components/persona";
 import { ActionButton, AutoRefresh } from "@/components/client";
-import { aprobarAd, corregirVarianteDe, eliminarAd, guardarCopyAd, regenerarAd } from "@/app/actions";
+import { aprobarAd, corregirVarianteDe, eliminarAd, guardarCopyAd, regenerarAd, revisarVarianteDe } from "@/app/actions";
 import { CorregirForm, TextosForm } from "./forms";
 
 const ESTADO = { generando: ["Generando", "accent"], borrador: ["Borrador", "warn"], aprobado: ["Aprobado", "ok"], fallido: ["Falló", "bad"] } as const;
@@ -56,6 +56,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
             {variantes.map((x) => (
               <Link key={x.orden} href={`${base}/${ad.id}?v=${x.orden}`} aria-current={x.orden === v.orden ? "page" : undefined} className={`btn btn-sm ${x.orden === v.orden ? "border-ink bg-ink text-white hover:bg-ink" : ""}`}>
                 Variante {x.orden}{x.angulo ? ` · ${x.angulo}` : ""}
+                {revisionAdDe(x)?.calificacion ? <span className="ml-1.5 opacity-70">· {revisionAdDe(x)?.calificacion}/10</span> : null}
               </Link>
             ))}
           </nav>
@@ -75,6 +76,34 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
               <p className="mt-3 text-xs text-ink-3">Estilo: {ESTILOS[disenoDe(v).estilo]}</p>
             </div>
             <div className="space-y-8">
+              {(() => {
+                const rev = revisionAdDe(v);
+                return (
+                  <div className="card p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="mr-auto text-sm font-medium uppercase tracking-wider text-ink-2">Calidad</h2>
+                      {rev && !rev.error && <Badge tone={rev.calificacion >= 8 ? "ok" : rev.calificacion >= 6 ? "warn" : "bad"}>{rev.calificacion} de 10</Badge>}
+                      {ad.estado !== "generando" && <ActionButton action={revisarVarianteDe.bind(null, b.slug, ad.id, v.orden)} className="btn btn-sm" pendingLabel="Enviando…">{rev ? "Revisar de nuevo" : "Revisar calidad"}</ActionButton>}
+                    </div>
+                    {rev?.error ? (
+                      <p className="mt-2 text-sm text-bad">No se pudo revisar: {rev.error}</p>
+                    ) : rev ? (
+                      <>
+                        <p className="mt-2 text-sm">{rev.resumen}{rev.corregida ? " Se corrigió sola una vez." : ""}</p>
+                        {rev.observaciones.length > 0 && (
+                          <ul className="mt-2 space-y-1.5 text-sm">
+                            {rev.observaciones.map((o, i) => (
+                              <li key={i} className="flex items-start gap-2"><Badge tone={o.gravedad === "grave" ? "bad" : "warn"}>{o.gravedad === "grave" ? "Grave" : "Menor"}</Badge><span>{o.texto}</span></li>
+                            ))}
+                          </ul>
+                        )}
+                      </>
+                    ) : (
+                      <p className="mt-2 text-sm text-ink-2">Sin revisar.</p>
+                    )}
+                  </div>
+                );
+              })()}
               {editable && (
                 <div className="card p-4">
                   <CorregirForm action={corregirVarianteDe.bind(null, b.slug, ad.id, v.orden)} />
@@ -110,7 +139,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
 
 export default function Page(props: PageProps<"/marcas/[slug]/ads/[id]">) {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+    <Suspense fallback={<Esqueleto />}>
       <Contenido {...props} />
     </Suspense>
   );

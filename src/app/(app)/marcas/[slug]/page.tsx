@@ -6,7 +6,7 @@ import { listarPosts, huecos } from "@/lib/posts";
 import { hoy, fechaLarga } from "@/lib/fechas";
 import { getSecret } from "@/lib/secrets";
 import { get } from "@/lib/db";
-import { PageTitle, Section, Empty, RedChip } from "@/components/ui";
+import { PageTitle, Section, Empty, RedChip, Esqueleto } from "@/components/ui";
 import { ActionButton, AutoRefresh } from "@/components/client";
 import { PostCard } from "@/components/post-card";
 import { cambiarEstado, publicarAhora } from "@/app/actions";
@@ -116,7 +116,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]">) {
 
 export default function Page(props: PageProps<"/marcas/[slug]">) {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+    <Suspense fallback={<Esqueleto />}>
       <Contenido {...props} />
     </Suspense>
   );

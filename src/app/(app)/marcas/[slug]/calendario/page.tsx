@@ -6,7 +6,7 @@ import { estadoDe, listarPosts, postsEntre } from "@/lib/posts";
 import { huecosSemana, postsDePropuesta, propuestaAbierta, semanas } from "@/lib/propuestas";
 import { redesDe, REDES } from "@/lib/marca";
 import { deIso, diaIso, fechaLarga, hoy, iso, nombreMes, sumar } from "@/lib/fechas";
-import { PageTitle, Section, RED_COLOR } from "@/components/ui";
+import { PageTitle, Section, RED_COLOR, Esqueleto } from "@/components/ui";
 import { AutoRefresh } from "@/components/client";
 import { SemanaForm } from "./forms";
 import { Pestanas } from "./pestanas";
@@ -110,7 +110,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
 
 export default function Page(props: PageProps<"/marcas/[slug]/calendario">) {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+    <Suspense fallback={<Esqueleto />}>
       <Contenido {...props} />
     </Suspense>
   );

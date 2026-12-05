@@ -8,7 +8,7 @@ import { archivosDe, IDIOMAS, TIPOS } from "@/lib/marca";
 import { CON_FOTO, disenoDe, FONDOS, MAX_LAMINAS, TIPOS_LAMINA } from "@/lib/plantillas";
 import { creditos } from "@/lib/stock";
 import { fechaLarga } from "@/lib/fechas";
-import { Badge, RedChip } from "@/components/ui";
+import { Badge, RedChip, Esqueleto } from "@/components/ui";
 import { Persona } from "@/components/persona";
 import { ActionButton, AutoRefresh, CopyButton, Visor } from "@/components/client";
 import { miniatura } from "@/components/post-card";
@@ -247,7 +247,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
 
 export default function Page(props: PageProps<"/marcas/[slug]/posts/[id]">) {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+    <Suspense fallback={<Esqueleto />}>
       <Contenido {...props} />
     </Suspense>
   );

@@ -19,7 +19,7 @@ import { analizarPendientes, borrarRef } from "@/lib/referencias";
 import { esperarPosts, generarPosts } from "@/lib/generar";
 import { MAX_PROPUESTAS, proponerPosts, proponerTopics as proponer } from "@/lib/proponer";
 import { lanzar } from "@/lib/tareas";
-import { borrarAd, CopyAd, corregirVariante, generarAd, getAd } from "@/lib/ads";
+import { borrarAd, CopyAd, corregirVariante, generarAd, getAd, revisarVariante } from "@/lib/ads";
 import { aceptarPropuesta, crearPropuesta, descartarPropuesta as descartarPropuestaSemana, huecosSemana, postsDePropuesta, propuestaAbierta, quitarDePropuesta, semanas, type Propuesta } from "@/lib/propuestas";
 import { borrarPost, getPost, renderizar, siguienteHueco } from "@/lib/posts";
 import { DisenoSchema, disenoDe } from "@/lib/plantillas";
@@ -892,6 +892,24 @@ export async function guardarCopyAd(slug: string, id: number, orden: number, _: 
     await registrar("ad_textos", `${id}:${orden}`);
     refresh();
     return { ok: true, message: "Textos guardados." };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/** Revisa la calidad de una variante (solo propone; no cambia nada). */
+export async function revisarVarianteDe(slug: string, id: number, orden: number): Promise<FormState> {
+  await sesion();
+  try {
+    const { b, ad } = await adDeMarca(slug, id);
+    if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
+    const quien = await sesion();
+    await lanzar({ brandId: b.id, usuarioId: quien.id, titulo: `Revisar variante ${orden}: ${ad.nombre.slice(0, 40)}`, clave: `ad:${id}` }, async () => {
+      const r = await revisarVariante(b, id, orden, false);
+      if (r.error) throw new Error(r.error);
+      return { mensaje: `Calificación ${r.calificacion}/10. ${r.observaciones.length ? `${r.observaciones.length} observación(es).` : "Sin observaciones."}`, enlace: `/marcas/${b.slug}/ads/${id}?v=${orden}` };
+    });
+    return { ok: true, message: "Revisando la variante. El aviso de abajo te dice cuando termine." };
   } catch (e) {
     return fallo(e);
   }

@@ -3,7 +3,7 @@ import { io } from "next/cache";
 import Link from "next/link";
 import { sidebarBrands } from "@/lib/queries";
 import { listarCuentas } from "@/lib/meta";
-import { PageTitle, Empty, Section } from "@/components/ui";
+import { PageTitle, Empty, Section, Esqueleto } from "@/components/ui";
 import { ImportarMarcaForm, NuevaMarcaForm } from "./home-forms";
 
 async function HomeContent() {
@@ -52,7 +52,7 @@ async function HomeContent() {
 
 export default function Home() {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+    <Suspense fallback={<Esqueleto />}>
       <HomeContent />
     </Suspense>
   );

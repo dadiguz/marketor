@@ -112,7 +112,7 @@ const tamTitular = (t: string, u: number, f: Formato) => {
 export function renderAdHtml(b: Brand, adId: number, d: DisenoAd, f: Formato): string {
   const { ancho: W, alto: H } = FORMATOS[f];
   // En el horizontal el lado corto es bajo: se escala un poco más para que el texto no se pierda.
-  const u = (Math.min(W, H) / 100) * (f === "horizontal" ? 1.4 : 1);
+  const u = (Math.min(W, H) / 100) * (f === "horizontal" ? 1.4 : f === "historia" ? 1.15 : 1);
   const c = coloresDe(b);
   const t = tipografias(b);
   const lg = logos(b);
@@ -314,6 +314,8 @@ export async function generarAd(b: Brand, adId: number, cuantas: number): Promis
       await insert("INSERT INTO ad_variantes (ad_id, orden, angulo, diseno_json, copy_json) VALUES (?, ?, ?, ?, ?)", adId, i + 1, angulo, JSON.stringify(listo), JSON.stringify(copy));
       await dibujarVariante(b, ad, { orden: i + 1, diseno_json: JSON.stringify(listo) });
     }
+    // Revisión de calidad: corrige lo grave que tiene arreglo y deja anotado lo demás. Si falla, sigue.
+    for (const [i] of variantes.slice(0, cuantas).entries()) await revisarVariante(b, adId, i + 1).catch(() => {});
     await run("UPDATE ads SET estado = 'borrador', error = NULL, actualizado_en = datetime('now') WHERE id = ?", adId);
     return variantes.length;
   } catch (e) {
@@ -351,7 +353,7 @@ export async function corregirVariante(b: Brand, adId: number, orden: number, co
   // Si la foto sigue siendo de banco y no pidieron cambiarla, se conserva la que ya estaba.
   const previo = disenoDe(v);
   const listo = diseno.foto === "buscar" && previo.foto.startsWith("stock:") && diseno.busqueda === previo.busqueda ? { ...diseno, foto: previo.foto } : await conFoto(diseno, adId * 10 + orden + Date.now() % 97);
-  await run("UPDATE ad_variantes SET angulo = ?, diseno_json = ?, copy_json = ?, actualizado_en = datetime('now') WHERE id = ?", angulo, JSON.stringify(listo), JSON.stringify(copy), v.id);
+  await run("UPDATE ad_variantes SET angulo = ?, diseno_json = ?, copy_json = ?, revision_json = NULL, actualizado_en = datetime('now') WHERE id = ?", angulo, JSON.stringify(listo), JSON.stringify(copy), v.id);
   await dibujarVariante(b, ad, { orden, diseno_json: JSON.stringify(listo) });
   await run("UPDATE ads SET actualizado_en = datetime('now') WHERE id = ?", adId);
   return r.que_cambio;
@@ -422,4 +424,85 @@ export async function crearAd(b: Brand, datos: { nombre: string; brief: string; 
 export function borrarAd(id: number) {
   fs.rmSync(carpetaAd(id), { recursive: true, force: true });
   return run("DELETE FROM ads WHERE id = ?", id);
+}
+
+/* ---------- Revisión de calidad ---------- */
+
+export type RevisionAd = { calificacion: number; resumen: string; observaciones: { gravedad: "menor" | "grave"; texto: string }[]; corregida: boolean; fecha: string; error?: string };
+export const revisionAdDe = (v: Pick<Variante, "revision_json">) => json<RevisionAd | null>(v.revision_json, null);
+
+const DictamenAd = z.object({
+  calificacion: z.number().describe("Del 1 al 10: qué tan lista está la variante para salir en una campaña"),
+  resumen: z.string().describe("Una frase con el veredicto"),
+  observaciones: z.array(z.object({ gravedad: z.enum(["menor", "grave"]), texto: z.string().describe("Un problema concreto, en una frase") })),
+  titular_corregido: z.string().describe("Solo si el titular de la imagen no se lee, no cabe, tiene una errata o promete algo que no se puede: el titular corregido, máx. 45 caracteres, con *asteriscos*. Vacío si está bien."),
+  apoyo_corregido: z.string().describe("Igual para la frase de apoyo de la imagen. Vacío si está bien."),
+  nueva_busqueda: z.string().describe("Solo si la foto no va con el anuncio o trae texto legible: 2 a 4 palabras EN INGLÉS para buscar otra. Vacío si está bien o no hay foto de banco."),
+});
+
+const CRITERIOS_ADS = [
+  "Revisa cada imagen como la vería alguien que hace scroll:",
+  "1. Se lee en un segundo: titular corto, buen contraste, nada cortado ni encimado, el botón visible.",
+  "2. Marca: el logo se ve completo.",
+  "3. En la historia (1080×1920), arriba y abajo quedan libres: ningún texto en el 13% superior ni en el 20% inferior.",
+  "4. En el horizontal (1200×628) el texto se lee aunque la imagen se vea chica.",
+  "5. La foto tiene que ver con lo que se anuncia y no trae texto legible que distraiga.",
+  "6. Textos: sin erratas, sin cifras, precios, plazos, clientes ni garantías que no estén en el brief; el botón va con el objetivo.",
+  "'grave' es lo que impediría usar el anuncio. 'menor' es mejorable.",
+].join("\n");
+
+/** Revisa una variante mirando sus imágenes; si hay algo grave que se arregla solo, lo corrige una vez. */
+export async function revisarVariante(b: Brand, adId: number, orden: number, corregir = true): Promise<RevisionAd> {
+  const ad = await getAd(adId);
+  const v = (await variantesDe(adId)).find((x) => x.orden === orden);
+  if (!ad || !v) throw new Error("Esa variante ya no existe.");
+  const formatos = formatosPara(plataformasDe(ad));
+  const doc = await leerDoc(b);
+  const ver = async (dis: DisenoAd) => {
+    const imagenes: Imagen[] = [];
+    for (const f of formatos) {
+      const ruta = path.join(carpetaAd(adId), `v${orden}`, `${f}.jpg`);
+      if (fs.existsSync(ruta)) imagenes.push({ tipo: "image/jpeg", base64: (await sharp(ruta).resize({ width: 640, height: 640, fit: "inside" }).jpeg({ quality: 78 }).toBuffer()).toString("base64") });
+    }
+    return extract({
+      tier: "medio",
+      paso: "ad_revisar",
+      maxTokens: 3000,
+      imagenes,
+      schema: DictamenAd,
+      system: [`Revisas la calidad de los anuncios de ${doc.nombre} antes de que salgan en una campaña. Eres exigente y concreto.`, doc.no.length ? `La marca nunca debe afirmar:\n${doc.no.map((x) => `- ${x}`).join("\n")}` : "", CRITERIOS_ADS, "Responde en español."].filter(Boolean).join("\n\n"),
+      prompt: [
+        `Imágenes de la variante, en este orden: ${formatos.map((f) => FORMATOS[f].nombre).join(", ")}.`,
+        `Qué se anuncia: ${ad.brief}${ad.oferta ? `\nOferta: ${ad.oferta}` : ""}\nObjetivo: ${OBJETIVOS[ad.objetivo]}`,
+        `Diseño: ${JSON.stringify(dis)}`,
+        `Textos por plataforma: ${v.copy_json}`,
+      ].join("\n\n"),
+    });
+  };
+  try {
+    let d = disenoDe(v);
+    let x = await ver(d);
+    let corregida = false;
+    if (corregir && x.observaciones.some((o) => o.gravedad === "grave") && (x.titular_corregido.trim() || x.apoyo_corregido.trim() || x.nueva_busqueda.trim())) {
+      const n: DisenoAd = { ...d };
+      if (x.titular_corregido.trim()) n.titular = corta(x.titular_corregido, 70);
+      if (x.apoyo_corregido.trim()) n.apoyo = corta(x.apoyo_corregido, 130);
+      if (x.nueva_busqueda.trim() && !n.foto.startsWith("base:") && n.estilo !== "solo_texto") {
+        n.foto = "buscar";
+        n.busqueda = corta(x.nueva_busqueda, 80);
+      }
+      d = await conFoto(n, adId * 100 + orden + 7);
+      await run("UPDATE ad_variantes SET diseno_json = ?, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(d), v.id);
+      await dibujarVariante(b, ad, { orden, diseno_json: JSON.stringify(d) });
+      x = await ver(d);
+      corregida = true;
+    }
+    const r: RevisionAd = { calificacion: Math.max(1, Math.min(10, Math.round(x.calificacion))), resumen: x.resumen, observaciones: x.observaciones, corregida, fecha: new Date().toISOString() };
+    await run("UPDATE ad_variantes SET revision_json = ? WHERE id = ?", JSON.stringify(r), v.id);
+    return r;
+  } catch (e) {
+    const r: RevisionAd = { calificacion: 0, resumen: "", observaciones: [], corregida: false, fecha: new Date().toISOString(), error: e instanceof Error ? e.message : String(e) };
+    await run("UPDATE ad_variantes SET revision_json = ? WHERE id = ?", JSON.stringify(r), v.id);
+    return r;
+  }
 }

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
 import { leyendoRefs, listarRefs } from "@/lib/referencias";
-import { PageTitle, Section, Empty, Badge, RedChip } from "@/components/ui";
+import { PageTitle, Section, Empty, Badge, RedChip, Esqueleto } from "@/components/ui";
 import { ActionButton, AutoRefresh, Subir } from "@/components/client";
 import { leerReferencias, quitarReferencia } from "@/app/actions";
 
@@ -72,7 +72,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/referencias">) {
 
 export default function Page(props: PageProps<"/marcas/[slug]/referencias">) {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-3">Cargando…</p>}>
+    <Suspense fallback={<Esqueleto />}>
       <Contenido {...props} />
     </Suspense>
   );
