@@ -109,7 +109,7 @@ export const cuantas = (d: Diseno) => d.laminas.length;
 const PESOS: [RegExp, number][] = [[/extrabold|black|heavy/i, 800], [/semibold|demi/i, 600], [/bold/i, 700], [/medium/i, 500], [/light/i, 300], [/regular|normal|book/i, 400]];
 const familia = (archivo: string) => archivo.replace(/\.[a-z0-9]+$/i, "").split(/[-_]/)[0].replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 
-function tipografias(b: Brand): { css: string; enlace: string; titulos: string; texto: string } {
+export function tipografias(b: Brand): { css: string; enlace: string; titulos: string; texto: string } {
   const dir = carpetaMarca(b.slug, "fuentes");
   const caras = archivosDe(b.slug, "fuentes").map((f) => {
     const peso = PESOS.find(([re]) => re.test(f))?.[1];
@@ -128,7 +128,7 @@ function tipografias(b: Brand): { css: string; enlace: string; titulos: string; 
 }
 
 /** logo.* (para fondo oscuro), logo-claro.* (para fondo claro) e isotipo.*; lo que falte se sustituye por el nombre. */
-function logos(b: Brand) {
+export function logos(b: Brand) {
   const dir = carpetaMarca(b.slug, "logos");
   const fs_ = archivosDe(b.slug, "logos");
   const url = (base: string) => {
@@ -243,7 +243,7 @@ function fotoDe(b: Brand, l: Lamina): string | null {
 
 /* ---------- HTML ---------- */
 
-const resaltar = (s: string) => esc(s).replace(/\*([^*]+)\*/g, "<mark>$1</mark>");
+export const resaltar = (s: string) => esc(s).replace(/\*([^*]+)\*/g, "<mark>$1</mark>");
 const tam = (s: string, escala = 1) => {
   const n = s.replace(/\*/g, "").length;
   return Math.round((n < 26 ? 122 : n < 44 ? 104 : n < 70 ? 88 : n < 110 ? 74 : 62) * escala);
@@ -492,7 +492,7 @@ if (q.get("medir")) document.fonts.ready.then(() => {
 /* ---------- Chrome ---------- */
 
 /** Chrome o Chromium instalado (se puede fijar con MARKETOR_CHROME). */
-function chrome(): string {
+export function chrome(): string {
   const candidatos = [
     process.env.MARKETOR_CHROME,
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -512,7 +512,7 @@ function chrome(): string {
  * estorban: escriben la imagen pero no alcanzan a cerrar bien y devuelven error.
  */
 let cola: Promise<unknown> = Promise.resolve();
-function enFila<T>(fn: () => Promise<T>): Promise<T> {
+export function enFila<T>(fn: () => Promise<T>): Promise<T> {
   const r = cola.then(fn, fn);
   cola = r.catch(() => {});
   return r;
@@ -524,7 +524,7 @@ const tieneContenido = (f: string) => fs.existsSync(f) && fs.statSync(f).size > 
  * Corre Chrome para producir `salida`. Si Chrome escribió el archivo pero cerró mal (pasa cuando la
  * máquina está cargada), el archivo sirve y no se toma como error. Si no lo escribió, reintenta.
  */
-async function conChrome(bin: string, args: string[], salida: string, timeout: number): Promise<void> {
+export async function conChrome(bin: string, args: string[], salida: string, timeout: number): Promise<void> {
   let ultimo = "";
   for (let intento = 0; intento < 3; intento++) {
     const perfil = fs.mkdtempSync(path.join(os.tmpdir(), "marketor-chrome-"));
@@ -590,4 +590,32 @@ async function dibujar(postId: number, b: Brand, d: Diseno): Promise<number> {
     fs.rmSync(tmp, { recursive: true, force: true });
     throw e;
   }
+}
+
+/**
+ * Dibuja documentos HTML sueltos a JPEG con Chrome (en la misma fila que las láminas). Cada salida es
+ * un archivo HTML ya armado y el tamaño de la ventana; devuelve las que salieron.
+ */
+export function dibujarHtml(salidas: { html: string; ancho: number; alto: number; jpg: string }[]): Promise<number> {
+  return enFila(async () => {
+    const bin = chrome();
+    const base = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--allow-file-access-from-files", "--virtual-time-budget=6000"];
+    if (process.platform === "linux") base.push("--no-sandbox", "--disable-dev-shm-usage", "--font-render-hinting=none", "--no-zygote");
+    let n = 0;
+    for (const s of salidas) {
+      fs.mkdirSync(path.dirname(s.jpg), { recursive: true });
+      const html = s.jpg.replace(/\.jpg$/, ".html");
+      const png = s.jpg.replace(/\.jpg$/, ".png");
+      fs.writeFileSync(html, s.html);
+      try {
+        await conChrome(bin, [...base, "--force-device-scale-factor=1", `--window-size=${s.ancho},${s.alto}`, `--screenshot=${png}`, pathToFileURL(html).href], png, 60_000);
+        await sharp(png).resize(s.ancho, s.alto, { fit: "cover", position: "top" }).jpeg({ quality: 90, chromaSubsampling: "4:4:4" }).toFile(s.jpg);
+        n++;
+      } finally {
+        fs.rmSync(png, { force: true });
+        fs.rmSync(html, { force: true });
+      }
+    }
+    return n;
+  });
 }

@@ -19,6 +19,7 @@ import { analizarPendientes, borrarRef } from "@/lib/referencias";
 import { esperarPosts, generarPosts } from "@/lib/generar";
 import { MAX_PROPUESTAS, proponerPosts, proponerTopics as proponer } from "@/lib/proponer";
 import { lanzar } from "@/lib/tareas";
+import { borrarAd, CopyAd, corregirVariante, generarAd, getAd } from "@/lib/ads";
 import { aceptarPropuesta, crearPropuesta, descartarPropuesta as descartarPropuestaSemana, huecosSemana, postsDePropuesta, propuestaAbierta, quitarDePropuesta, semanas, type Propuesta } from "@/lib/propuestas";
 import { borrarPost, getPost, renderizar, siguienteHueco } from "@/lib/posts";
 import { DisenoSchema, disenoDe } from "@/lib/plantillas";
@@ -845,4 +846,94 @@ export async function meterGol(slug: string, id: number, gol: boolean): Promise<
   } catch (e) {
     return fallo(e);
   }
+}
+
+/* ---------- Anuncios ---------- */
+
+async function adDeMarca(slug: string, id: number) {
+  const b = await marca(slug);
+  const ad = await getAd(id);
+  if (!ad || ad.brand_id !== b.id) throw new Error("Anuncio no encontrado.");
+  return { b, ad };
+}
+
+/** Rehace una variante con el comentario de quien la revisa. */
+export async function corregirVarianteDe(slug: string, id: number, orden: number, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
+  try {
+    const { b, ad } = await adDeMarca(slug, id);
+    const comentario = texto(fd, "comentario").slice(0, 1000);
+    if (comentario.length < 3) return { error: "Escribe qué quieres que cambie." };
+    if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
+    const quien = await sesion();
+    await lanzar({ brandId: b.id, usuarioId: quien.id, titulo: `Corregir variante ${orden}: ${ad.nombre.slice(0, 40)}`, clave: `ad:${id}` }, async () => {
+      const que = await corregirVariante(b, id, orden, comentario);
+      await auditar(quien, "ad_corregido", `${id}:${orden}`);
+      return { mensaje: que, enlace: `/marcas/${b.slug}/ads/${id}?v=${orden}` };
+    });
+    return { ok: true, message: "Corrigiendo la variante. El aviso de abajo te dice cuando termine." };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/** Guarda los textos de una variante editados a mano. */
+export async function guardarCopyAd(slug: string, id: number, orden: number, _: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
+  try {
+    await adDeMarca(slug, id);
+    const lineas = (k: string) => texto(fd, k).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    const copy = CopyAd.parse({
+      meta: { texto_principal: texto(fd, "meta_texto"), titular: texto(fd, "meta_titular"), descripcion: texto(fd, "meta_descripcion"), cta: texto(fd, "meta_cta") || "Más información" },
+      linkedin: { texto: texto(fd, "li_texto"), titular: texto(fd, "li_titular"), descripcion: texto(fd, "li_descripcion"), cta: texto(fd, "li_cta") || "Más información" },
+      google: { titulares: lineas("g_titulares").slice(0, 15), titular_largo: texto(fd, "g_titular_largo"), descripciones: lineas("g_descripciones").slice(0, 5), nombre_empresa: texto(fd, "g_empresa") },
+    });
+    await run("UPDATE ad_variantes SET copy_json = ?, actualizado_en = datetime('now') WHERE ad_id = ? AND orden = ?", JSON.stringify(copy), id, orden);
+    await registrar("ad_textos", `${id}:${orden}`);
+    refresh();
+    return { ok: true, message: "Textos guardados." };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function aprobarAd(slug: string, id: number, aprobar: boolean): Promise<FormState> {
+  await sesion();
+  try {
+    await adDeMarca(slug, id);
+    const yo = await sesion();
+    if (aprobar) await run("UPDATE ads SET estado = 'aprobado', aprobado_por_id = ?, aprobado_en = datetime('now','localtime'), actualizado_en = datetime('now') WHERE id = ? AND estado = 'borrador'", yo.id, id);
+    else await run("UPDATE ads SET estado = 'borrador', aprobado_por_id = NULL, aprobado_en = NULL, actualizado_en = datetime('now') WHERE id = ?", id);
+    await registrar(aprobar ? "ad_aprobado" : "ad_borrador", String(id));
+    refresh();
+    return { ok: true, message: aprobar ? "Anuncio aprobado." : "Anuncio regresó a borrador." };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function regenerarAd(slug: string, id: number, cuantas: number): Promise<FormState> {
+  await sesion();
+  try {
+    const { b, ad } = await adDeMarca(slug, id);
+    if (!(await getSecret("anthropic_api_key"))) return { error: SIN_LLAVE };
+    const quien = await sesion();
+    await run("UPDATE ads SET estado = 'generando', error = NULL, aprobado_por_id = NULL, aprobado_en = NULL WHERE id = ?", id);
+    await lanzar({ brandId: b.id, usuarioId: quien.id, titulo: `Anuncio: ${ad.nombre.slice(0, 50)}`, clave: `ad:${id}` }, async () => {
+      const n = await generarAd(b, id, Math.max(1, Math.min(4, cuantas)));
+      return { mensaje: `${n} variante(s) nuevas.`, enlace: `/marcas/${b.slug}/ads/${id}` };
+    });
+    refresh();
+    return { ok: true, message: "Generando variantes nuevas." };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function eliminarAd(slug: string, id: number): Promise<FormState> {
+  await sesion();
+  const { b } = await adDeMarca(slug, id);
+  await borrarAd(id);
+  await registrar("ad_eliminado", String(id));
+  redirect(`/marcas/${b.slug}/ads`);
 }

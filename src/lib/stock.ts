@@ -155,3 +155,9 @@ export async function ponerFotos(d: Diseno, semilla: number): Promise<{ diseno: 
   }
   return { diseno: { ...d, laminas }, sinFoto };
 }
+
+/** Una foto de banco para una sola imagen (anuncios): "stock:<archivo>" o null. */
+export async function fotoDeBanco(busqueda: string, semilla: number, contexto = ""): Promise<string | null> {
+  const key = await getSecret("pexels_key");
+  return buscarFoto(key, busqueda, semilla, new Set(), contexto).catch(() => null);
+}

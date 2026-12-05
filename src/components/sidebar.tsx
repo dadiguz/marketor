@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import type { SidebarBrand } from "@/lib/queries";
 import { AppLogo } from "./logo";
 import { Avatar } from "./persona";
-import { CalendarDays, Check, Link2, LogOut, ChevronDown, House, Images, Lightbulb, ListChecks, Menu, Palette, Plus, Settings, SquarePen } from "lucide-react";
+import { CalendarDays, Check, Link2, LogOut, Megaphone, ChevronDown, House, Images, Lightbulb, ListChecks, Menu, Palette, Plus, Settings, SquarePen } from "lucide-react";
 
 const ic = { size: 18, strokeWidth: 1.6, "aria-hidden": true } as const;
 
@@ -162,6 +162,7 @@ export function Sidebar({ brands, usuario, salir }: { brands: SidebarBrand[]; us
           <Item href={`${base}/calendario`} icon={<CalendarDays {...ic} />} label="Calendario" active={starts(`${base}/calendario`)} onNavigate={cerrar} />
           <Item href={`${base}/posts`} icon={<SquarePen {...ic} />} label="Posts" active={starts(`${base}/posts`)} count={actual.borradores || undefined} tone={nuevo(1)} onNavigate={cerrar} />
           <Item href={`${base}/topics`} icon={<Lightbulb {...ic} />} label="Topics" active={starts(`${base}/topics`)} count={actual.topics || undefined} tone={nuevo(2)} onNavigate={cerrar} />
+          <Item href={`${base}/ads`} icon={<Megaphone {...ic} />} label="Anuncios" active={starts(`${base}/ads`)} onNavigate={cerrar} />
           <Item href={`${base}/referencias`} icon={<Images {...ic} />} label="Referencias" active={starts(`${base}/referencias`)} onNavigate={cerrar} />
           <Item href={`${base}/marca`} icon={<Palette {...ic} />} label="Marca y redes" active={starts(`${base}/marca`)} onNavigate={cerrar} />
         </nav>

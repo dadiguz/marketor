@@ -10,7 +10,7 @@ const TIPOS: Record<string, string> = {
   woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
 };
 /** Solo archivos de marca, de posts y fotos de banco; nunca la base, los ajustes ni los secretos. */
-const PERMITIDO = /^(marcas\/[a-z0-9-]+\/(logos|fotos|fuentes|referencias)\/[^/]+|posts\/\d+\/(\d+\.jpg|carrusel\.pdf)|stock\/[a-z0-9-]+\.jpg)$/;
+const PERMITIDO = /^(marcas\/[a-z0-9-]+\/(logos|fotos|fuentes|referencias)\/[^/]+|posts\/\d+\/(\d+\.jpg|carrusel\.pdf)|stock\/[a-z0-9-]+\.jpg|ads\/\d+\/(base\/\d+\.jpg|v\d+\/[a-z]+\.jpg))$/;
 
 const ANCHOS = new Set([160, 240, 480, 720]);
 

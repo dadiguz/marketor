@@ -55,6 +55,8 @@ The repo ships with no brands. A brand is a package: a `.zip` with
 - **Meter gol**: an optional switch per post. When it is on, the post text ties the topic to what the brand does with a line that starts with "En <brand>…", using only what the brand may claim about itself. Tick it when generating or proposing posts, or turn it on or off for an existing draft from the post page.
 - **Photo choice**: for each slide Claude looks at up to four candidate photos and picks the one that fits what the slide says.
 - **Fix one slide**: in a draft, every slide has a comment box and a **Corregir** button. Write what you want ("I don't like it, make another one with the same information", "another photo", "shorter title") and Claude redoes only that slide.
+- **Anuncios**: assets for paid campaigns (not published from here). Describe what to promote, the goal and the platforms, optionally upload up to three base images; Claude writes variants with different angles, each drawn as square 1080×1080, vertical 1080×1350, story 1080×1920 and landscape 1200×628 as the platforms need, with its text for Meta, LinkedIn and Google Display (with character counters). Fix a variant with a comment, edit the texts, approve, and download a package with the images, a `textos.csv` and a note on where each size goes.
+- **Cuentas**: Facebook pages (with their Instagram) are connected once and each brand picks one in **Marca y redes** or when it is created.
 - **Calendario**: each network has its posting days. New posts take the next free day.
 - **Pendientes**: what needs doing today, in order.
 
