@@ -1,68 +1,98 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { closeDb, get } from "./db";
-import { dataDir, dbPath } from "./paths";
-import { exportarTodo, NO_EXPORTAR } from "./exportar";
+import { all, get, run, tx, type SqlParam } from "./db";
+import { dataDir } from "./paths";
+import { columnas, exportarTodo, NO_EXPORTAR, tablasDeLaApp } from "./exportar";
 import { leerZip } from "./zip";
 
 /**
- * Importa un .zip hecho con "Exportar todo": reemplaza la base y los archivos de la carpeta de datos.
- * Antes guarda lo actual en <datos>/respaldos/. No toca secretos (la llave de Claude).
+ * Importa un .zip hecho con "Exportar todo": reemplaza los datos de la base y los archivos.
+ * Acepta el formato nuevo (datos.json) y el de la versión de escritorio (marketor.db, SQLite):
+ * así se pasa lo que había en la Mac al servidor. Antes guarda lo actual en <datos>/respaldos/.
+ * No toca secretos ni ajustes (tabla kv) ni las cuentas de usuario.
  */
-function validarBase(archivo: string) {
-  let d: DatabaseSync | null = null;
+// Orden de inserción: primero lo que otras tablas referencian.
+const ORDEN = ["usuarios", "brands", "brand_facts", "pillars", "networks", "sources", "topics", "refs", "cuentas", "brand_cuentas", "connections", "propuestas", "posts", "ads", "ad_variantes", "usage_log", "audit_log"];
+const NO_REEMPLAZAR = new Set(["usuarios"]);
+
+type Tablas = Record<string, Record<string, unknown>[]>;
+
+async function deSqlite(base: Buffer): Promise<Tablas> {
+  const { DatabaseSync } = await import("node:sqlite");
+  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "marketor-import-")), "base.db");
+  fs.writeFileSync(tmp, base);
+  const d = new DatabaseSync(tmp, { readOnly: true });
   try {
-    d = new DatabaseSync(archivo, { readOnly: true });
-    const ok = d.prepare("PRAGMA integrity_check").get() as { integrity_check: string };
-    const t = d.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'brands'").get();
-    if (ok.integrity_check !== "ok" || !t) throw new Error();
-  } catch {
-    throw new Error("El archivo no es un respaldo de Marketor.");
+    const nombres = (d.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]).map((t) => t.name);
+    if (!nombres.includes("brands")) throw new Error("El archivo no es un respaldo de Marketor.");
+    const out: Tablas = {};
+    for (const n of nombres) out[n] = (d.prepare(`SELECT * FROM "${n.replace(/"/g, '""')}"`).all() as Record<string, unknown>[]).map((r) => ({ ...r }));
+    return out;
   } finally {
-    d?.close();
+    d.close();
+    fs.rmSync(path.dirname(tmp), { recursive: true, force: true });
   }
 }
 
-export function importarTodo(zip: Buffer): { marcas: number; posts: number; respaldo: string } {
-  const entradas = leerZip(zip);
-  const base = entradas.get("marketor.db");
-  if (!base || base.subarray(0, 16).toString("latin1") !== "SQLite format 3\0") {
+const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
+
+async function cargarTablas(tablas: Tablas) {
+  const destino = new Set(await tablasDeLaApp());
+  const lista = [...ORDEN.filter((t) => destino.has(t) && tablas[t]), ...Object.keys(tablas).filter((t) => destino.has(t) && !ORDEN.includes(t))];
+  await tx(async () => {
+    const vaciar = [...destino].filter((t) => !NO_REEMPLAZAR.has(t));
+    if (vaciar.length) await run(`TRUNCATE ${vaciar.map(q).join(", ")} RESTART IDENTITY CASCADE`);
+    for (const t of lista) {
+      const cols = new Set(await columnas(t));
+      for (const fila of tablas[t]) {
+        const ks = Object.keys(fila).filter((k) => cols.has(k));
+        if (!ks.length) continue;
+        const vals = ks.map((k) => (fila[k] === undefined ? null : (fila[k] as SqlParam)));
+        await run(`INSERT INTO ${q(t)} (${ks.map(q).join(", ")}) VALUES (${ks.map(() => "?").join(", ")}) ON CONFLICT DO NOTHING`, ...vals);
+      }
+      if (cols.has("id")) await all(`SELECT setval(pg_get_serial_sequence('${t.replace(/'/g, "''")}', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM ${q(t)}`);
+    }
+  });
+}
+
+export async function importarTodo(archivo: Buffer): Promise<{ marcas: number; posts: number; respaldo: string }> {
+  const entradas = leerZip(archivo);
+  const json = entradas.get("datos.json");
+  const sqlite = entradas.get("marketor.db");
+  let tablas: Tablas;
+  if (json) {
+    try {
+      tablas = (JSON.parse(json.toString("utf8")) as { tablas: Tablas }).tablas;
+    } catch {
+      throw new Error("El respaldo está dañado (datos.json ilegible).");
+    }
+  } else if (sqlite && sqlite.subarray(0, 16).toString("latin1") === "SQLite format 3\0") {
+    tablas = await deSqlite(sqlite);
+  } else {
     throw new Error("El archivo no es un respaldo de Marketor. Si es el paquete de una marca, impórtalo desde Inicio.");
   }
-  const dir = path.resolve(dataDir());
-  const nueva = path.join(dir, "marketor.db.importando");
-  fs.writeFileSync(nueva, base, { mode: 0o600 });
-  try {
-    validarBase(nueva);
-  } catch (e) {
-    fs.rmSync(nueva, { force: true });
-    throw e;
-  }
+  if (!tablas?.brands) throw new Error("El archivo no es un respaldo de Marketor.");
 
-  // Archivos: rutas dentro de la carpeta de datos, nunca secretos ni logs.
+  const dir = path.resolve(dataDir());
   const archivos: [string, Buffer][] = [];
   for (const [nombre, datos] of entradas) {
     if (!nombre.startsWith("archivos/")) continue;
     const rel = nombre.slice("archivos/".length);
     const destino = path.resolve(dir, rel);
-    if (!rel || !destino.startsWith(dir + path.sep) || NO_EXPORTAR.has(rel.split("/")[0])) continue;
+    // Solo carpetas de la app: nada de la base vieja, ajustes ni secretos de la versión de escritorio.
+    if (!rel || !destino.startsWith(dir + path.sep) || NO_EXPORTAR.has(rel.split("/")[0]) || !/^(marcas|posts|stock|ads)\//.test(rel)) continue;
     archivos.push([destino, datos]);
   }
 
-  // Copia de lo actual antes de reemplazar.
   const respaldos = path.join(dir, "respaldos");
   fs.mkdirSync(respaldos, { recursive: true });
   const respaldo = path.join(respaldos, `antes-de-importar-${new Date().toISOString().replace(/[:.]/g, "-")}.zip`);
-  fs.writeFileSync(respaldo, exportarTodo(), { mode: 0o600 });
+  fs.writeFileSync(respaldo, await exportarTodo(), { mode: 0o600 });
 
-  // Cambio de base: síncrono, sin otra petición en medio.
-  closeDb();
-  for (const f of [dbPath(), `${dbPath()}-wal`, `${dbPath()}-shm`]) fs.rmSync(f, { force: true });
-  fs.renameSync(nueva, dbPath());
+  await cargarTablas(tablas);
 
-  // Las carpetas que trae el respaldo (marcas, posts) se reemplazan enteras.
-  const carpetas = new Set(archivos.map(([d]) => path.relative(dir, d).split(path.sep)).filter((p) => p.length > 1).map((p) => p[0]));
+  const carpetas = new Set(archivos.map(([d]) => path.relative(dir, d).split(path.sep)[0]));
   for (const c of carpetas) fs.rmSync(path.join(dir, c), { recursive: true, force: true });
   for (const [destino, datos] of archivos) {
     fs.mkdirSync(path.dirname(destino), { recursive: true });
@@ -70,8 +100,8 @@ export function importarTodo(zip: Buffer): { marcas: number; posts: number; resp
   }
 
   return {
-    marcas: get<{ c: number }>("SELECT COUNT(*) c FROM brands")?.c ?? 0,
-    posts: get<{ c: number }>("SELECT COUNT(*) c FROM posts")?.c ?? 0,
+    marcas: (await get<{ c: number }>("SELECT COUNT(*) c FROM brands"))?.c ?? 0,
+    posts: (await get<{ c: number }>("SELECT COUNT(*) c FROM posts"))?.c ?? 0,
     respaldo,
   };
 }

@@ -10,7 +10,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/referencias">) {
   const { slug } = await params;
   const b = await marcaDe(slug);
   if (!b) notFound();
-  const refs = listarRefs(b.id);
+  const refs = await listarRefs(b.id);
   const pendientes = refs.filter((r) => !r.analizado).length;
   const leyendo = leyendoRefs(b.id);
 

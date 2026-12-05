@@ -19,12 +19,12 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
   const { slug } = await params;
   const b = await marcaDe(slug);
   if (!b) notFound();
-  const doc = leerDoc(b);
+  const doc = await leerDoc(b);
   const logos = archivosDe(b.slug, "logos");
   const fotos = archivosDe(b.slug, "fotos");
   const fuentes = archivosDe(b.slug, "fuentes");
   const subir = `/api/marcas/${b.slug}/archivos`;
-  const meta = conexionDe(b.id);
+  const meta = await conexionDe(b.id);
   const almacen = await hayAlmacen();
   const archivo = (carpeta: string, f: string) => `/api/archivo/marcas/${b.slug}/${carpeta}/${encodeURIComponent(f)}`;
 
@@ -100,7 +100,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
 
       <Section title="Redes">
         <p className="mb-3 text-sm text-ink-2">El idioma y los días de cada red. Los posts nuevos se agendan en el siguiente día libre de su red.</p>
-        <RedesForm slug={b.slug} redes={doc.redes} nombres={REDES} idiomas={Object.entries(IDIOMAS)} />
+        <RedesForm slug={b.slug} redes={(doc).redes} nombres={REDES} idiomas={Object.entries(IDIOMAS)} />
       </Section>
 
       <Section title="Facebook e Instagram" aside={meta ? <Badge tone="ok">Conectada</Badge> : <Badge>Sin conectar</Badge>}>

@@ -1,18 +1,18 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { all, db } from "./db";
+import { all } from "./db";
 import { dataDir } from "./paths";
 import { zip, type Entrada } from "./zip";
 
 /**
  * "Exportar todo": un .zip con
  * - tablas/<tabla>.csv: cada tabla de la base, para abrir en Excel o Sheets;
- * - marketor.db: copia completa de la base, para restaurar en otra máquina;
- * - los archivos de la carpeta de datos (ajustes, marcas, imágenes de los posts).
- * Nunca incluye secretos (llavero, archivo cifrado, sal) ni los logs.
+ * - datos.json: las mismas tablas, para restaurar con "Importar todo";
+ * - archivos/: la carpeta de datos (marcas, imágenes de los posts, fotos de banco).
+ * Nunca incluye secretos ni ajustes (tabla kv).
  */
-export const NO_EXPORTAR = new Set(["secretos.enc.json", ".sal", "logs", "respaldos", "marketor.db", "marketor.db-wal", "marketor.db-shm", "marketor.db.importando"]);
+export const NO_EXPORTAR = new Set(["cache", "respaldos", "logs"]);
+const TABLAS_FUERA = new Set(["_migrations", "kv", "tareas"]);
 
 function celda(v: unknown): string {
   if (v == null) return "";
@@ -20,26 +20,25 @@ function celda(v: unknown): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-function tablaCsv(tabla: string): Buffer {
-  const cols = all<{ name: string }>(`SELECT name FROM pragma_table_info(?)`, tabla).map((c) => c.name);
-  const filas = db().prepare(`SELECT * FROM "${tabla.replace(/"/g, '""')}"`).all() as Record<string, unknown>[];
+export async function tablasDeLaApp(): Promise<string[]> {
+  const t = await all<{ table_name: string }>("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name");
+  return t.map((x) => x.table_name).filter((x) => !TABLAS_FUERA.has(x));
+}
+
+export async function columnas(tabla: string): Promise<string[]> {
+  return (await all<{ column_name: string }>("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ? ORDER BY ordinal_position", tabla)).map((c) => c.column_name);
+}
+
+const filasDe = (tabla: string) => all<Record<string, unknown>>(`SELECT * FROM "${tabla.replace(/"/g, '""')}" ORDER BY 1`);
+
+function csv(cols: string[], filas: Record<string, unknown>[]): Buffer {
   const lineas = [cols.map(celda).join(","), ...filas.map((f) => cols.map((c) => celda(f[c])).join(","))];
   // BOM para que Excel lea los acentos como UTF-8.
   return Buffer.from("﻿" + lineas.join("\r\n") + "\r\n", "utf8");
 }
 
-/** Copia consistente de la base aunque la app esté escribiendo (incluye lo que sigue en el WAL). */
-function copiaBase(): Buffer {
-  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "marketor-export-")), "marketor.db");
-  try {
-    db().prepare("VACUUM INTO ?").run(tmp);
-    return fs.readFileSync(tmp);
-  } finally {
-    fs.rmSync(path.dirname(tmp), { recursive: true, force: true });
-  }
-}
-
 function archivos(dir: string, base = ""): Entrada[] {
+  if (!fs.existsSync(dir)) return [];
   const out: Entrada[] = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (!base && NO_EXPORTAR.has(e.name)) continue;
@@ -51,7 +50,14 @@ function archivos(dir: string, base = ""): Entrada[] {
   return out;
 }
 
-export function exportarTodo(): Buffer {
-  const tablas = all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_migrations' ORDER BY name").map((t) => t.name);
-  return zip([...tablas.map((t) => ({ nombre: `tablas/${t}.csv`, datos: tablaCsv(t) })), { nombre: "marketor.db", datos: copiaBase() }, ...archivos(dataDir())]);
+export async function exportarTodo(): Promise<Buffer> {
+  const entradas: Entrada[] = [];
+  const datos: Record<string, Record<string, unknown>[]> = {};
+  for (const t of await tablasDeLaApp()) {
+    const filas = await filasDe(t);
+    datos[t] = filas;
+    entradas.push({ nombre: `tablas/${t}.csv`, datos: csv(await columnas(t), filas) });
+  }
+  entradas.push({ nombre: "datos.json", datos: Buffer.from(JSON.stringify({ formato: 2, tablas: datos }), "utf8") });
+  return zip([...entradas, ...archivos(dataDir())]);
 }

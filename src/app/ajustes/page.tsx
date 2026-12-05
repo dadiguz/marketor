@@ -15,7 +15,7 @@ async function AjustesContent() {
   const pexels = Boolean(await getSecret("pexels_key"));
   const dailydev = Boolean(await getSecret("dailydev_token"));
   const xBearer = Boolean(await getSecret("x_bearer"));
-  const uso = all<{ modelo: string; llamadas: number; costo: number }>(
+  const uso = await all<{ modelo: string; llamadas: number; costo: number }>(
     "SELECT modelo, COUNT(*) llamadas, SUM(costo_usd) costo FROM usage_log WHERE fecha >= date('now','-30 day') GROUP BY modelo ORDER BY costo DESC",
   );
 

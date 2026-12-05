@@ -129,12 +129,12 @@ async function leerX(f: Fuente): Promise<Entrada[]> {
     if (!datos.userId) {
       datos.userId = (await x<{ data?: { id: string } }>(`users/by/username/${cuenta}`, {})).data?.id;
       if (!datos.userId) throw new Error("X no encontró esa cuenta.");
-      run("UPDATE sources SET datos_json = ? WHERE id = ?", JSON.stringify(datos), f.id);
+      await run("UPDATE sources SET datos_json = ? WHERE id = ?", JSON.stringify(datos), f.id);
     }
     // since_id: solo se piden (y se pagan) los posts posteriores al último que ya se leyó.
     r = await x<XPosts>(`users/${datos.userId}/tweets`, { ...comunes, max_results: String(POR_LECTURA), exclude: "retweets,replies", ...(datos.sinceId ? { since_id: datos.sinceId } : {}) });
     const masNuevo = r.data?.map((p) => p.id).sort((a, b) => (BigInt(a) > BigInt(b) ? -1 : 1))[0];
-    if (masNuevo) run("UPDATE sources SET datos_json = ? WHERE id = ?", JSON.stringify({ ...datos, sinceId: masNuevo }), f.id);
+    if (masNuevo) await run("UPDATE sources SET datos_json = ? WHERE id = ?", JSON.stringify({ ...datos, sinceId: masNuevo }), f.id);
   } else {
     throw new Error("Fuente de X no reconocida.");
   }
@@ -156,7 +156,7 @@ const LECTORES: Record<TipoFuente, (f: Fuente) => Promise<Entrada[]>> = { rss: l
  * con lo que se encuentra fuera. X no se lee aquí porque cada lectura se cobra.
  */
 export async function recientes(brandId: number, porFuente = 6): Promise<{ fuente: string; titulo: string; url: string; resumen: string }[]> {
-  const fuentes = all<Fuente>("SELECT id, nombre, tipo, url, datos_json FROM sources WHERE brand_id = ? AND activa = 1 AND tipo <> 'x' ORDER BY id LIMIT 12", brandId);
+  const fuentes = await all<Fuente>("SELECT id, nombre, tipo, url, datos_json FROM sources WHERE brand_id = ? AND activa = 1 AND tipo <> 'x' ORDER BY id LIMIT 12", brandId);
   const listas = await Promise.all(
     fuentes.map(async (f) => {
       try {
@@ -201,7 +201,7 @@ export async function rssDe(sitio: string): Promise<string | null> {
 
 /** Lee las fuentes activas de una marca (o solo una) y agrega como topics las entradas nuevas. */
 export async function leerFuentes(brandId: number, soloId?: number): Promise<{ nuevos: number; errores: string[] }> {
-  const fuentes = all<Fuente>("SELECT id, nombre, tipo, url, datos_json FROM sources WHERE brand_id = ? AND activa = 1 ORDER BY id", brandId).filter((f) => !soloId || f.id === soloId);
+  const fuentes = (await all<Fuente>("SELECT id, nombre, tipo, url, datos_json FROM sources WHERE brand_id = ? AND activa = 1 ORDER BY id",brandId)).filter((f) => !soloId || f.id === soloId);
   let nuevos = 0;
   const errores: string[] = [];
   for (const f of fuentes) {
@@ -209,14 +209,14 @@ export async function leerFuentes(brandId: number, soloId?: number): Promise<{ n
       const lector = LECTORES[f.tipo];
       if (!lector) throw new Error("Tipo de fuente no reconocido.");
       for (const e of (await lector(f)).slice(0, POR_LECTURA)) {
-        if (get("SELECT 1 FROM topics WHERE brand_id = ? AND guid = ?", brandId, e.guid)) continue;
-        run("INSERT INTO topics (brand_id, titulo, notas, tipo, source_id, url, guid, creado_por) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, ?)", brandId, e.titulo.slice(0, 200), e.resumen, f.id, e.url, e.guid, f.nombre);
+        if (await get("SELECT 1 FROM topics WHERE brand_id = ? AND guid = ?", brandId, e.guid)) continue;
+        await run("INSERT INTO topics (brand_id, titulo, notas, tipo, source_id, url, guid, creado_por) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, ?)", brandId, e.titulo.slice(0, 200), e.resumen, f.id, e.url, e.guid, f.nombre);
         nuevos++;
       }
-      run("UPDATE sources SET ultima_lectura = datetime('now'), ultimo_error = NULL WHERE id = ?", f.id);
+      await run("UPDATE sources SET ultima_lectura = datetime('now'), ultimo_error = NULL WHERE id = ?", f.id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      run("UPDATE sources SET ultima_lectura = datetime('now'), ultimo_error = ? WHERE id = ?", msg, f.id);
+      await run("UPDATE sources SET ultima_lectura = datetime('now'), ultimo_error = ? WHERE id = ?", msg, f.id);
       errores.push(`${f.nombre}: ${msg}`);
     }
   }

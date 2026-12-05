@@ -20,13 +20,13 @@ import { Editor } from "./editor";
 async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const { slug, id } = await params;
   const b = await marcaDe(slug);
-  const p = b && /^\d+$/.test(id) ? getPost(Number(id)) : undefined;
+  const p = b && /^\d+$/.test(id) ? await getPost(Number(id)) : undefined;
   if (!b || !p || p.brand_id !== b.id) notFound();
   const e = estadoDe(p);
-  const topic = p.topic_id ? get<{ titulo: string; url: string }>("SELECT titulo, url FROM topics WHERE id = ?", p.topic_id) : undefined;
-  const pilares = all<{ id: number; nombre: string }>("SELECT id, nombre FROM pillars WHERE brand_id = ? ORDER BY id", b.id);
+  const topic = p.topic_id ? await get<{ titulo: string; url: string }>("SELECT titulo, url FROM topics WHERE id = ?", p.topic_id) : undefined;
+  const pilares = await all<{ id: number; nombre: string }>("SELECT id, nombre FROM pillars WHERE brand_id = ? ORDER BY id", b.id);
   const generando = p.estado === "generando";
-  const conectada = puedePublicar(conexionDe(b.id), p.red);
+  const conectada = puedePublicar(await conexionDe(b.id), p.red);
   const diseno = disenoDe(p.diseno_json);
   const cred = creditos();
   const rev = revisionDe(p.revision_json);

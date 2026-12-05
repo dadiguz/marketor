@@ -2,10 +2,10 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { cerrarGeneracionesHuerfanas } = await import("./lib/generar");
-    cerrarGeneracionesHuerfanas();
+    await cerrarGeneracionesHuerfanas();
     const { cerrarTareasHuerfanas } = await import("./lib/tareas");
-    cerrarTareasHuerfanas();
+    await cerrarTareasHuerfanas();
     const { iniciarAgenda } = await import("./lib/agenda");
-    iniciarAgenda();
+    await iniciarAgenda();
   }
 }

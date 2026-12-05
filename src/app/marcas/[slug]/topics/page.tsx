@@ -16,18 +16,18 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
   const { slug } = await params;
   const b = await marcaDe(slug);
   if (!b) notFound();
-  const topics = all<Topic>(
+  const topics = await all<Topic>(
     `SELECT t.id, t.titulo, t.notas, t.tipo, t.url, t.estado, t.creado_por, p.nombre pilar, (SELECT COUNT(*) FROM posts x WHERE x.topic_id = t.id) posts
      FROM topics t LEFT JOIN pillars p ON p.id = t.pillar_id WHERE t.brand_id = ? ORDER BY t.id DESC LIMIT 300`,
     b.id,
   );
   const nuevos = topics.filter((t) => t.estado === "nuevo");
   const otros = topics.filter((t) => t.estado !== "nuevo");
-  const pilares = all<{ id: number; nombre: string }>("SELECT id, nombre FROM pillars WHERE brand_id = ? ORDER BY id", b.id);
-  const fuentes = all<{ id: number; nombre: string; tipo: string; url: string; ultima_lectura: string | null; ultimo_error: string | null }>("SELECT id, nombre, tipo, url, ultima_lectura, ultimo_error FROM sources WHERE brand_id = ? ORDER BY id", b.id);
+  const pilares = await all<{ id: number; nombre: string }>("SELECT id, nombre FROM pillars WHERE brand_id = ? ORDER BY id", b.id);
+  const fuentes = await all<{ id: number; nombre: string; tipo: string; url: string; ultima_lectura: string | null; ultimo_error: string | null }>("SELECT id, nombre, tipo, url, ultima_lectura, ultimo_error FROM sources WHERE brand_id = ? ORDER BY id", b.id);
   const gratis = fuentes.filter((f) => f.tipo !== "x");
   const TIPO_FUENTE: Record<string, string> = { rss: "RSS", dailydev: "daily.dev", x: "X" };
-  const redes = redesDe(b.id).filter((r) => r.activa).map((r) => ({ red: r.red, nombre: REDES[r.red] }));
+  const redes = (await redesDe(b.id)).filter((r) => r.activa).map((r) => ({ red: r.red, nombre: REDES[r.red] }));
   const tipo = (t: string) => TIPOS[t as keyof typeof TIPOS] ?? t;
 
   const fila = (t: Topic) => (

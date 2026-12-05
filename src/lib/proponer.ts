@@ -40,9 +40,9 @@ const sitio = (u: string) => {
 
 export async function proponerTopics(b: Brand, cuantos = 3): Promise<{ topics: number; fuentesNuevas: string[]; busquedas: number; cruzados: number }> {
   const n = Math.max(1, Math.min(MAX_PROPUESTAS, Math.round(cuantos) || 3));
-  const doc = leerDoc(b);
+  const doc = await leerDoc(b);
   const guardadas = await recientes(b.id);
-  const yaVistos = all<{ titulo: string }>("SELECT titulo FROM topics WHERE brand_id = ? ORDER BY id DESC LIMIT 40", b.id).map((t) => t.titulo);
+  const yaVistos = (await all<{ titulo: string; }>("SELECT titulo FROM topics WHERE brand_id = ? ORDER BY id DESC LIMIT 40",b.id)).map((t) => t.titulo);
   const hoy = new Date().toISOString().slice(0, 10);
   const marca = [
     `Marca: ${doc.nombre}.`,
@@ -101,29 +101,29 @@ export async function proponerTopics(b: Brand, cuantos = 3): Promise<{ topics: n
     const urls = [t.url_principal, ...t.otras_urls].map((u) => u.trim()).filter((u) => permitidas.has(u) && urlPublica(u));
     if (!t.titulo.trim() || !urls.length) continue;
     const guid = `prop:${createHash("sha1").update(urls[0]).digest("hex").slice(0, 16)}`;
-    if (get("SELECT 1 FROM topics WHERE brand_id = ? AND guid = ?", b.id, guid)) continue;
-    const pilar = t.pilar ? get<{ id: number }>("SELECT id FROM pillars WHERE brand_id = ? AND nombre = ?", b.id, t.pilar)?.id ?? null : null;
+    if (await get("SELECT 1 FROM topics WHERE brand_id = ? AND guid = ?", b.id, guid)) continue;
+    const pilar = t.pilar ? (await get<{ id: number }>("SELECT id FROM pillars WHERE brand_id = ? AND nombre = ?", b.id, t.pilar))?.id ?? null : null;
     const notas = [
       t.angulo.trim(),
       t.por_que_ahora.trim() && `Por qué ahora: ${t.por_que_ahora.trim()}`,
       t.en_fuentes_guardadas ? "También aparece en tus fuentes guardadas." : "",
       `Fuentes: ${urls.map((u) => `${sitio(u)} (${u})`).join("; ")}`,
     ].filter(Boolean).join("\n");
-    run("INSERT INTO topics (brand_id, titulo, notas, tipo, pillar_id, url, guid, creado_por) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, 'Propuesto por Claude')", b.id, t.titulo.trim().slice(0, 200), notas.slice(0, 2000), pilar, urls[0], guid);
+    await run("INSERT INTO topics (brand_id, titulo, notas, tipo, pillar_id, url, guid, creado_por) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, 'Propuesto por Claude')", b.id, t.titulo.trim().slice(0, 200), notas.slice(0, 2000), pilar, urls[0], guid);
     creados++;
     if (t.en_fuentes_guardadas) cruzados++;
     usadas.push(...urls);
   }
 
   // 4. Los sitios de donde salieron los temas se quedan como fuentes, si tienen RSS.
-  const conocidos = new Set(all<{ url: string }>("SELECT url FROM sources WHERE brand_id = ?", b.id).map((s) => sitio(s.url)));
+  const conocidos = new Set((await all<{ url: string; }>("SELECT url FROM sources WHERE brand_id = ?",b.id)).map((s) => sitio(s.url)));
   const nuevos = [...new Set(usadas.map(sitio))].filter((s) => s && !conocidos.has(s) && !/(^|\.)(x|twitter|youtube|linkedin|facebook|instagram|reddit)\.com$/.test(s)).slice(0, Math.max(5, n));
   const fuentesNuevas: string[] = [];
   await Promise.all(
     nuevos.map(async (s) => {
       const rss = await rssDe(`https://${s}`);
-      if (!rss || get("SELECT 1 FROM sources WHERE brand_id = ? AND url = ?", b.id, rss)) return;
-      run("INSERT INTO sources (brand_id, tipo, nombre, url) VALUES (?, 'rss', ?, ?)", b.id, s, rss);
+      if (!rss || await get("SELECT 1 FROM sources WHERE brand_id = ? AND url = ?", b.id, rss)) return;
+      await run("INSERT INTO sources (brand_id, tipo, nombre, url) VALUES (?, 'rss', ?, ?)", b.id, s, rss);
       fuentesNuevas.push(s);
     }),
   );
@@ -138,21 +138,22 @@ export async function proponerTopics(b: Brand, cuantos = 3): Promise<{ topics: n
 export type Plan = { redes: Red[]; fecha?: string; hora?: string };
 
 export async function proponerPosts(b: Brand, plan: Plan[], quien: string, propuestaId?: number, gol = false): Promise<{ posts: number; fallidos: number; topicsNuevos: number; sinTopic: number }> {
-  const sinUsar = () =>
+  const sinUsar = async () =>
     // Un topic con un post vivo ya se usó, aunque siga marcado como nuevo (pasa si su post falló y luego se recuperó).
-    all<{ id: number }>("SELECT id FROM topics t WHERE brand_id = ? AND estado = 'nuevo' AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.topic_id = t.id AND p.estado <> 'fallido') ORDER BY id DESC LIMIT ?", b.id, plan.length);
-  let topics = sinUsar();
+    await all<{ id: number }>("SELECT id FROM topics t WHERE brand_id = ? AND estado = 'nuevo' AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.topic_id = t.id AND p.estado <> 'fallido') ORDER BY id DESC LIMIT ?", b.id, plan.length);
+  let topics = await sinUsar();
   let topicsNuevos = 0;
-  if (topics.length < plan.length) {
+  if ((topics).length < plan.length) {
     try {
-      topicsNuevos = (await proponerTopics(b, Math.min(MAX_PROPUESTAS, plan.length - topics.length))).topics;
+      topicsNuevos = (await proponerTopics(b, Math.min(MAX_PROPUESTAS, plan.length - (topics).length))).topics;
     } catch (e) {
       // Sin topics no hay nada que generar; con algunos, se sigue con los que hay.
       if (!topics.length) throw e;
     }
-    topics = sinUsar();
+    topics = await sinUsar();
   }
-  const ids = plan.slice(0, topics.length).flatMap((p, i) => generarPosts(b, topics[i].id, p.redes, quien, propuestaId && p.fecha ? { fecha: p.fecha, hora: p.hora ?? "10:00", propuestaId } : undefined, gol));
+  const ids: number[] = [];
+  for (const [i, p] of plan.slice(0, topics.length).entries()) ids.push(...(await generarPosts(b, topics[i].id, p.redes, quien, propuestaId && p.fecha ? { fecha: p.fecha, hora: p.hora ?? "10:00", propuestaId } : undefined, gol)));
   // El trabajo termina cuando los posts ya están redactados, dibujados y revisados.
   const r = await esperarPosts(ids);
   return { posts: r.listos, fallidos: r.fallidos, topicsNuevos, sinTopic: Math.max(0, plan.length - topics.length) };

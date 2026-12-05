@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { all, get, run, tx } from "./db";
+import { all, get, run, tx, insert } from "./db";
 import { carpetaMarca, dataDir } from "./paths";
 import { nombreSeguro, slugify } from "./text";
 import { esZip, leerZip, zip, type Entrada } from "./zip";
@@ -216,7 +216,7 @@ export function parseMarkdown(md: string): BrandDoc {
 /* ---------- Base de datos ---------- */
 
 export type Brand = { id: number; slug: string; nombre: string; descripcion: string; voz: string; sitio: string; colores_json: string; fuente_titulos: string; fuente_texto: string; estilo_json: string };
-export const getBrand = (slug: string) => get<Brand>("SELECT * FROM brands WHERE slug = ?", slug);
+export const getBrand = async (slug: string) => await get<Brand>("SELECT * FROM brands WHERE slug = ?", slug);
 
 export function coloresDe(b: Pick<Brand, "colores_json">): Colores {
   try {
@@ -236,8 +236,8 @@ export function estiloDe(b: Pick<Brand, "estilo_json">): { fotosBn: boolean; dia
 }
 
 type RedFila = { red: Red; activa: number; idioma: "es" | "en"; dias_json: string; hora: string; requiere_aprobacion: number };
-export function redesDe(brandId: number) {
-  return all<RedFila>("SELECT red, activa, idioma, dias_json, hora, requiere_aprobacion FROM networks WHERE brand_id = ? ORDER BY id", brandId).map((r) => ({
+export async function redesDe(brandId: number) {
+  return (await all<RedFila>("SELECT red, activa, idioma, dias_json, hora, requiere_aprobacion FROM networks WHERE brand_id = ? ORDER BY id",brandId)).map((r) => ({
     red: r.red,
     activa: !!r.activa,
     idioma: r.idioma,
@@ -248,8 +248,8 @@ export function redesDe(brandId: number) {
 }
 
 /** Documento actual de una marca. Los topics solo se incluyen al exportar (los que siguen sin usar). */
-export function leerDoc(b: Brand, conTopics = false): BrandDoc {
-  const facts = all<{ tipo: string; afirmacion: string }>("SELECT tipo, afirmacion FROM brand_facts WHERE brand_id = ? ORDER BY id", b.id);
+export async function leerDoc(b: Brand, conTopics = false): Promise<BrandDoc> {
+  const facts = await all<{ tipo: string; afirmacion: string }>("SELECT tipo, afirmacion FROM brand_facts WHERE brand_id = ? ORDER BY id", b.id);
   return {
     nombre: b.nombre,
     descripcion: b.descripcion,
@@ -262,11 +262,11 @@ export function leerDoc(b: Brand, conTopics = false): BrandDoc {
     diagramasVivos: estiloDe(b).diagramasVivos,
     si: facts.filter((f) => f.tipo === "si_afirmar").map((f) => f.afirmacion),
     no: facts.filter((f) => f.tipo === "no_afirmar").map((f) => f.afirmacion),
-    pilares: all<{ nombre: string; descripcion: string }>("SELECT nombre, descripcion FROM pillars WHERE brand_id = ? ORDER BY id", b.id),
-    redes: redesDe(b.id),
-    fuentes: all<{ nombre: string; tipo: "rss" | "dailydev" | "x"; url: string }>("SELECT nombre, tipo, url FROM sources WHERE brand_id = ? ORDER BY id", b.id),
+    pilares: await all<{ nombre: string; descripcion: string }>("SELECT nombre, descripcion FROM pillars WHERE brand_id = ? ORDER BY id", b.id),
+    redes: await redesDe(b.id),
+    fuentes: await all<{ nombre: string; tipo: "rss" | "dailydev" | "x"; url: string }>("SELECT nombre, tipo, url FROM sources WHERE brand_id = ? ORDER BY id", b.id),
     topics: conTopics
-      ? all<{ titulo: string; tipo: Tipo; url: string; notas: string }>("SELECT titulo, tipo, url, notas FROM topics WHERE brand_id = ? AND estado = 'nuevo' AND source_id IS NULL ORDER BY id", b.id)
+      ? await all<{ titulo: string; tipo: Tipo; url: string; notas: string }>("SELECT titulo, tipo, url, notas FROM topics WHERE brand_id = ? AND estado = 'nuevo' AND source_id IS NULL ORDER BY id", b.id)
       : [],
   };
 }
@@ -275,49 +275,49 @@ export function leerDoc(b: Brand, conTopics = false): BrandDoc {
  * Guarda la identidad de una marca. Si ya existe (mismo slug) la actualiza y conserva posts, topics y referencias.
  * Pilares y fuentes se emparejan por nombre/URL para no romper lo que ya los usa.
  */
-export function guardarDoc(d: BrandDoc, slugExistente?: string): { slug: string; nueva: boolean } {
-  return tx(() => {
+export async function guardarDoc(d: BrandDoc, slugExistente?: string): Promise<{ slug: string; nueva: boolean; }> {
+  return await tx(async () => {
     const slug = slugExistente ?? slugify(d.nombre);
-    const previa = getBrand(slug);
+    const previa = await getBrand(slug);
     const campos = [d.nombre, d.descripcion, d.voz, d.sitio, JSON.stringify(d.colores), d.fuenteTitulos, d.fuenteTexto] as const;
     let id: number;
     if (previa) {
       id = previa.id;
-      run("UPDATE brands SET nombre = ?, descripcion = ?, voz = ?, sitio = ?, colores_json = ?, fuente_titulos = ?, fuente_texto = ? WHERE id = ?", ...campos, id);
+      await run("UPDATE brands SET nombre = ?, descripcion = ?, voz = ?, sitio = ?, colores_json = ?, fuente_titulos = ?, fuente_texto = ? WHERE id = ?", ...campos, id);
     } else {
-      id = Number(run("INSERT INTO brands (nombre, descripcion, voz, sitio, colores_json, fuente_titulos, fuente_texto, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ...campos, slug).lastInsertRowid);
+      id = await insert("INSERT INTO brands (nombre, descripcion, voz, sitio, colores_json, fuente_titulos, fuente_texto, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ...campos, slug);
     }
-    run("UPDATE brands SET estilo_json = ? WHERE id = ?", JSON.stringify({ fotosBn: d.fotosBn, diagramasVivos: d.diagramasVivos }), id);
-    run("DELETE FROM brand_facts WHERE brand_id = ?", id);
-    for (const a of d.si) run("INSERT INTO brand_facts (brand_id, tipo, afirmacion) VALUES (?, 'si_afirmar', ?)", id, a);
-    for (const a of d.no) run("INSERT INTO brand_facts (brand_id, tipo, afirmacion) VALUES (?, 'no_afirmar', ?)", id, a);
+    await run("UPDATE brands SET estilo_json = ? WHERE id = ?", JSON.stringify({ fotosBn: d.fotosBn, diagramasVivos: d.diagramasVivos }), id);
+    await run("DELETE FROM brand_facts WHERE brand_id = ?", id);
+    for (const a of d.si) await run("INSERT INTO brand_facts (brand_id, tipo, afirmacion) VALUES (?, 'si_afirmar', ?)", id, a);
+    for (const a of d.no) await run("INSERT INTO brand_facts (brand_id, tipo, afirmacion) VALUES (?, 'no_afirmar', ?)", id, a);
 
     const pilares = new Set(d.pilares.map((p) => p.nombre));
-    for (const p of all<{ id: number; nombre: string }>("SELECT id, nombre FROM pillars WHERE brand_id = ?", id)) if (!pilares.has(p.nombre)) run("DELETE FROM pillars WHERE id = ?", p.id);
+    for (const p of await all<{ id: number; nombre: string }>("SELECT id, nombre FROM pillars WHERE brand_id = ?", id)) if (!pilares.has(p.nombre)) await run("DELETE FROM pillars WHERE id = ?", p.id);
     for (const p of d.pilares) {
-      const e = get<{ id: number }>("SELECT id FROM pillars WHERE brand_id = ? AND nombre = ?", id, p.nombre);
-      if (e) run("UPDATE pillars SET descripcion = ? WHERE id = ?", p.descripcion, e.id);
-      else run("INSERT INTO pillars (brand_id, nombre, descripcion) VALUES (?, ?, ?)", id, p.nombre, p.descripcion);
+      const e = await get<{ id: number }>("SELECT id FROM pillars WHERE brand_id = ? AND nombre = ?", id, p.nombre);
+      if (e) await run("UPDATE pillars SET descripcion = ? WHERE id = ?", p.descripcion, e.id);
+      else await run("INSERT INTO pillars (brand_id, nombre, descripcion) VALUES (?, ?, ?)", id, p.nombre, p.descripcion);
     }
 
-    run("DELETE FROM networks WHERE brand_id = ?", id);
+    await run("DELETE FROM networks WHERE brand_id = ?", id);
     for (const r of d.redes) {
-      run(
+      await run(
         "INSERT OR IGNORE INTO networks (brand_id, red, activa, idioma, dias_json, hora, requiere_aprobacion) VALUES (?, ?, ?, ?, ?, ?, ?)",
         id, r.red, r.activa ? 1 : 0, r.idioma, JSON.stringify(r.dias), r.hora, r.aprobacion ? 1 : 0,
       );
     }
 
     const urls = new Set(d.fuentes.map((f) => f.url));
-    for (const s of all<{ id: number; url: string }>("SELECT id, url FROM sources WHERE brand_id = ?", id)) if (!urls.has(s.url)) run("DELETE FROM sources WHERE id = ?", s.id);
+    for (const s of await all<{ id: number; url: string }>("SELECT id, url FROM sources WHERE brand_id = ?", id)) if (!urls.has(s.url)) await run("DELETE FROM sources WHERE id = ?", s.id);
     for (const f of d.fuentes) {
-      run("INSERT INTO sources (brand_id, nombre, tipo, url) VALUES (?, ?, ?, ?) ON CONFLICT (brand_id, url) DO UPDATE SET nombre = excluded.nombre, tipo = excluded.tipo", id, f.nombre, f.tipo, f.url);
+      await run("INSERT INTO sources (brand_id, nombre, tipo, url) VALUES (?, ?, ?, ?) ON CONFLICT (brand_id, url) DO UPDATE SET nombre = excluded.nombre, tipo = excluded.tipo", id, f.nombre, f.tipo, f.url);
     }
 
     // Topics del archivo: se agregan los que no existan ya con el mismo título.
     for (const t of d.topics) {
-      if (get("SELECT 1 FROM topics WHERE brand_id = ? AND titulo = ?", id, t.titulo)) continue;
-      run("INSERT INTO topics (brand_id, titulo, tipo, url, notas, creado_por) VALUES (?, ?, ?, ?, ?, 'importado')", id, t.titulo, t.tipo, t.url, t.notas);
+      if (await get("SELECT 1 FROM topics WHERE brand_id = ? AND titulo = ?", id, t.titulo)) continue;
+      await run("INSERT INTO topics (brand_id, titulo, tipo, url, notas, creado_por) VALUES (?, ?, ?, ?, ?, 'importado')", id, t.titulo, t.tipo, t.url, t.notas);
     }
     return { slug, nueva: !previa };
   });
@@ -344,26 +344,26 @@ export function archivosDe(slug: string, carpeta: (typeof CARPETAS)[number]): st
 type RefExport = { archivo: string; red: string; tema: string; tipo: string; tono: string; estructura: string; texto: string };
 
 /** marca.md + archivos + análisis de las referencias. Sin posts ni datos de uso. */
-export function exportarMarca(slug: string): Buffer {
-  const b = getBrand(slug);
+export async function exportarMarca(slug: string): Promise<Buffer> {
+  const b = await getBrand(slug);
   if (!b) throw new Error("Marca no encontrada.");
-  const entradas: Entrada[] = [{ nombre: "marca.md", datos: Buffer.from(toMarkdown(leerDoc(b, true)), "utf8") }];
+  const entradas: Entrada[] = [{ nombre: "marca.md", datos: Buffer.from(toMarkdown(await leerDoc(b,true)), "utf8") }];
   for (const c of CARPETAS) for (const f of archivosDe(slug, c)) entradas.push({ nombre: `${c}/${f}`, datos: fs.readFileSync(path.join(carpetaMarca(slug, c), f)) });
-  const refs = all<RefExport>("SELECT archivo, red, tema, tipo, tono, estructura, texto FROM refs WHERE brand_id = ? AND analizado = 1 ORDER BY id", b.id);
+  const refs = await all<RefExport>("SELECT archivo, red, tema, tipo, tono, estructura, texto FROM refs WHERE brand_id = ? AND analizado = 1 ORDER BY id", b.id);
   if (refs.length) entradas.push({ nombre: "referencias.json", datos: Buffer.from(JSON.stringify(refs, null, 2), "utf8") });
   return zip(entradas);
 }
 
 /** Importa un paquete .zip o un marca.md suelto. Importar de nuevo actualiza la marca y conserva sus posts. */
-export function importarMarca(archivo: Buffer): { slug: string; nueva: boolean; archivos: number } {
-  if (!esZip(archivo)) return { ...guardarDoc(parseMarkdown(archivo.toString("utf8"))), archivos: 0 };
+export async function importarMarca(archivo: Buffer): Promise<{ slug: string; nueva: boolean; archivos: number; }> {
+  if (!esZip(archivo)) return { ...(await guardarDoc(parseMarkdown(archivo.toString("utf8")))), archivos: 0 };
   const entradas = leerZip(archivo);
   // El zip puede traer todo dentro de una carpeta (así lo comprime Finder).
   const rutaMd = [...entradas.keys()].filter((k) => /(^|\/)marca\.md$/.test(k)).sort((a, b) => a.length - b.length)[0];
   if (!rutaMd) throw new Error("El .zip no trae un archivo marca.md.");
   const raiz = rutaMd.slice(0, -"marca.md".length);
-  const r = guardarDoc(parseMarkdown(entradas.get(rutaMd)!.toString("utf8")));
-  const b = getBrand(r.slug)!;
+  const r = await guardarDoc(parseMarkdown(entradas.get(rutaMd)!.toString("utf8")));
+  const b = (await getBrand(r.slug))!;
   let n = 0;
   for (const [nombre, datos] of entradas) {
     if (!nombre.startsWith(raiz)) continue;
@@ -372,14 +372,14 @@ export function importarMarca(archivo: Buffer): { slug: string; nueva: boolean; 
     if (!c || resto.length !== 1 || !EXT_OK[c].test(resto[0])) continue;
     const f = nombreSeguro(resto[0]);
     fs.writeFileSync(path.join(carpetaMarca(r.slug, c), f), datos);
-    if (c === "referencias") run("INSERT OR IGNORE INTO refs (brand_id, archivo) VALUES (?, ?)", b.id, f);
+    if (c === "referencias") await run("INSERT OR IGNORE INTO refs (brand_id, archivo) VALUES (?, ?)", b.id, f);
     n++;
   }
   const refs = entradas.get(`${raiz}referencias.json`);
   if (refs) {
     try {
       for (const x of z.array(z.object({ archivo: z.string(), red: z.string(), tema: z.string(), tipo: z.string(), tono: z.string(), estructura: z.string(), texto: z.string() })).parse(JSON.parse(refs.toString("utf8")))) {
-        run("UPDATE refs SET analizado = 1, red = ?, tema = ?, tipo = ?, tono = ?, estructura = ?, texto = ?, error = NULL WHERE brand_id = ? AND archivo = ?", x.red, x.tema, x.tipo, x.tono, x.estructura, x.texto, b.id, nombreSeguro(x.archivo));
+        await run("UPDATE refs SET analizado = 1, red = ?, tema = ?, tipo = ?, tono = ?, estructura = ?, texto = ?, error = NULL WHERE brand_id = ? AND archivo = ?", x.red, x.tema, x.tipo, x.tono, x.estructura, x.texto, b.id, nombreSeguro(x.archivo));
       }
     } catch {
       /* análisis ilegible: las referencias quedan sin analizar y se pueden volver a leer */
@@ -388,11 +388,11 @@ export function importarMarca(archivo: Buffer): { slug: string; nueva: boolean; 
   return { ...r, archivos: n };
 }
 
-export function borrarMarca(slug: string) {
-  const b = getBrand(slug);
+export async function borrarMarca(slug: string) {
+  const b = await getBrand(slug);
   if (!b) return;
-  const posts = all<{ id: number }>("SELECT id FROM posts WHERE brand_id = ?", b.id);
-  run("DELETE FROM brands WHERE id = ?", b.id);
+  const posts = await all<{ id: number }>("SELECT id FROM posts WHERE brand_id = ?", b.id);
+  await run("DELETE FROM brands WHERE id = ?", b.id);
   for (const p of posts) fs.rmSync(path.join(dataDir(), "posts", String(p.id)), { recursive: true, force: true });
   fs.rmSync(path.join(dataDir(), "marcas", slug), { recursive: true, force: true });
 }

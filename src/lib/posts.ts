@@ -29,16 +29,16 @@ export function estadoDe(p: Pick<Post, "estado" | "fecha">): { clave: string; la
   return p.fecha ? { clave: "agendado", label: "Agendado", tone: "accent" } : { clave: "aprobado", label: "Aprobado sin fecha", tone: "neutral" };
 }
 
-export const getPost = (id: number) => get<Post>("SELECT * FROM posts WHERE id = ?", id);
-export const listarPosts = (brandId: number) => all<Post>("SELECT * FROM posts WHERE brand_id = ? AND propuesta_id IS NULL ORDER BY (fecha IS NULL), fecha, hora, id", brandId);
-export const postsEntre = (brandId: number, desde: string, hasta: string) =>
-  all<Post>("SELECT * FROM posts WHERE brand_id = ? AND propuesta_id IS NULL AND fecha BETWEEN ? AND ? ORDER BY fecha, hora, id", brandId, desde, hasta);
+export const getPost = async (id: number) => await get<Post>("SELECT * FROM posts WHERE id = ?", id);
+export const listarPosts = async (brandId: number) => await all<Post>("SELECT * FROM posts WHERE brand_id = ? AND propuesta_id IS NULL ORDER BY (fecha IS NULL), fecha, hora, id", brandId);
+export const postsEntre = async (brandId: number, desde: string, hasta: string) =>
+  await all<Post>("SELECT * FROM posts WHERE brand_id = ? AND propuesta_id IS NULL AND fecha BETWEEN ? AND ? ORDER BY fecha, hora, id", brandId, desde, hasta);
 
 /** Próximo día de la cadencia de esa red (a partir de mañana) que todavía no tiene post. */
-export function siguienteHueco(brandId: number, red: Red): { fecha: string; hora: string } | null {
-  const cfg = redesDe(brandId).find((r) => r.red === red);
+export async function siguienteHueco(brandId: number, red: Red): Promise<{ fecha: string; hora: string; }|null> {
+  const cfg = (await redesDe(brandId)).find((r) => r.red === red);
   if (!cfg || !cfg.dias.length) return null;
-  const ocupados = new Set(all<{ fecha: string }>("SELECT fecha FROM posts WHERE brand_id = ? AND red = ? AND fecha >= ? AND estado <> 'fallido'", brandId, red, hoy()).map((r) => r.fecha));
+  const ocupados = new Set((await all<{ fecha: string; }>("SELECT fecha FROM posts WHERE brand_id = ? AND red = ? AND fecha >= ? AND estado <> 'fallido'",brandId,red,hoy())).map((r) => r.fecha));
   for (let i = 1; i <= 90; i++) {
     const f = sumar(hoy(), i);
     if (cfg.dias.includes(diaIso(f)) && !ocupados.has(f)) return { fecha: f, hora: cfg.hora };
@@ -47,10 +47,10 @@ export function siguienteHueco(brandId: number, red: Red): { fecha: string; hora
 }
 
 /** Días de los próximos `dias` en que tocaba publicar según la cadencia y no hay post. */
-export function huecos(brandId: number, dias = 7): { fecha: string; red: Red }[] {
+export async function huecos(brandId: number, dias = 7): Promise<{ fecha: string; red: Red; }[]> {
   const out: { fecha: string; red: Red }[] = [];
-  const posts = postsEntre(brandId, hoy(), sumar(hoy(), dias)).filter((p) => p.estado !== "fallido");
-  for (const cfg of redesDe(brandId).filter((r) => r.activa)) {
+  const posts = (await postsEntre(brandId,hoy(),sumar(hoy(),dias))).filter((p) => p.estado !== "fallido");
+  for (const cfg of (await redesDe(brandId)).filter((r) => r.activa)) {
     for (let i = 0; i <= dias; i++) {
       const f = sumar(hoy(), i);
       if (cfg.dias.includes(diaIso(f)) && !posts.some((p) => p.red === cfg.red && p.fecha === f)) out.push({ fecha: f, red: cfg.red });
@@ -61,15 +61,15 @@ export function huecos(brandId: number, dias = 7): { fecha: string; red: Red }[]
 
 /** Vuelve a generar las imágenes de un post con su diseño actual. */
 export async function renderizar(postId: number, b: Brand, d?: Diseno): Promise<number> {
-  const p = getPost(postId);
+  const p = await getPost(postId);
   if (!p) throw new Error("Post no encontrado.");
   const n = await generarImagenes(postId, b, d ?? disenoDe(p.diseno_json));
-  run("UPDATE posts SET imagenes = ?, actualizado_en = datetime('now') WHERE id = ?", n, postId);
+  await run("UPDATE posts SET imagenes = ?, actualizado_en = datetime('now') WHERE id = ?", n, postId);
   return n;
 }
 
-export function borrarPost(id: number) {
-  run("DELETE FROM posts WHERE id = ?", id);
+export async function borrarPost(id: number) {
+  await run("DELETE FROM posts WHERE id = ?", id);
   fs.rmSync(carpetaPost(id), { recursive: true, force: true });
 }
 

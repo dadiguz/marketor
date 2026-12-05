@@ -18,7 +18,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
   const b = await marcaDe(slug);
   if (!b) notFound();
   const base = `/marcas/${b.slug}`;
-  const pr = propuestaAbierta(b.id);
+  const pr = await propuestaAbierta(b.id);
   if (!pr) {
     return (
       <>
@@ -30,10 +30,10 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
       </>
     );
   }
-  const posts = postsDePropuesta(pr.id);
+  const posts = await postsDePropuesta(pr.id);
   const generando = posts.filter((p) => p.estado === "generando").length;
   // Mientras Claude busca temas todavía no hay posts: la propuesta está en camino.
-  const armando = !!get("SELECT 1 FROM tareas WHERE clave = ? AND estado = 'corriendo'", `proponer:${b.id}`);
+  const armando = !!await get("SELECT 1 FROM tareas WHERE clave = ? AND estado = 'corriendo'", `proponer:${b.id}`);
   const listos = posts.filter((p) => p.estado !== "generando" && p.estado !== "fallido" && p.imagenes > 0);
   const dias = Array.from({ length: 7 }, (_, i) => sumar(pr.semana, i)).filter((f) => posts.some((p) => p.fecha === f));
 

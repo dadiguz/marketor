@@ -17,14 +17,14 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]">) {
   const { slug } = await params;
   const b = await marcaDe(slug);
   if (!b) notFound();
-  const posts = listarPosts(b.id);
+  const posts = await listarPosts(b.id);
   const toca = posts.filter((p) => p.estado === "aprobado" && p.fecha && p.fecha <= hoy());
   const revisar = posts.filter((p) => p.estado === "borrador");
   const fallidos = posts.filter((p) => p.estado === "fallido");
   const generando = posts.filter((p) => p.estado === "generando");
-  const faltan = huecos(b.id, 7);
-  const meta = conexionDe(b.id);
-  const topics = get<{ c: number }>("SELECT COUNT(*) c FROM topics WHERE brand_id = ? AND estado = 'nuevo'", b.id)?.c ?? 0;
+  const faltan = await huecos(b.id,7);
+  const meta = await conexionDe(b.id);
+  const topics = (await get<{ c: number }>("SELECT COUNT(*) c FROM topics WHERE brand_id = ? AND estado = 'nuevo'", b.id))?.c ?? 0;
   const sinLlave = !(await getSecret("anthropic_api_key"));
   const base = `/marcas/${b.slug}`;
   const alDia = !toca.length && !revisar.length && !fallidos.length && !generando.length && !faltan.length;

@@ -27,11 +27,11 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
   const fin = sumar(ultimo, 7 - diaIso(ultimo));
   const dias: string[] = [];
   for (let f = inicio; f <= fin; f = sumar(f, 1)) dias.push(f);
-  const posts = postsEntre(b.id, inicio, fin);
-  const cadencia = redesDe(b.id).filter((r) => r.activa);
-  const sinFecha = listarPosts(b.id).filter((p) => !p.fecha && p.estado !== "publicado");
+  const posts = await postsEntre(b.id,inicio,fin);
+  const cadencia = (await redesDe(b.id)).filter((r) => r.activa);
+  const sinFecha = (await listarPosts(b.id)).filter((p) => !p.fecha && p.estado !== "publicado");
   const base = `/marcas/${b.slug}`;
-  const abierta = propuestaAbierta(b.id);
+  const abierta = await propuestaAbierta(b.id);
   const otroMes = (n: number) => iso(new Date(d.getFullYear(), d.getMonth() + n, 1)).slice(0, 7);
 
   return (
@@ -47,14 +47,14 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
           <Link href={`${base}/calendario?mes=${otroMes(1)}`} className="btn">Mes siguiente →</Link>
         </nav>
       </div>
-      <Pestanas base={base} propuesta={abierta ? postsDePropuesta(abierta.id).length : null} actual="mes" />
+      <Pestanas base={base} propuesta={abierta ? (await postsDePropuesta(abierta.id)).length : null} actual="mes" />
       {abierta ? (
         <div className="card mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
           <p className="text-sm">Hay una propuesta abierta para la semana del {fechaLarga(abierta.semana).toLowerCase()}. Revísala y acéptala para que entre al calendario.</p>
           <Link href={`${base}/calendario/propuesta`} className="btn btn-primary">Ver propuesta</Link>
         </div>
       ) : (
-        <SemanaForm slug={b.slug} semanas={semanas(8).map((l) => ({ lunes: l, label: `Del ${fechaLarga(l).toLowerCase()} al ${fechaLarga(sumar(l, 6)).toLowerCase()}`, faltan: huecosSemana(b.id, l).length }))} />
+        <SemanaForm slug={b.slug} semanas={await Promise.all(semanas(8).map(async (l) => ({ lunes: l, label: `Del ${fechaLarga(l).toLowerCase()} al ${fechaLarga(sumar(l, 6)).toLowerCase()}`, faltan: (await huecosSemana(b.id, l)).length })))} />
       )}
 
       <div className="-mx-4 overflow-x-auto px-4 lg:-mx-0 lg:px-0">

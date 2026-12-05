@@ -546,7 +546,7 @@ async function conChrome(bin: string, args: string[], salida: string, timeout: n
 
 /** Genera las imágenes del post (1.jpg, 2.jpg…) y, si es carrusel, carrusel.pdf. Devuelve cuántas imágenes hizo. */
 export function generarImagenes(postId: number, b: Brand, d: Diseno): Promise<number> {
-  return enFila(() => dibujar(postId, b, d));
+  return enFila(async () => await dibujar(postId, b, d));
 }
 
 async function dibujar(postId: number, b: Brand, d: Diseno): Promise<number> {

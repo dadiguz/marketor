@@ -1,0 +1,44 @@
+# Desarrollo local: Postgres (y la app, si quieres probar la imagen de Docker).
+#   docker compose up -d db          → solo la base, para `npm run dev`
+#   docker compose up --build        → base + app, como en Dokploy
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: marketor
+      POSTGRES_PASSWORD: marketor
+      POSTGRES_DB: marketor
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marketor"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env.docker
+        required: false
+    environment:
+      DATABASE_URL: "postgresql://marketor:marketor@db:5432/marketor"
+      AUTH_URL: "${AUTH_URL:-http://localhost:3000}"
+      AUTH_TRUST_HOST: "true"
+      ALLOWED_EMAIL_DOMAIN: "${ALLOWED_EMAIL_DOMAIN:-dallio.io}"
+      TZ: "${TZ:-America/Tijuana}"
+    volumes:
+      - app_data:/data
+    ports:
+      - "3000:3000"
+
+volumes:
+  db_data:
+  app_data:

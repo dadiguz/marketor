@@ -9,7 +9,7 @@ export type SidebarBrand = { slug: string; nombre: string; borradores: number; t
 
 export async function sidebarBrands(): Promise<SidebarBrand[]> {
   await io();
-  return all<SidebarBrand>(
+  return await all<SidebarBrand>(
     `SELECT b.slug, b.nombre,
       (SELECT COUNT(*) FROM posts p WHERE p.brand_id = b.id AND p.propuesta_id IS NULL AND p.estado IN ('borrador','fallido')) AS borradores,
       (SELECT COUNT(*) FROM topics t WHERE t.brand_id = b.id AND t.estado = 'nuevo') AS topics,
@@ -26,5 +26,5 @@ export async function sidebarBrands(): Promise<SidebarBrand[]> {
 
 export async function marcaDe(slug: string): Promise<Brand | undefined> {
   await io();
-  return getBrand(decodeURIComponent(slug));
+  return await getBrand(decodeURIComponent(slug));
 }

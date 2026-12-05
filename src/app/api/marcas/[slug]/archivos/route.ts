@@ -14,7 +14,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/marcas/[slug]/a
   await connection();
   if (!mismoOrigen(req)) return ajeno();
   const { slug } = await ctx.params;
-  const b = getBrand(slug);
+  const b = await getBrand(slug);
   if (!b) return Response.json({ error: "Marca no encontrada." }, { status: 404 });
   const fd = await req.formData().catch(() => null);
   const carpeta = CARPETAS.find((c) => c === fd?.get("carpeta"));
@@ -26,7 +26,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/marcas/[slug]/a
   for (const f of archivos) {
     const datos = Buffer.from(await f.arrayBuffer());
     if (carpeta === "referencias") {
-      if (guardarRef(b.id, slug, f.name, datos)) guardados++;
+      if (await guardarRef(b.id,slug,f.name,datos)) guardados++;
       else rechazados.push(f.name);
       continue;
     }

@@ -115,12 +115,12 @@ function desbordes(postId: number): number[] {
 }
 
 async function dictaminar(b: Brand, postId: number, red: Red, d: Diseno, copy: string, gol = false) {
-  const doc = leerDoc(b);
+  const doc = await leerDoc(b);
   const fuera = desbordes(postId);
-  const refs = refsPara(b.id, red, 4);
+  const refs = await refsPara(b.id,red,4);
   const imgs = await imagenes(postId, d.laminas.length);
   if (!imgs.length) throw new Error("El post no tiene imágenes que revisar.");
-  return extract({
+  return await extract({
     tier: "medio",
     paso: "revisar_post",
     maxTokens: 10000,
@@ -290,7 +290,7 @@ function aplicar(d: Diseno, copy: string, todas: Propuesta[], ids: Set<string>, 
 
 /** Revisa un post. Con `corregir`, aplica solo lo necesario y lo recomendado, y vuelve a revisar. */
 export async function revisar(b: Brand, postId: number, corregir = true): Promise<Revision> {
-  const p = getPost(postId);
+  const p = await getPost(postId);
   if (!p) throw new Error("Post no encontrado.");
   let d = disenoDe(p.diseno_json);
   let corregidas = 0;
@@ -309,10 +309,10 @@ export async function revisar(b: Brand, postId: number, corregir = true): Promis
         copy = r.copy;
         if (cambioDiseno) {
           d = (await ponerFotos(r.diseno, postId + 7 + corregidas)).diseno;
-          run("UPDATE posts SET diseno_json = ?, copy = ?, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(d), copy, postId);
+          await run("UPDATE posts SET diseno_json = ?, copy = ?, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(d), copy, postId);
           await renderizar(postId, b, d);
         } else {
-          run("UPDATE posts SET copy = ?, actualizado_en = datetime('now') WHERE id = ?", copy, postId);
+          await run("UPDATE posts SET copy = ?, actualizado_en = datetime('now') WHERE id = ?", copy, postId);
         }
         x = await dictaminar(b, postId, p.red, d, copy, !!p.gol);
       }
@@ -325,18 +325,18 @@ export async function revisar(b: Brand, postId: number, corregir = true): Promis
       corregidas,
       fecha: new Date().toISOString(),
     };
-    run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify(r), postId);
+    await run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify(r), postId);
     return r;
   } catch (e) {
     const r: Revision = { calificacion: 0, resumen: "", observaciones: [], corregidas, fecha: new Date().toISOString(), error: errorLegible(e) };
-    run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify(r), postId);
+    await run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify(r), postId);
     return r;
   }
 }
 
 /** Aplica al post las propuestas elegidas (o todas las pendientes) y vuelve a generar la imagen si cambió. */
 export async function aplicarPropuestas(b: Brand, postId: number, ids: string[] | "todas"): Promise<{ aplicadas: number; sinFoto: number }> {
-  const p = getPost(postId);
+  const p = await getPost(postId);
   const rev = revisionDe(p?.revision_json ?? null);
   if (!p || !rev?.propuestas) throw new Error("Este post no tiene propuestas.");
   const elegidas = new Set(ids === "todas" ? rev.propuestas.map((x) => x.id) : ids);
@@ -347,22 +347,22 @@ export async function aplicarPropuestas(b: Brand, postId: number, ids: string[] 
   if (r.cambioDiseno) {
     const f = await ponerFotos(r.diseno, postId + Date.now() % 1000);
     sinFoto = f.sinFoto;
-    run("UPDATE posts SET diseno_json = ?, copy = ?, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(f.diseno), r.copy, postId);
+    await run("UPDATE posts SET diseno_json = ?, copy = ?, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(f.diseno), r.copy, postId);
     await renderizar(postId, b, f.diseno);
   } else {
-    run("UPDATE posts SET copy = ?, actualizado_en = datetime('now') WHERE id = ?", r.copy, postId);
+    await run("UPDATE posts SET copy = ?, actualizado_en = datetime('now') WHERE id = ?", r.copy, postId);
   }
-  run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify({ ...rev, desactualizada: true } satisfies Revision), postId);
+  await run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify({ ...rev, desactualizada: true } satisfies Revision), postId);
   return { aplicadas: r.aplicadas, sinFoto };
 }
 
-export function descartarPropuesta(postId: number, id: string) {
-  const p = getPost(postId);
+export async function descartarPropuesta(postId: number, id: string) {
+  const p = await getPost(postId);
   const rev = revisionDe(p?.revision_json ?? null);
   const x = rev?.propuestas?.find((y) => y.id === id && y.estado === "pendiente");
   if (!rev || !x) return false;
   x.estado = "descartada";
-  run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify(rev), postId);
+  await run("UPDATE posts SET revision_json = ? WHERE id = ?", JSON.stringify(rev), postId);
   return true;
 }
 
@@ -403,12 +403,12 @@ const LaminaNueva = z.object({
  * "otra foto"). Las demás láminas y el texto del post no se tocan.
  */
 export async function corregirLamina(b: Brand, postId: number, n: number, comentario: string): Promise<{ queCambio: string; sinFoto: number }> {
-  const p = getPost(postId);
+  const p = await getPost(postId);
   if (!p) throw new Error("Post no encontrado.");
   const d = disenoDe(p.diseno_json);
   const l = d.laminas[n - 1];
   if (!l) throw new Error("Esa lámina ya no existe.");
-  const doc = leerDoc(b);
+  const doc = await leerDoc(b);
   const f = path.join(carpetaPost(postId), `${n}.jpg`);
   const img: Imagen[] = fs.existsSync(f) ? [{ tipo: "image/jpeg", base64: (await sharp(f).resize({ width: 864 }).jpeg({ quality: 82 }).toBuffer()).toString("base64") }] : [];
   const linea = (x: Lamina) => `[${x.tipo}, fondo ${x.fondo}] título: ${x.titulo || "—"} | texto: ${x.texto || "—"} | puntos: ${x.puntos.join(" / ") || "—"} ${x.tipo === "diagrama" ? ` | forma: ${x.forma}${x.nodos.length ? ` | nodos: ${JSON.stringify(x.nodos)} | flechas: ${JSON.stringify(x.flechas)}` : ""}` : ""} | foto: ${x.foto ? (x.foto.startsWith("stock:") ? `de banco, búsqueda "${x.busqueda}"` : "de la marca") : "sin foto"}`;
@@ -444,7 +444,7 @@ export async function corregirLamina(b: Brand, postId: number, n: number, coment
   const laminas = d.laminas.map((y, i) => (i === n - 1 ? nueva : y));
   const r = await ponerFotos({ ...d, laminas }, postId + (Date.now() % 1000));
   // La revisión anterior y sus propuestas ya no corresponden a esta imagen.
-  run("UPDATE posts SET diseno_json = ?, revision_json = NULL, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(r.diseno), postId);
+  await run("UPDATE posts SET diseno_json = ?, revision_json = NULL, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(r.diseno), postId);
   await renderizar(postId, b, r.diseno);
   return { queCambio: x.que_cambio.trim(), sinFoto: r.sinFoto };
 }
@@ -453,9 +453,9 @@ const TextoNuevo = z.object({ copy: z.string().describe("El texto del post compl
 
 /** Pone o quita el "gol" en un post que ya existe: reescribe solo el texto que acompaña a la imagen. */
 export async function cambiarGol(b: Brand, postId: number, gol: boolean): Promise<string> {
-  const p = getPost(postId);
+  const p = await getPost(postId);
   if (!p) throw new Error("Post no encontrado.");
-  const doc = leerDoc(b);
+  const doc = await leerDoc(b);
   const x = await extract({
     tier: "alto",
     paso: "meter_gol",
@@ -477,6 +477,6 @@ export async function cambiarGol(b: Brand, postId: number, gol: boolean): Promis
   const copy = x.copy.trim();
   if (!copy) throw new Error("Claude no devolvió el texto.");
   // La revisión anterior ya no corresponde a este texto.
-  run("UPDATE posts SET copy = ?, gol = ?, revision_json = NULL, actualizado_en = datetime('now') WHERE id = ?", copy, gol ? 1 : 0, postId);
+  await run("UPDATE posts SET copy = ?, gol = ?, revision_json = NULL, actualizado_en = datetime('now') WHERE id = ?", copy, gol ? 1 : 0, postId);
   return x.que_cambio.trim();
 }

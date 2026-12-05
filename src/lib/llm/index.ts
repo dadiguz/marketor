@@ -95,7 +95,7 @@ export async function buscarEnWeb(opts: { tier: Tier; system: string; prompt: st
     messages.push({ role: "assistant", content: res.content });
   }
   const [pin, pout] = PRICES[model] ?? [0, 0];
-  run(
+  await run(
     "INSERT INTO usage_log (paso, modelo, tokens_entrada, tokens_salida, costo_usd, duracion_ms) VALUES (?, ?, ?, ?, ?, ?)",
     opts.paso, model, entrada, salida, (entrada * pin + salida * pout) / 1e6 + busquedas * USD_POR_BUSQUEDA, Date.now() - t0,
   );
@@ -127,7 +127,7 @@ export async function extract<S extends z.ZodType>(opts: {
     messages: [{ role: "user", content }],
   });
   const [pin, pout] = PRICES[model] ?? [0, 0];
-  run(
+  await run(
     "INSERT INTO usage_log (paso, modelo, tokens_entrada, tokens_salida, costo_usd, duracion_ms) VALUES (?, ?, ?, ?, ?, ?)",
     opts.paso,
     model,

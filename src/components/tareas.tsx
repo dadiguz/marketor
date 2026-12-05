@@ -34,13 +34,14 @@ export function Tareas() {
         /* la app se está reiniciando: se reintenta en el siguiente ciclo */
       }
     };
-    leer();
-    const reloj = setInterval(leer, 3000);
-    window.addEventListener("tareas", leer);
+    const tic = () => void leer();
+    tic();
+    const reloj = setInterval(tic, 3000);
+    window.addEventListener("tareas", tic);
     return () => {
       vivo = false;
       clearInterval(reloj);
-      window.removeEventListener("tareas", leer);
+      window.removeEventListener("tareas", tic);
     };
   }, [router]);
 
@@ -64,13 +65,13 @@ export function Tareas() {
             </p>
             {t.estado !== "corriendo" && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {t.enlace && t.estado === "lista" && <Link href={t.enlace} onClick={() => cerrar(t.id)} className="btn btn-sm btn-primary">Ver resultado</Link>}
-                <button type="button" className="btn btn-sm" onClick={() => cerrar(t.id)}>Cerrar aviso</button>
+                {t.enlace && t.estado === "lista" && <Link href={t.enlace} onClick={() => void cerrar(t.id)} className="btn btn-sm btn-primary">Ver resultado</Link>}
+                <button type="button" className="btn btn-sm" onClick={() => void cerrar(t.id)}>Cerrar aviso</button>
               </div>
             )}
           </div>
           {t.estado !== "corriendo" && (
-            <button type="button" onClick={() => cerrar(t.id)} className="shrink-0 rounded-md p-1 opacity-60 hover:bg-black/5 hover:opacity-100" aria-label={`Cerrar aviso: ${t.titulo}`}>
+            <button type="button" onClick={() => void cerrar(t.id)} className="shrink-0 rounded-md p-1 opacity-60 hover:bg-black/5 hover:opacity-100" aria-label={`Cerrar aviso: ${t.titulo}`}>
               <X size={14} strokeWidth={2} />
             </button>
           )}

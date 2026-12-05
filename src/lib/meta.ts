@@ -81,15 +81,15 @@ export async function paginasDe(appId: string, appSecret: string, tokenCorto: st
 export async function guardarConexion(brandId: number, slug: string, c: { appId: string; appSecret: string; userToken: string }, p: Pagina) {
   await setSecret(`meta:${slug}`, JSON.stringify({ ...c, pageId: p.id, pageToken: p.token, igId: p.igId } satisfies Secreto));
   // La publicación automática empieza apagada: se enciende a propósito, red por red.
-  run(
+  await run(
     `INSERT INTO connections (brand_id, proveedor, datos_json, auto_json) VALUES (?, 'meta', ?, '{}')
      ON CONFLICT (brand_id, proveedor) DO UPDATE SET datos_json = excluded.datos_json, conectado_en = datetime('now')`,
     brandId, JSON.stringify({ pagina: p.nombre, paginaId: p.id, igUsuario: p.igUsuario }),
   );
 }
 
-export function conexionDe(brandId: number): Conexion | null {
-  const r = get<{ datos_json: string; auto_json: string; conectado_en: string }>("SELECT datos_json, auto_json, conectado_en FROM connections WHERE brand_id = ? AND proveedor = 'meta'", brandId);
+export async function conexionDe(brandId: number): Promise<Conexion|null> {
+  const r = await get<{ datos_json: string; auto_json: string; conectado_en: string }>("SELECT datos_json, auto_json, conectado_en FROM connections WHERE brand_id = ? AND proveedor = 'meta'", brandId);
   if (!r) return null;
   try {
     const d = JSON.parse(r.datos_json) as { pagina: string; paginaId: string; igUsuario: string | null };
@@ -100,13 +100,13 @@ export function conexionDe(brandId: number): Conexion | null {
   }
 }
 
-export function guardarAuto(brandId: number, auto: Conexion["auto"]) {
-  run("UPDATE connections SET auto_json = ? WHERE brand_id = ? AND proveedor = 'meta'", JSON.stringify(auto), brandId);
+export async function guardarAuto(brandId: number, auto: Conexion["auto"]) {
+  await run("UPDATE connections SET auto_json = ? WHERE brand_id = ? AND proveedor = 'meta'", JSON.stringify(auto), brandId);
 }
 
 export async function desconectar(brandId: number, slug: string) {
   await deleteSecret(`meta:${slug}`);
-  run("DELETE FROM connections WHERE brand_id = ? AND proveedor = 'meta'", brandId);
+  await run("DELETE FROM connections WHERE brand_id = ? AND proveedor = 'meta'", brandId);
 }
 
 async function secreto(slug: string): Promise<Secreto> {
@@ -130,10 +130,10 @@ function imagenes(p: Post): string[] {
 
 async function publicarFacebook(s: Secreto, p: Post): Promise<string> {
   const fotos = imagenes(p);
-  const foto = (archivo: string, extra: Record<string, string>) => {
+  const foto = async (archivo: string, extra: Record<string, string>) => {
     const form = new FormData();
     form.append("source", new Blob([new Uint8Array(fs.readFileSync(archivo))], { type: "image/jpeg" }), path.basename(archivo));
-    return llamar<{ id: string; post_id?: string }>(`${s.pageId}/photos`, { metodo: "POST", form, params: { ...extra, access_token: s.pageToken } });
+    return await llamar<{ id: string; post_id?: string }>(`${s.pageId}/photos`, { metodo: "POST", form, params: { ...extra, access_token: s.pageToken } });
   };
   let postId: string;
   if (fotos.length === 1) {
@@ -201,7 +201,7 @@ async function publicarInstagram(s: Secreto, p: Post): Promise<string> {
 /** Publica el post en su red y devuelve el enlace a la publicación. */
 export async function publicarEnMeta(slug: string, p: Post): Promise<string> {
   const s = await secreto(slug);
-  if (p.red === "facebook") return publicarFacebook(s, p);
-  if (p.red === "instagram") return publicarInstagram(s, p);
+  if (p.red === "facebook") return await publicarFacebook(s, p);
+  if (p.red === "instagram") return await publicarInstagram(s, p);
   throw new MetaError("Esta red todavía no tiene publicación automática.");
 }
