@@ -187,7 +187,7 @@ export async function dibujarVariante(b: Brand, ad: Ad, v: Pick<Variante, "orden
 
 /* ---------- Generación con Claude ---------- */
 
-const corta = (s: string, n: number) => {
+export const corta = (s: string, n: number) => {
   const t = s.trim();
   if (t.length <= n) return t;
   const r = t.slice(0, n - 1);

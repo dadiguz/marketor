@@ -5,7 +5,7 @@ import { marcaDe } from "@/lib/queries";
 import { getSecret } from "@/lib/secrets";
 import { run } from "@/lib/db";
 import { lanzar } from "@/lib/tareas";
-import { crearAd, generarAd, guardarBase, OBJETIVOS, PLATAFORMAS, type Objetivo, type Plataforma } from "@/lib/ads";
+import { corta, crearAd, generarAd, guardarBase, OBJETIVOS, PLATAFORMAS, type Objetivo, type Plataforma } from "@/lib/ads";
 import { urlPublica } from "@/lib/fuentes";
 
 /** Crea un anuncio (con sus imágenes base) y empieza a generar sus variantes en segundo plano. */
@@ -33,7 +33,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/marcas/[slug]/a
   if (archivos.some((f) => f.size > 25_000_000 || !/^image\//.test(f.type))) return Response.json({ error: "Las imágenes base deben ser JPG, PNG o WebP de hasta 25 MB." }, { status: 400 });
 
   const yo = await quien();
-  const nombre = (t("nombre") || brief).slice(0, 80);
+  const nombre = t("nombre").slice(0, 80) || corta(brief, 60);
   const id = await crearAd(b, { nombre, brief: brief.slice(0, 2000), objetivo, audiencia: t("audiencia").slice(0, 500), oferta: t("oferta").slice(0, 300), url, idioma: t("idioma") === "en" ? "en" : "es", plataformas }, yo);
   try {
     const base: string[] = [];
