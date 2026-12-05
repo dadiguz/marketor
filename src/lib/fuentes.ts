@@ -1,3 +1,5 @@
+import dns from "node:dns/promises";
+import net from "node:net";
 import { all, get, json, run } from "./db";
 import { getSecret } from "./secrets";
 import { sinHtml } from "./text";
@@ -52,11 +54,42 @@ export function urlPublica(u: string): boolean {
   }
 }
 
-export async function bajar(url: string, maxBytes = 2_000_000): Promise<string> {
+/** IP de red privada, local o reservada (IPv4 e IPv6). */
+function ipPrivada(ip: string): boolean {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const x = ip.toLowerCase();
+  if (x.startsWith("::ffff:")) return ipPrivada(x.slice(7));
+  return x === "::" || x === "::1" || x.startsWith("fc") || x.startsWith("fd") || x.startsWith("fe80");
+}
+
+/**
+ * Comprueba que el nombre del sitio apunte a internet y no a la red interna (la base, Dokploy, otros
+ * contenedores). Se revisa en cada salto de una redirección.
+ */
+async function destinoPublico(url: string) {
   if (!urlPublica(url)) throw new Error("La dirección no es pública.");
-  const res = await fetch(url, { signal: AbortSignal.timeout(12_000), headers: { "User-Agent": "Mozilla/5.0 (compatible; feed-reader)", Accept: "*/*" }, redirect: "follow" });
-  if (!res.ok) throw new Error(`El sitio respondió ${res.status}.`);
-  return (await res.text()).slice(0, maxBytes);
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+  const ips = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true }).catch(() => [])).map((r) => r.address);
+  if (!ips.length) throw new Error("No se encontró el sitio.");
+  if (ips.some(ipPrivada)) throw new Error("La dirección no es pública.");
+}
+
+export async function bajar(url: string, maxBytes = 2_000_000): Promise<string> {
+  let actual = url;
+  for (let saltos = 0; saltos < 5; saltos++) {
+    await destinoPublico(actual);
+    const res = await fetch(actual, { signal: AbortSignal.timeout(12_000), headers: { "User-Agent": "Mozilla/5.0 (compatible; feed-reader)", Accept: "*/*" }, redirect: "manual" });
+    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+      actual = new URL(res.headers.get("location")!, actual).href;
+      continue;
+    }
+    if (!res.ok) throw new Error(`El sitio respondió ${res.status}.`);
+    return (await res.text()).slice(0, maxBytes);
+  }
+  throw new Error("El sitio redirige demasiadas veces.");
 }
 
 async function leerRss(f: Fuente): Promise<Entrada[]> {
