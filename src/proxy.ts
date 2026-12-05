@@ -8,7 +8,7 @@ const { auth } = NextAuth(authConfig);
 
 export default auth((req) => {
   const { pathname } = req.nextUrl;
-  const libre = pathname === "/login" || pathname.startsWith("/api/auth");
+  const libre = pathname === "/login" || pathname.startsWith("/api/auth") || pathname.startsWith("/publico/");
   if (!req.auth && !libre) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Inicia sesión." }, { status: 401 });
     const url = new URL("/login", req.nextUrl.origin);

@@ -24,7 +24,7 @@ import { aceptarPropuesta, crearPropuesta, descartarPropuesta as descartarPropue
 import { borrarPost, getPost, renderizar, siguienteHueco } from "@/lib/posts";
 import { DisenoSchema, disenoDe } from "@/lib/plantillas";
 import { asignarCuenta, conexionDe, crearCuentas, guardarAuto, listarCuentas, paginasDe, probarCuenta, puedePublicar, quitarCuenta } from "@/lib/meta";
-import { probarAlmacen } from "@/lib/almacen";
+import { hayAlmacen, probarAlmacen } from "@/lib/almacen";
 import { ponerFotos, probarPexels } from "@/lib/stock";
 import { aplicarPropuestas, cambiarGol, corregirLamina, descartarPropuesta, revisar } from "@/lib/revision";
 import { publicar } from "@/lib/agenda";
@@ -651,7 +651,7 @@ export async function guardarPublicacion(slug: string, _: FormState, fd: FormDat
   const c = await conexionDe(b.id);
   if (!c) return { error: "Primero conecta la cuenta." };
   const auto = { facebook: fd.get("auto_facebook") === "on", instagram: fd.get("auto_instagram") === "on" && puedePublicar(c, "instagram") };
-  if (auto.instagram && !(await getSecret("vercel_blob"))) return { error: "Para publicar solo en Instagram falta el token de Vercel Blob. Agrégalo en Ajustes." };
+  if (auto.instagram && !(await hayAlmacen())) return { error: "Para publicar solo en Instagram la app debe estar en un dominio público con https, o tener el token de Vercel Blob en Ajustes." };
   await guardarAuto(b.id, auto);
   await registrar("publicacion_automatica", `${slug}: facebook ${auto.facebook ? "sí" : "no"}, instagram ${auto.instagram ? "sí" : "no"}`);
   refresh();

@@ -110,7 +110,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
         <div className="card space-y-5 p-5">
           <ElegirCuentaForm slug={b.slug} cuentas={cuentas.map((c) => ({ id: c.id, nombre: c.nombre, ig: c.ig_usuario }))} actual={meta?.cuentaId ?? null} />
           {meta?.igUsuario && !almacen && (
-            <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">Para publicar en Instagram falta el almacenamiento de imágenes. Agrega el token de Vercel Blob en Ajustes.</p>
+            <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">Para publicar en Instagram, la app debe estar en un dominio público con https (AUTH_URL) o tener el token de Vercel Blob en Ajustes.</p>
           )}
           {meta && <PublicacionForm slug={b.slug} auto={meta.auto} conInstagram={!!meta.igUsuario} />}
           <details className="border-t border-line pt-4">

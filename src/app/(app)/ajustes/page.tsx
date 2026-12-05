@@ -3,6 +3,7 @@ import { io } from "next/cache";
 import { readSettings } from "@/lib/profile";
 import { dondeSecreto, getSecret, mask } from "@/lib/secrets";
 import { all } from "@/lib/db";
+import { dominioPublico } from "@/lib/almacen";
 import { PageTitle, Section, Badge, Fold } from "@/components/ui";
 import { Info } from "@/components/info";
 import { Avatar } from "@/components/persona";
@@ -58,10 +59,10 @@ async function AjustesContent() {
         <PexelsForm hasKey={pexels} />
       </Fold>
 
-      <Fold title={<>Almacenamiento para publicar en Instagram · {blob ? "conectado" : "sin conectar"}</>}>
+      <Fold title={<>Almacenamiento para publicar en Instagram · {blob ? "Vercel Blob" : dominioPublico() ? "tu dominio" : "sin conectar"}</>}>
         <p className="mb-3 flex items-center gap-1.5 text-sm text-ink-2">
           Token de lectura y escritura de un almacén Vercel Blob público
-          <Info>Instagram no recibe el archivo: lo descarga de una dirección pública. Marketor sube la imagen justo antes de publicar y la borra al terminar. Facebook no lo necesita.</Info>
+          <Info>Instagram no recibe el archivo: lo descarga de una dirección pública. En el servidor con https no hace falta: las imágenes se sirven un momento desde tu dominio. Vercel Blob es la opción para la versión de escritorio. Facebook no lo necesita.</Info>
         </p>
         <BlobForm hasToken={blob} />
       </Fold>

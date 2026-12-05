@@ -11,7 +11,7 @@ import { zip, type Entrada } from "./zip";
  * - archivos/: la carpeta de datos (marcas, imágenes de los posts, fotos de banco).
  * Nunca incluye secretos ni ajustes (tabla kv).
  */
-export const NO_EXPORTAR = new Set(["cache", "respaldos", "logs"]);
+export const NO_EXPORTAR = new Set(["cache", "respaldos", "logs", "publico"]);
 const TABLAS_FUERA = new Set(["_migrations", "kv", "tareas"]);
 
 function celda(v: unknown): string {
