@@ -4,6 +4,7 @@ import { estadoDe, type Post } from "@/lib/posts";
 import { fechaLarga } from "@/lib/fechas";
 import { revisionDe } from "@/lib/revision";
 import { Badge, RedChip } from "./ui";
+import { Avatar } from "./persona";
 
 export const miniatura = (p: Pick<Post, "id" | "actualizado_en">, n = 1) => `/api/archivo/posts/${p.id}/${n}.jpg?v=${encodeURIComponent(p.actualizado_en)}`;
 
@@ -25,6 +26,15 @@ export function PostCard({ slug, post, children }: { slug: string; post: Post; c
           <RedChip red={post.red} />
           <Badge tone={e.tone}>{e.label}</Badge>
           {rev && !rev.error && post.estado !== "publicado" && <Badge tone={graves ? "bad" : rev.calificacion >= 8 ? "ok" : "warn"}>Calidad {rev.calificacion}/10{graves ? ` · ${graves} grave(s)` : ""}</Badge>}
+          {post.aprobador_nombre ? (
+            <span className="inline-flex items-center gap-1 text-xs text-ink-2" title={`Aprobó ${post.aprobador_nombre}`}>
+              <Avatar nombre={post.aprobador_nombre} foto={post.aprobador_foto} tipo={post.aprobador_tipo ?? undefined} size={18} />
+            </span>
+          ) : post.creador_nombre ? (
+            <span className="inline-flex items-center text-xs text-ink-2" title={`Lo pidió ${post.creador_nombre}`}>
+              <Avatar nombre={post.creador_nombre} foto={post.creador_foto} tipo={post.creador_tipo ?? undefined} size={18} className="opacity-70" />
+            </span>
+          ) : null}
           <span className="text-xs text-ink-2">{post.fecha ? `${fechaLarga(post.fecha)}${post.hora ? `, ${post.hora}` : ""}` : "Sin fecha"}</span>
         </div>
         <Link href={`/marcas/${slug}/posts/${post.id}`} className="font-medium hover:underline">{post.titulo || "Sin título"}</Link>

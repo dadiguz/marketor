@@ -18,7 +18,22 @@ export type Post = {
   propuesta_id: number | null;
   /** 1 = "mete gol": el texto conecta el tema con lo que hace la marca. */
   gol: number;
+  creado_por_id: number | null; aprobado_por_id: number | null; aprobado_en: string | null; publicado_por_id: number | null;
+  /** De la tabla usuarios (para mostrar su foto). */
+  creador_nombre?: string | null; creador_foto?: string | null; creador_tipo?: string | null;
+  aprobador_nombre?: string | null; aprobador_foto?: string | null; aprobador_tipo?: string | null;
+  publicador_nombre?: string | null; publicador_foto?: string | null; publicador_tipo?: string | null;
 };
+
+/** Posts con el nombre y la foto de quien los creó, aprobó y publicó. */
+const CON_PERSONAS = `SELECT p.*,
+  uc.nombre AS creador_nombre, uc.foto AS creador_foto, uc.tipo AS creador_tipo,
+  ua.nombre AS aprobador_nombre, ua.foto AS aprobador_foto, ua.tipo AS aprobador_tipo,
+  up.nombre AS publicador_nombre, up.foto AS publicador_foto, up.tipo AS publicador_tipo
+  FROM posts p
+  LEFT JOIN usuarios uc ON uc.id = p.creado_por_id
+  LEFT JOIN usuarios ua ON ua.id = p.aprobado_por_id
+  LEFT JOIN usuarios up ON up.id = p.publicado_por_id`;
 
 /** Estado en palabras: un post aprobado con fecha está "Agendado". */
 export function estadoDe(p: Pick<Post, "estado" | "fecha">): { clave: string; label: string; tone: "neutral" | "ok" | "bad" | "warn" | "accent" } {
@@ -29,10 +44,10 @@ export function estadoDe(p: Pick<Post, "estado" | "fecha">): { clave: string; la
   return p.fecha ? { clave: "agendado", label: "Agendado", tone: "accent" } : { clave: "aprobado", label: "Aprobado sin fecha", tone: "neutral" };
 }
 
-export const getPost = async (id: number) => await get<Post>("SELECT * FROM posts WHERE id = ?", id);
-export const listarPosts = async (brandId: number) => await all<Post>("SELECT * FROM posts WHERE brand_id = ? AND propuesta_id IS NULL ORDER BY (fecha IS NULL), fecha, hora, id", brandId);
+export const getPost = async (id: number) => await get<Post>(`${CON_PERSONAS} WHERE p.id = ?`, id);
+export const listarPosts = async (brandId: number) => await all<Post>(`${CON_PERSONAS} WHERE p.brand_id = ? AND p.propuesta_id IS NULL ORDER BY (p.fecha IS NULL), p.fecha, p.hora, p.id`, brandId);
 export const postsEntre = async (brandId: number, desde: string, hasta: string) =>
-  await all<Post>("SELECT * FROM posts WHERE brand_id = ? AND propuesta_id IS NULL AND fecha BETWEEN ? AND ? ORDER BY fecha, hora, id", brandId, desde, hasta);
+  await all<Post>(`${CON_PERSONAS} WHERE p.brand_id = ? AND p.propuesta_id IS NULL AND p.fecha BETWEEN ? AND ? ORDER BY p.fecha, p.hora, p.id`, brandId, desde, hasta);
 
 /** Próximo día de la cadencia de esa red (a partir de mañana) que todavía no tiene post. */
 export async function siguienteHueco(brandId: number, red: Red): Promise<{ fecha: string; hora: string; }|null> {

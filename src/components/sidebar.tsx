@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import type { SidebarBrand } from "@/lib/queries";
 import { AppLogo } from "./logo";
 import { Avatar } from "./persona";
-import { CalendarDays, Check, LogOut, ChevronDown, House, Images, Lightbulb, ListChecks, Menu, Palette, Plus, Settings, SquarePen } from "lucide-react";
+import { CalendarDays, Check, Link2, LogOut, ChevronDown, House, Images, Lightbulb, ListChecks, Menu, Palette, Plus, Settings, SquarePen } from "lucide-react";
 
 const ic = { size: 18, strokeWidth: 1.6, "aria-hidden": true } as const;
 
@@ -169,6 +169,7 @@ export function Sidebar({ brands, usuario, salir }: { brands: SidebarBrand[]; us
 
       <nav className="mt-auto space-y-0.5 border-t border-line pt-4" aria-label="General">
         <Item href="/" icon={<House {...ic} />} label="Todas las marcas" active={is("/")} onNavigate={cerrar} />
+        <Item href="/cuentas" icon={<Link2 {...ic} />} label="Cuentas" active={starts("/cuentas")} onNavigate={cerrar} />
         <Item href="/ajustes" icon={<Settings {...ic} />} label="Ajustes" active={starts("/ajustes")} onNavigate={cerrar} />
       </nav>
 

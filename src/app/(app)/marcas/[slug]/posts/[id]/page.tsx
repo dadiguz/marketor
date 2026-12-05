@@ -9,6 +9,7 @@ import { CON_FOTO, disenoDe, FONDOS, MAX_LAMINAS, TIPOS_LAMINA } from "@/lib/pla
 import { creditos } from "@/lib/stock";
 import { fechaLarga } from "@/lib/fechas";
 import { Badge, RedChip } from "@/components/ui";
+import { Persona } from "@/components/persona";
 import { ActionButton, AutoRefresh, CopyButton, Visor } from "@/components/client";
 import { miniatura } from "@/components/post-card";
 import { aplicarPropuesta, cambiarEstado, meterGol, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
@@ -185,9 +186,11 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             />
           )}
           <dl className="mt-6 space-y-1 text-xs text-ink-2">
-            <div><dt className="inline">Creado por: </dt><dd className="inline">{p.creado_por || "—"}</dd></div>
-            {p.aprobado_por && <div><dt className="inline">Aprobado por: </dt><dd className="inline">{p.aprobado_por}</dd></div>}
-            {p.publicado_en && <div><dt className="inline">Publicado: </dt><dd className="inline">{p.publicado_en}{p.publicado_por ? ` por ${p.publicado_por}` : ""}</dd></div>}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-2 text-sm">
+              {p.creador_nombre ? <Persona nombre={p.creador_nombre} foto={p.creador_foto} tipo={p.creador_tipo ?? undefined} accion={p.topic_id ? "lo pidió" : "lo creó"} /> : <span>{p.creado_por || "—"}</span>}
+              {p.aprobador_nombre ? <Persona nombre={p.aprobador_nombre} foto={p.aprobador_foto} tipo={p.aprobador_tipo ?? undefined} accion={`aprobó${p.aprobado_en ? ` · ${p.aprobado_en.slice(0, 16)}` : ""}`} /> : p.aprobado_por ? <span>Aprobó {p.aprobado_por}</span> : null}
+              {p.publicador_nombre ? <Persona nombre={p.publicador_nombre} foto={p.publicador_foto} tipo={p.publicador_tipo ?? undefined} accion={`publicó${p.publicado_en ? ` · ${p.publicado_en.slice(0, 16)}` : ""}`} /> : p.publicado_en ? <span>Publicado {p.publicado_en}{p.publicado_por ? ` por ${p.publicado_por}` : ""}</span> : null}
+            </div>
             {deBanco.length > 0 && (
               <div>
                 <dt className="inline">Fotos de banco libre: </dt>

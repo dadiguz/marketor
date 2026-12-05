@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { get, run } from "./db";
+import { all, get, insert, json, run } from "./db";
 import { carpetaPost } from "./paths";
 import { readSettings } from "./profile";
 import { deleteSecret, getSecret, setSecret } from "./secrets";
@@ -58,7 +58,8 @@ const Secreto = z.object({ appId: z.string(), appSecret: z.string(), userToken: 
 type Secreto = z.infer<typeof Secreto>;
 
 export type Pagina = { id: string; nombre: string; token: string; igId: string | null; igUsuario: string | null };
-export type Conexion = { pagina: string; paginaId: string; igUsuario: string | null; auto: { facebook: boolean; instagram: boolean }; conectadoEn: string };
+export type Conexion = { cuentaId: number; pagina: string; paginaId: string; igUsuario: string | null; auto: { facebook: boolean; instagram: boolean }; conectadoEn: string };
+export type Cuenta = { id: number; nombre: string; externo_id: string; ig_usuario: string | null; ultimo_error: string | null; conectado_en: string; marcas: string | null; creador_nombre: string | null; creador_foto: string | null };
 
 /** Cambia el token corto por uno de larga duración y lista las páginas que administra. */
 export async function paginasDe(appId: string, appSecret: string, tokenCorto: string): Promise<{ userToken: string; paginas: Pagina[] }> {
@@ -78,42 +79,85 @@ export async function paginasDe(appId: string, appSecret: string, tokenCorto: st
   return { userToken: largo.access_token, paginas };
 }
 
-export async function guardarConexion(brandId: number, slug: string, c: { appId: string; appSecret: string; userToken: string }, p: Pagina) {
-  await setSecret(`meta:${slug}`, JSON.stringify({ ...c, pageId: p.id, pageToken: p.token, igId: p.igId } satisfies Secreto));
-  // La publicación automática empieza apagada: se enciende a propósito, red por red.
+/**
+ * Guarda como cuentas todas las páginas que administra el token (una cuenta por página, con su
+ * Instagram). Si la página ya estaba, se actualizan sus tokens. Devuelve los ids.
+ */
+export async function crearCuentas(c: { appId: string; appSecret: string; userToken: string }, paginas: Pagina[], creadoPorId: number | null): Promise<number[]> {
+  const ids: number[] = [];
+  for (const p of paginas) {
+    const id = await insert(
+      `INSERT INTO cuentas (proveedor, externo_id, nombre, ig_usuario, creado_por_id) VALUES ('meta', ?, ?, ?, ?)
+       ON CONFLICT (proveedor, externo_id) DO UPDATE SET nombre = excluded.nombre, ig_usuario = excluded.ig_usuario, ultimo_error = NULL, conectado_en = datetime('now')`,
+      p.id, p.nombre, p.igUsuario, creadoPorId,
+    );
+    await setSecret(`cuenta:${id}`, JSON.stringify({ ...c, pageId: p.id, pageToken: p.token, igId: p.igId } satisfies Secreto));
+    ids.push(id);
+  }
+  return ids;
+}
+
+export const listarCuentas = () =>
+  all<Cuenta>(
+    `SELECT c.id, c.nombre, c.externo_id, c.ig_usuario, c.ultimo_error, c.conectado_en, u.nombre AS creador_nombre, u.foto AS creador_foto,
+       (SELECT group_concat(b.nombre, ', ') FROM brand_cuentas bc JOIN brands b ON b.id = bc.brand_id WHERE bc.cuenta_id = c.id) AS marcas
+     FROM cuentas c LEFT JOIN usuarios u ON u.id = c.creado_por_id WHERE c.proveedor = 'meta' ORDER BY c.nombre`,
+  );
+
+/** La marca usa esta cuenta (o ninguna, con null). La publicación automática empieza apagada. */
+export async function asignarCuenta(brandId: number, cuentaId: number | null) {
+  if (!cuentaId) {
+    await run("DELETE FROM brand_cuentas WHERE brand_id = ? AND proveedor = 'meta'", brandId);
+    return;
+  }
   await run(
-    `INSERT INTO connections (brand_id, proveedor, datos_json, auto_json) VALUES (?, 'meta', ?, '{}')
-     ON CONFLICT (brand_id, proveedor) DO UPDATE SET datos_json = excluded.datos_json, conectado_en = datetime('now')`,
-    brandId, JSON.stringify({ pagina: p.nombre, paginaId: p.id, igUsuario: p.igUsuario }),
+    `INSERT INTO brand_cuentas (brand_id, proveedor, cuenta_id, auto_json) VALUES (?, 'meta', ?, '{}')
+     ON CONFLICT (brand_id, proveedor) DO UPDATE SET cuenta_id = excluded.cuenta_id, auto_json = CASE WHEN brand_cuentas.cuenta_id = excluded.cuenta_id THEN brand_cuentas.auto_json ELSE '{}' END`,
+    brandId, cuentaId,
   );
 }
 
-export async function conexionDe(brandId: number): Promise<Conexion|null> {
-  const r = await get<{ datos_json: string; auto_json: string; conectado_en: string }>("SELECT datos_json, auto_json, conectado_en FROM connections WHERE brand_id = ? AND proveedor = 'meta'", brandId);
+export async function conexionDe(brandId: number): Promise<Conexion | null> {
+  const r = await get<{ cuenta_id: number; nombre: string; externo_id: string; ig_usuario: string | null; auto_json: string; conectado_en: string }>(
+    "SELECT bc.cuenta_id, c.nombre, c.externo_id, c.ig_usuario, bc.auto_json, c.conectado_en FROM brand_cuentas bc JOIN cuentas c ON c.id = bc.cuenta_id WHERE bc.brand_id = ? AND bc.proveedor = 'meta'",
+    brandId,
+  );
   if (!r) return null;
-  try {
-    const d = JSON.parse(r.datos_json) as { pagina: string; paginaId: string; igUsuario: string | null };
-    const a = JSON.parse(r.auto_json) as Partial<Conexion["auto"]>;
-    return { pagina: d.pagina, paginaId: d.paginaId, igUsuario: d.igUsuario ?? null, auto: { facebook: !!a.facebook, instagram: !!a.instagram && !!d.igUsuario }, conectadoEn: r.conectado_en };
-  } catch {
-    return null;
-  }
+  const a = json<Partial<Conexion["auto"]>>(r.auto_json, {});
+  return { cuentaId: r.cuenta_id, pagina: r.nombre, paginaId: r.externo_id, igUsuario: r.ig_usuario, auto: { facebook: !!a.facebook, instagram: !!a.instagram && !!r.ig_usuario }, conectadoEn: r.conectado_en };
 }
 
 export async function guardarAuto(brandId: number, auto: Conexion["auto"]) {
-  await run("UPDATE connections SET auto_json = ? WHERE brand_id = ? AND proveedor = 'meta'", JSON.stringify(auto), brandId);
+  await run("UPDATE brand_cuentas SET auto_json = ? WHERE brand_id = ? AND proveedor = 'meta'", JSON.stringify(auto), brandId);
 }
 
-export async function desconectar(brandId: number, slug: string) {
-  await deleteSecret(`meta:${slug}`);
-  await run("DELETE FROM connections WHERE brand_id = ? AND proveedor = 'meta'", brandId);
+/** Quita una cuenta y sus tokens. Solo si ninguna marca la usa. */
+export async function quitarCuenta(id: number): Promise<boolean> {
+  if (await get("SELECT 1 FROM brand_cuentas WHERE cuenta_id = ?", id)) return false;
+  await deleteSecret(`cuenta:${id}`);
+  await run("DELETE FROM cuentas WHERE id = ?", id);
+  return true;
 }
 
-async function secreto(slug: string): Promise<Secreto> {
-  const raw = await getSecret(`meta:${slug}`);
+async function secreto(cuentaId: number): Promise<Secreto> {
+  const raw = await getSecret(`cuenta:${cuentaId}`);
   const s = raw ? Secreto.safeParse(JSON.parse(raw)) : null;
-  if (!s?.success) throw new MetaError("La cuenta de Meta no está conectada en este equipo. Conéctala en “Marca y redes”.");
+  if (!s?.success) throw new MetaError("Los tokens de esta cuenta no están guardados. Vuelve a conectarla en “Cuentas”.");
   return s.data;
+}
+
+/** Comprueba que el token de la página sigue sirviendo; guarda el error si no. */
+export async function probarCuenta(id: number): Promise<string | null> {
+  try {
+    const s = await secreto(id);
+    await llamar(s.pageId, { params: { fields: "id,name", access_token: s.pageToken } });
+    await run("UPDATE cuentas SET ultimo_error = NULL WHERE id = ?", id);
+    return null;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await run("UPDATE cuentas SET ultimo_error = ? WHERE id = ?", msg, id);
+    return msg;
+  }
 }
 
 /** ¿Se puede publicar en esta red con lo conectado? */
@@ -199,8 +243,10 @@ async function publicarInstagram(s: Secreto, p: Post): Promise<string> {
 }
 
 /** Publica el post en su red y devuelve el enlace a la publicación. */
-export async function publicarEnMeta(slug: string, p: Post): Promise<string> {
-  const s = await secreto(slug);
+export async function publicarEnMeta(_slug: string, p: Post): Promise<string> {
+  const c = await conexionDe(p.brand_id);
+  if (!c) throw new MetaError("Esta marca no tiene una cuenta de Facebook e Instagram asignada.");
+  const s = await secreto(c.cuentaId);
   if (p.red === "facebook") return await publicarFacebook(s, p);
   if (p.red === "instagram") return await publicarInstagram(s, p);
   throw new MetaError("Esta red todavía no tiene publicación automática.");

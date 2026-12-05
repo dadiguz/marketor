@@ -8,6 +8,7 @@ import { postsDePropuesta, propuestaAbierta } from "@/lib/propuestas";
 import { revisionDe } from "@/lib/revision";
 import { fechaLarga, sumar } from "@/lib/fechas";
 import { PageTitle, Empty, Badge, RedChip } from "@/components/ui";
+import { Persona } from "@/components/persona";
 import { ActionButton, AutoRefresh, Visor } from "@/components/client";
 import { miniatura } from "@/components/post-card";
 import { aceptarSemana, corregirLaminaDe, descartarSemana, quitarDeSemana, revisarCalidad } from "@/app/actions";
@@ -41,7 +42,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
     <>
       {(generando > 0 || armando) && <AutoRefresh seconds={4} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageTitle sub="Así quedaría la semana. Nada de esto está en el calendario todavía: revisa, corrige lo que quieras y acepta.">
+        <PageTitle sub={<>Así quedaría la semana; nada entra al calendario hasta que la aceptes.{pr.creador_nombre ? <> · <Persona nombre={pr.creador_nombre} foto={pr.creador_foto} tipo={pr.creador_tipo ?? undefined} accion="la pidió" size={18} /></> : null}</>}>
           Semana del {fechaLarga(pr.semana).toLowerCase()} al {fechaLarga(sumar(pr.semana, 6)).toLowerCase()}
         </PageTitle>
         <div className="flex flex-wrap gap-2">

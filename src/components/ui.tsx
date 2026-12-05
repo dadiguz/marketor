@@ -1,20 +1,27 @@
 import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
+import { Info } from "./info";
 
-export function PageTitle({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+export function PageTitle({ children, sub, info }: { children: ReactNode; sub?: ReactNode; info?: ReactNode }) {
   return (
     <div className="mb-6">
-      <h1 className="font-serif text-4xl leading-tight tracking-tight">{children}</h1>
+      <h1 className="flex items-center gap-2 font-serif text-4xl leading-tight tracking-tight">
+        <span>{children}</span>
+        {info && <Info className="mt-1">{info}</Info>}
+      </h1>
       {sub && <div className="mt-2 max-w-2xl text-ink-2">{sub}</div>}
     </div>
   );
 }
 
-export function Section({ title, children, aside, id }: { title: string; children: ReactNode; aside?: ReactNode; id?: string }) {
+export function Section({ title, children, aside, id, info }: { title: ReactNode; children: ReactNode; aside?: ReactNode; id?: string; info?: ReactNode }) {
   return (
     <section id={id} className="mb-10 scroll-mt-6">
       <div className="mb-3 flex items-baseline justify-between gap-4">
-        <h2 className="text-sm font-medium uppercase tracking-wider text-ink-2">{title}</h2>
+        <h2 className="flex items-center gap-1.5 text-sm font-medium uppercase tracking-wider text-ink-2">
+          {title}
+          {info && <Info>{info}</Info>}
+        </h2>
         {aside}
       </div>
       {children}

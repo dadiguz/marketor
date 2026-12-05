@@ -6,13 +6,22 @@ import { crearMarca } from "@/app/actions";
 import { FormMessage, StatefulForm } from "@/components/client";
 import { toast } from "@/components/toaster";
 
-export function NuevaMarcaForm() {
+export function NuevaMarcaForm({ cuentas = [] }: { cuentas?: { id: number; nombre: string; ig: string | null }[] }) {
   return (
     <StatefulForm action={crearMarca} className="flex flex-wrap items-start gap-2">
       {(state, pending) => (
         <>
           <label className="sr-only" htmlFor="nombre">Nombre de la marca</label>
           <input id="nombre" name="nombre" className="input min-w-0 flex-1" placeholder="Nombre de la marca" required />
+          {cuentas.length > 0 && (
+            <>
+              <label className="sr-only" htmlFor="cuenta-nueva">Cuenta de Facebook e Instagram</label>
+              <select id="cuenta-nueva" name="cuenta" className="select w-64 max-w-full" defaultValue="">
+                <option value="">Sin cuenta de redes (o conectar después)</option>
+                {cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.ig ? ` · @${c.ig}` : ""}</option>)}
+              </select>
+            </>
+          )}
           <button className="btn btn-primary" disabled={pending}>{pending ? "Creando…" : "Crear marca"}</button>
           <div className="w-full"><FormMessage state={state} /></div>
         </>

@@ -1,6 +1,6 @@
 "use client";
 
-import { conectarMeta, guardarMarca, guardarPublicacion, guardarRedes } from "@/app/actions";
+import { guardarMarca, guardarPublicacion, guardarRedes } from "@/app/actions";
 import { FormMessage, StatefulForm } from "@/components/client";
 import type { BrandDoc } from "@/lib/marca";
 
@@ -138,39 +138,6 @@ export function RedesForm({ slug, redes, nombres, idiomas }: { slug: string; red
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <button className="btn btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar redes"}</button>
-            <FormMessage state={state} />
-          </div>
-        </>
-      )}
-    </StatefulForm>
-  );
-}
-
-export function ConectarMetaForm({ slug }: { slug: string }) {
-  return (
-    <StatefulForm action={conectarMeta.bind(null, slug)} className="space-y-3">
-      {(state, pending) => (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="label" htmlFor="appId">App ID</label>
-              <input id="appId" name="appId" className="input font-mono" autoComplete="off" inputMode="numeric" required />
-            </div>
-            <div>
-              <label className="label" htmlFor="appSecret">App Secret</label>
-              <input id="appSecret" name="appSecret" type="password" className="input font-mono" autoComplete="off" required />
-            </div>
-          </div>
-          <div>
-            <label className="label" htmlFor="token">Token de usuario (del Explorador de la Graph API)</label>
-            <input id="token" name="token" type="password" className="input font-mono" autoComplete="off" required />
-          </div>
-          <div>
-            <label className="label" htmlFor="pagina">Página (solo si administras varias: su nombre exacto)</label>
-            <input id="pagina" name="pagina" className="input" autoComplete="off" />
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <button className="btn btn-primary" disabled={pending}>{pending ? "Conectando…" : "Conectar"}</button>
             <FormMessage state={state} />
           </div>
         </>

@@ -123,7 +123,7 @@ function tipografias(b: Brand): { css: string; enlace: string; titulos: string; 
   const enlace = deGoogle.length
     ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${deGoogle.map((n) => `family=${encodeURIComponent(n).replace(/%20/g, "+")}:wght@400;500;600;700;800`).join("&")}&display=block">`
     : "";
-  const pila = (n: string) => `${n ? `"${local(n)?.fam ?? n}", ` : ""}-apple-system, "Helvetica Neue", Arial, sans-serif`;
+  const pila = (n: string) => `${n ? `"${local(n)?.fam ?? n}", ` : ""}-apple-system, "Helvetica Neue", Inter, "Liberation Sans", Arial, sans-serif`;
   return { css: caras.map((c) => c.css).join("\n"), enlace, titulos: pila(b.fuente_titulos), texto: pila(b.fuente_texto || b.fuente_titulos) };
 }
 
@@ -422,10 +422,10 @@ li::before{content:"";position:absolute;left:4px;top:.48em;width:15px;height:15p
 .sis{margin-top:42px;border:4px solid ${TINTA};border-radius:40px;background:color-mix(in srgb,${c.acento2} 30%,#fff);overflow:hidden;box-shadow:10px 10px 0 rgba(0,0,0,.16)}
 .sis svg{display:block;width:100%;height:auto;max-height:720px}
 .sis rect{stroke:${TINTA};stroke-width:3.5}
-.sis .caja{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-weight:700;fill:${TINTA};text-anchor:middle}
+.sis .caja{font-family:ui-monospace,"SF Mono",Menlo,"DejaVu Sans Mono","Liberation Mono",monospace;font-weight:700;fill:${TINTA};text-anchor:middle}
 .sis polyline{fill:none;stroke:${TINTA};stroke-width:3.5;stroke-linejoin:round}
 .sis marker path{fill:${TINTA}}
-.sis .rot{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:17px;font-weight:600;fill:${TINTA};paint-order:stroke;stroke:color-mix(in srgb,${c.acento2} 30%,#fff);stroke-width:9px;stroke-linejoin:round}
+.sis .rot{font-family:ui-monospace,"SF Mono",Menlo,"DejaVu Sans Mono","Liberation Mono",monospace;font-size:17px;font-weight:600;fill:${TINTA};paint-order:stroke;stroke:color-mix(in srgb,${c.acento2} 30%,#fff);stroke-width:9px;stroke-linejoin:round}
 /* Estilo sobrio: mismos trazos, con los colores y la tipografía de la marca. */
 .sis.sobrio{border:0;box-shadow:none;background:var(--suave);border-radius:36px}
 .sobrio rect{fill:var(--carta);stroke:rgba(128,128,128,.22);stroke-width:1.5}
@@ -559,6 +559,9 @@ async function dibujar(postId: number, b: Brand, d: Diseno): Promise<number> {
     const bin = chrome();
     const url = pathToFileURL(path.join(tmp, "post.html")).href;
     const base = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--allow-file-access-from-files", "--virtual-time-budget=6000"];
+    // En el servidor (Linux, dentro de Docker): sin sandbox de Chrome (el contenedor ya aísla y corre sin
+    // root), sin /dev/shm pequeño y con tipografías dibujadas igual que en la Mac.
+    if (process.platform === "linux") base.push("--no-sandbox", "--disable-dev-shm-usage", "--font-render-hinting=none", "--no-zygote");
     const n = cuantas(d);
     for (let i = 1; i <= n; i++) {
       const png = path.join(tmp, `${i}.png`);

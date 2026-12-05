@@ -1,14 +1,15 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { sidebarBrands } from "@/lib/queries";
+import { listarCuentas } from "@/lib/meta";
 import { PageTitle, Empty, Section } from "@/components/ui";
 import { ImportarMarcaForm, NuevaMarcaForm } from "./home-forms";
 
 async function HomeContent() {
-  const brands = await sidebarBrands();
+  const [brands, cuentas] = await Promise.all([sidebarBrands(), listarCuentas()]);
   return (
     <>
-      <PageTitle sub="Cada marca tiene su identidad, sus redes, sus topics y su calendario.">Marcas</PageTitle>
+      <PageTitle>Marcas</PageTitle>
       {brands.length === 0 ? (
         <Empty>Todavía no hay marcas. Crea una o importa el paquete que te compartieron.</Empty>
       ) : (
@@ -36,11 +37,10 @@ async function HomeContent() {
       )}
       <div id="nueva" className="mt-12 scroll-mt-6">
         <Section title="Nueva marca">
-          <NuevaMarcaForm />
+          <NuevaMarcaForm cuentas={cuentas.map((c) => ({ id: c.id, nombre: c.nombre, ig: c.ig_usuario }))} />
         </Section>
-        <Section title="Importar una marca">
-          <p className="mb-3 text-sm text-ink-2">Acepta el paquete .zip que exporta Marketor (marca.md, logos, fotos, tipografías y referencias) o solo el archivo marca.md. Importar de nuevo actualiza la marca y conserva sus posts.</p>
-          <ImportarMarcaForm />
+        <Section title="Importar una marca" info={<>Acepta el paquete .zip que exporta Marketor (marca.md, logos, fotos, tipografías y referencias) o solo el archivo marca.md. Importar de nuevo actualiza la marca y conserva sus posts.</>}>
+                    <ImportarMarcaForm />
         </Section>
       </div>
     </>

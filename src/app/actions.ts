@@ -22,7 +22,7 @@ import { lanzar } from "@/lib/tareas";
 import { aceptarPropuesta, crearPropuesta, descartarPropuesta as descartarPropuestaSemana, huecosSemana, postsDePropuesta, propuestaAbierta, quitarDePropuesta, semanas, type Propuesta } from "@/lib/propuestas";
 import { borrarPost, getPost, renderizar, siguienteHueco } from "@/lib/posts";
 import { DisenoSchema, disenoDe } from "@/lib/plantillas";
-import { conexionDe, desconectar, guardarAuto, guardarConexion, paginasDe, puedePublicar } from "@/lib/meta";
+import { asignarCuenta, conexionDe, crearCuentas, guardarAuto, listarCuentas, paginasDe, probarCuenta, puedePublicar, quitarCuenta } from "@/lib/meta";
 import { probarAlmacen } from "@/lib/almacen";
 import { ponerFotos, probarPexels } from "@/lib/stock";
 import { aplicarPropuestas, cambiarGol, corregirLamina, descartarPropuesta, revisar } from "@/lib/revision";
@@ -108,6 +108,8 @@ export async function crearMarca(_: FormState, fd: FormData): Promise<FormState>
   if (!nombre) return { error: "Escribe el nombre de la marca." };
   if (await getBrand(slugify(nombre))) return { error: "Ya existe una marca con ese nombre." };
   const { slug } = await guardarDoc(docVacio(nombre));
+  const cuenta = Number(fd.get("cuenta")) || null;
+  if (cuenta && (await listarCuentas()).some((c) => c.id === cuenta)) await asignarCuenta((await marca(slug)).id, cuenta);
   await registrar("marca_creada", slug);
   redirect(`/marcas/${slug}/marca`);
 }
@@ -181,8 +183,8 @@ export async function borrarArchivo(slug: string, carpeta: "logos" | "fotos" | "
 
 export async function eliminarMarca(slug: string): Promise<FormState> {
   await sesion();
+  // Las cuentas de redes no son de la marca: siguen conectadas para las demás.
   await borrarMarca(slug);
-  await deleteSecret(`meta:${slug}`);
   await registrar("marca_eliminada", slug);
   redirect("/");
 }
@@ -497,12 +499,12 @@ export async function cambiarEstado(slug: string, id: number, a: "aprobado" | "b
     if (!p.copy.trim()) return { error: "No se puede aprobar: el post no tiene texto." };
     if (!p.imagenes) return { error: "No se puede aprobar: el post no tiene imagen. Guárdalo para generarla." };
     const yo = await sesion();
-    await run("UPDATE posts SET estado = 'aprobado', aprobado_por = ?, aprobado_por_id = ?, aprobado_en = datetime('now'), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", yo.nombre, yo.id, id);
+    await run("UPDATE posts SET estado = 'aprobado', aprobado_por = ?, aprobado_por_id = ?, aprobado_en = datetime('now','localtime'), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", yo.nombre, yo.id, id);
   } else if (a === "publicado") {
     const yo = await sesion();
     await run("UPDATE posts SET estado = 'publicado', publicado_en = datetime('now','localtime'), publicado_por = ?, publicado_por_id = ?, fecha = COALESCE(fecha, ?), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", `${yo.nombre} (a mano)`, yo.id, hoy(), id);
   } else {
-    await run("UPDATE posts SET estado = 'borrador', aprobado_por = NULL, publicado_en = NULL, publicado_por = NULL, enlace = NULL, error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", id);
+    await run("UPDATE posts SET estado = 'borrador', aprobado_por = NULL, aprobado_por_id = NULL, aprobado_en = NULL, publicado_por_id = NULL, publicado_en = NULL, publicado_por = NULL, enlace = NULL, error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", id);
   }
   await registrar(`post_${a}`, String(id));
   refresh();
@@ -593,10 +595,10 @@ export async function publicarAhora(slug: string, id: number): Promise<FormState
 }
 
 /** Paso 1: valida las credenciales y, si solo hay una página, la conecta; si hay varias, pide elegir con "pagina". */
-export async function conectarMeta(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+/** Conecta todas las páginas que administra el token (cada una queda como cuenta). Con slug, la asigna a esa marca. */
+export async function conectarCuenta(slug: string | null, _: FormState, fd: FormData): Promise<FormState> {
   await sesion();
   try {
-    const b = await marca(slug);
     const appId = texto(fd, "appId");
     const appSecret = texto(fd, "appSecret");
     const token = texto(fd, "token");
@@ -604,24 +606,42 @@ export async function conectarMeta(slug: string, _: FormState, fd: FormData): Pr
     if (!appSecret || !token) return { error: "Pega el App Secret y el token de usuario." };
     const { userToken, paginas } = await paginasDe(appId, appSecret, token);
     if (!paginas.length) return { error: "Ese token no administra ninguna página. Al generarlo, marca los permisos de páginas y elige tu página." };
-    const elegida = texto(fd, "pagina");
-    const p = paginas.length === 1 ? paginas[0] : paginas.find((x) => x.id === elegida || x.nombre.toLowerCase() === elegida.toLowerCase());
-    if (!p) return { error: `El token administra varias páginas. Escribe en “Página” el nombre exacto de una: ${paginas.map((x) => x.nombre).join(" · ")}` };
-    await guardarConexion(b.id, slug, { appId, appSecret, userToken }, p);
-    await registrar("meta_conectada", `${slug}: ${p.nombre}`);
+    const ids = await crearCuentas({ appId, appSecret, userToken }, paginas, (await sesion()).id);
+    if (slug && ids.length === 1) await asignarCuenta((await marca(slug)).id, ids[0]);
+    await registrar("cuenta_conectada", paginas.map((p) => p.nombre).join(", "));
     refresh();
-    return { ok: true, message: `Conectada la página “${p.nombre}”${p.igUsuario ? ` y la cuenta de Instagram @${p.igUsuario}` : " (sin Instagram vinculado)"}.` };
+    const nombres = paginas.map((p) => `“${p.nombre}”${p.igUsuario ? ` (@${p.igUsuario})` : ""}`).join(", ");
+    return { ok: true, message: `${paginas.length === 1 ? "Conectada la página" : `Conectadas ${paginas.length} páginas:`} ${nombres}.${slug && ids.length > 1 ? " Elige cuál usa esta marca." : ""}` };
   } catch (e) {
     return fallo(e);
   }
 }
 
-export async function desconectarMeta(slug: string): Promise<FormState> {
+/** La marca usa esta cuenta (o ninguna). */
+export async function elegirCuenta(slug: string, _: FormState, fd: FormData): Promise<FormState> {
   await sesion();
-  await desconectar((await marca(slug)).id, slug);
-  await registrar("meta_desconectada", slug);
+  const b = await marca(slug);
+  const id = Number(fd.get("cuenta")) || null;
+  if (id && !(await listarCuentas()).some((c) => c.id === id)) return { error: "Esa cuenta ya no existe." };
+  await asignarCuenta(b.id, id);
+  await registrar("cuenta_asignada", `${slug}: ${id ?? "ninguna"}`);
   refresh();
-  return { ok: true, message: "Cuenta desconectada. Los tokens se borraron de este equipo." };
+  return { ok: true, message: id ? "Cuenta asignada a la marca." : "La marca ya no usa ninguna cuenta." };
+}
+
+export async function quitarCuentaDe(id: number): Promise<FormState> {
+  await sesion();
+  if (!(await quitarCuenta(id))) return { error: "Alguna marca usa esta cuenta. Cámbiala en esas marcas antes de quitarla." };
+  await registrar("cuenta_quitada", String(id));
+  refresh();
+  return { ok: true, message: "Cuenta quitada y sus tokens borrados." };
+}
+
+export async function probarCuentaDe(id: number): Promise<FormState> {
+  await sesion();
+  const error = await probarCuenta(id);
+  refresh();
+  return error ? { error: `La cuenta no responde: ${error}` } : { ok: true, message: "La cuenta funciona." };
 }
 
 export async function guardarPublicacion(slug: string, _: FormState, fd: FormData): Promise<FormState> {
