@@ -184,11 +184,11 @@ export async function quitarDeSemana(yo: Quien, b: Brand, postId: number) {
   await auditar(yo, "semana_post_quitado", `${pr.id}:${postId}`);
 }
 
-/** Quién tiene la semana (una persona o nadie). Sus posts pasan a esa persona. */
+/** Quién tiene la semana (una persona o nadie). Sus posts pasan a esa persona, o quedan sin asignar con ella. */
 export async function asignarSemana(yo: Quien, b: Brand, usuarioId: number | null) {
   const pr = await abiertaDe(b);
   if (usuarioId !== null && !(await esPersona(usuarioId))) throw new ErrorServicio("Solo se asigna a personas.");
   await run("UPDATE propuestas SET asignado_id = ? WHERE id = ?", usuarioId, pr.id);
-  if (usuarioId !== null) await run("UPDATE posts SET asignado_id = ? WHERE propuesta_id = ?", usuarioId, pr.id);
+  await run("UPDATE posts SET asignado_id = ? WHERE propuesta_id = ?", usuarioId, pr.id);
   await auditar(yo, "semana_asignada", `${pr.id}:${usuarioId ?? "nadie"}`);
 }

@@ -32,10 +32,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
   const almacen = await hayAlmacen();
   const [miembros, duenos] = await Promise.all([
     equipo(),
-    get<{ responsable_id: number | null; creador_id: number | null; creador: string | null; creador_foto: string | null }>(
-      "SELECT b.responsable_id, u.id AS creador_id, u.nombre AS creador, u.foto AS creador_foto FROM brands b LEFT JOIN usuarios u ON u.id = b.creado_por_id AND u.tipo = 'persona' WHERE b.id = ?",
-      b.id,
-    ),
+    get<{ responsable_id: number | null }>("SELECT responsable_id FROM brands WHERE id = ?", b.id),
   ]);
   const archivo = (carpeta: string, f: string) => `/api/archivo/marcas/${b.slug}/${carpeta}/${encodeURIComponent(f)}`;
 
@@ -49,12 +46,11 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
       <Section
         title="Responsable de la marca"
         tutorial="marca-responsable-ajuste"
-        info="Quien lleva la marca tiene sus posts, anuncios y semanas que no están asignados a otra persona. Lo que crea un agente cae aquí."
+        info="Lo que crea un agente para esta marca queda asignado a quien la lleva. Si no tiene responsable, queda sin asignar."
       >
         <ResponsableSelect
           equipo={miembros}
           asignado={duenos?.responsable_id ?? null}
-          heredado={duenos?.creador_id ? { id: duenos.creador_id, nombre: duenos.creador ?? "", foto: duenos.creador_foto } : null}
           action={asignarMarcaDe.bind(null, b.slug)}
           label="La lleva"
           sinAsignar="Sin responsable"

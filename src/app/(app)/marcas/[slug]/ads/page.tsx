@@ -49,8 +49,8 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
                       <Badge tone={tone}>{label}</Badge>
                       <span className="text-xs text-ink-2">{OBJETIVOS[a.objetivo]}</span>
                       {a.responsable_nombre && (
-                        <span className="ml-auto inline-flex" title={`Lo lleva ${a.responsable_nombre}${a.asignado_id ? "" : " (sin asignar)"}`} data-tutorial="anuncio-responsable">
-                          <Avatar nombre={a.responsable_nombre} foto={a.responsable_foto} size={18} className={a.asignado_id ? "" : "opacity-70"} />
+                        <span className="ml-auto inline-flex" title={`Lo lleva ${a.responsable_nombre}`} data-tutorial="anuncio-responsable">
+                          <Avatar nombre={a.responsable_nombre} foto={a.responsable_foto} size={18} />
                         </span>
                       )}
                     </div>

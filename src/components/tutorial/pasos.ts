@@ -355,7 +355,7 @@ export const PASOS: Paso[] = [
     ruta: (c) => enMarca(c, "/posts"),
     objetivo: () => t("filtro-personas", "filtro-estado"),
     texto: () => [
-      "Cada post, anuncio y semana tiene un responsable. Si nadie lo tiene asignado, lo lleva quien lleva la marca.",
+      "Cada post, anuncio y semana puede tener un responsable. Lo que creas queda a tu nombre; lo que crea un agente, a nombre de quien lleva la marca. «Sin asignar» quiere decir que nadie lo lleva.",
       "Con «Míos» ves solo lo tuyo, y se queda puesto al cambiar de sección. En cada post puedes cambiar el responsable o quedártelo.",
     ],
     agente: (c) => ({

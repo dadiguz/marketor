@@ -46,7 +46,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
             {ad.aprobador_nombre && <Persona nombre={ad.aprobador_nombre} foto={ad.aprobador_foto} accion="aprobó" size={18} />}
           </div>
           <div className="mt-3">
-            <ResponsableSelect equipo={miembros} asignado={ad.asignado_id} heredado={responsable} action={asignarAnuncioDe.bind(null, b.slug, ad.id)} />
+            <ResponsableSelect equipo={miembros} asignado={ad.asignado_id} action={asignarAnuncioDe.bind(null, b.slug, ad.id)} />
           </div>
         </div>
         <div className="flex flex-wrap gap-2" data-tutorial="anuncio-acciones">
@@ -58,7 +58,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
 
       {ad.estado === "generando" && <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">Claude está armando las variantes. La página se actualiza sola.</p>}
       {ad.estado !== "generando" && <AvisoTrabajo tarea={enCurso} detalle="Mientras tanto no se pueden cambiar sus textos ni aprobarlo." />}
-      {yo?.tipo === "persona" && <LoLleva responsable={responsable} yo={yo.id} heredado={!ad.asignado_id} tomar={asignarAnuncioDe.bind(null, b.slug, ad.id, yo.id)} que="el anuncio" />}
+      {yo?.tipo === "persona" && <LoLleva responsable={responsable} yo={yo.id} tomar={asignarAnuncioDe.bind(null, b.slug, ad.id, yo.id)} que="el anuncio" />}
       {ad.error && <p className="mb-6 rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad">{ad.error}</p>}
 
       {v && (

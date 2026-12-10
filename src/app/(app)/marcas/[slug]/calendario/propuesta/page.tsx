@@ -61,9 +61,9 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
       </div>
       <Pestanas base={base} propuesta={posts.length} actual="propuesta" />
       <div className="mb-5">
-        <ResponsableSelect equipo={miembros} asignado={pr.asignado_id ?? null} heredado={responsable} action={asignarSemanaDe.bind(null, b.slug)} label="Responsable de la semana" />
+        <ResponsableSelect equipo={miembros} asignado={pr.asignado_id ?? null} action={asignarSemanaDe.bind(null, b.slug)} label="Responsable de la semana" />
       </div>
-      {yo?.tipo === "persona" && <LoLleva responsable={responsable} yo={yo.id} heredado={!pr.asignado_id} tomar={asignarSemanaDe.bind(null, b.slug, yo.id)} que="la semana" />}
+      {yo?.tipo === "persona" && <LoLleva responsable={responsable} yo={yo.id} tomar={asignarSemanaDe.bind(null, b.slug, yo.id)} que="la semana" />}
 
       {trabajo ? (
         <AvisoTrabajo tarea={trabajo} detalle={`${posts.length === 0 ? "Está eligiendo los temas de la semana." : generando ? `Faltan ${generando} post(s) por generar.` : ""} La página se actualiza sola; puedes ir a otra pantalla y volver.`} />

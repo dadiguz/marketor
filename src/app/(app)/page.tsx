@@ -33,8 +33,8 @@ async function HomeContent({ searchParams }: { searchParams: Promise<Record<stri
               <div className="flex items-start justify-between gap-3">
                 <h2 className="font-serif text-2xl">{b.nombre}</h2>
                 {b.responsableNombre && (
-                  <span className="mt-1 inline-flex" title={`La lleva ${b.responsableNombre}${b.responsableAsignado ? "" : " (la creó; sin responsable)"}`} data-tutorial="marca-responsable">
-                    <Avatar nombre={b.responsableNombre} foto={b.responsableFoto} size={24} className={b.responsableAsignado ? "" : "opacity-70"} />
+                  <span className="mt-1 inline-flex" title={`La lleva ${b.responsableNombre}`} data-tutorial="marca-responsable">
+                    <Avatar nombre={b.responsableNombre} foto={b.responsableFoto} size={24} />
                   </span>
                 )}
               </div>

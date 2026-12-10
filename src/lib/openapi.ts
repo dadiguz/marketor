@@ -38,12 +38,12 @@ const TIPO = { type: "string", enum: ["empresa", "actualidad", "opinion", "efeme
 const VERSION = { type: "integer", description: "La versión del post que leíste. Si cambió, 409." };
 const VERSION_VARIANTE = { type: "integer", description: "La versión de la variante que leíste. Si cambió, 409." };
 const RESPONSABLE = obj({ usuario_id: { type: ["integer", "null"], description: "Id de una persona (ver /equipo) o null" } }, ["usuario_id"]);
-const RESPONSABLE_HEREDADO = {
+const RESPONSABLE_ACTUAL = {
   type: ["object", "null"],
-  description: "Quién lo tiene: el asignado; si no hay, el responsable de la marca, quien creó la marca o quien lo pidió. `heredado`: true si no es el asignado.",
-  properties: { id: { type: "integer" }, nombre: { type: "string" }, heredado: { type: "boolean" } },
+  description: "Quién lo tiene: la persona asignada, o null si nadie lo lleva (no se hereda de la marca).",
+  properties: { id: { type: "integer" }, nombre: { type: "string" } },
 };
-const ASIGNAR_A = { type: ["integer", "null"], description: "Persona que lo tendrá. Si no viene: quien lo pide si es persona; si es un agente, el responsable de la marca." };
+const ASIGNAR_A = { type: ["integer", "null"], description: "Persona que lo tendrá. Si no viene: quien lo pide si es persona; si es un agente, el responsable de la marca (si no tiene, queda sin asignar)." };
 const PLATAFORMA = { type: "string", enum: ["meta", "linkedin", "google"] };
 const OBJETIVO = { type: "string", enum: ["reconocimiento", "trafico", "contactos", "ventas"] };
 const ORDEN = p("orden", "Número de variante, desde 1", { type: "integer" });
@@ -75,8 +75,8 @@ export const openapi = {
       "Editar y aprobar un post exigen `version`: si alguien lo cambió después de leerlo, 409. En anuncios, la versión va por variante.",
       "La regla de `publicar` también cubre aceptar una semana (sin el permiso, en redes donde la marca publica sola los posts quedan en borrador),",
       "cambiar la cuenta de una marca, la publicación automática y quitar la aprobación de una red.",
-      "Lo que crea un agente queda del responsable de la marca (o de quien indique `asignar_a`); solo se asigna a personas.",
-      "Posts, anuncios y semanas traen `asignado` (la persona asignada) y `responsable` (quién lo tiene: el asignado o, si no hay, el responsable de la marca, quien la creó o quien lo pidió; `heredado` true si no es el asignado). No toques lo que tiene otra persona salvo que te lo pidan.",
+      "Lo que crea un agente queda asignado al responsable de la marca (o a quien indique `asignar_a`); si la marca no tiene responsable, queda sin asignar. Solo se asigna a personas.",
+      "Posts, anuncios y semanas traen `responsable`: la persona asignada, o null si nadie lo lleva (sin asignar no se hereda de la marca). No toques lo que tiene otra persona salvo que te lo pidan.",
       "Imágenes: `GET /archivo/…` (las URLs vienen en cada post), con `?w=480` para una miniatura webp.",
     ].join(" "),
   },
@@ -109,8 +109,8 @@ export const openapi = {
         imagenes: { type: "array", items: obj({ n: { type: "integer" }, url: { type: "string" }, miniatura: { type: "string" } }) },
         diseno: { type: "object", description: "Láminas de la imagen (solo en GET /posts/{id})" },
         revision: { type: ["object", "null"], description: "Calificación, observaciones y propuestas de cambio" },
-        asignado: { type: ["object", "null"], description: "Persona asignada a este post (sin herencia)" },
-        responsable: RESPONSABLE_HEREDADO,
+        asignado: { type: ["object", "null"], description: "Persona asignada (igual que `responsable`, con su id y nombre)" },
+        responsable: RESPONSABLE_ACTUAL,
         ocupado: { type: ["object", "null"], description: "Si Claude lo está trabajando, la tarea" },
       }),
     },

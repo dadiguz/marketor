@@ -6,7 +6,7 @@ import { diaIso, hoy, sumar } from "./fechas";
 import { REDES, redesDe, type Red, type Brand } from "./marca";
 import { disenoDe, generarImagenes, type Diseno } from "./plantillas";
 import { zip, type Entrada } from "./zip";
-import { COLUMNAS_RESPONSABLE, filtroDe, RESPONSABLE, type ConResponsable, type De } from "./responsables";
+import { COLUMNAS_RESPONSABLE, filtroDe, type ConResponsable, type De } from "./responsables";
 
 export type Post = {
   id: number; brand_id: number; topic_id: number | null; red: Red; idioma: "es" | "en"; tipo: string; pillar_id: number | null;
@@ -30,7 +30,7 @@ export type Post = {
   publicador_nombre?: string | null; publicador_foto?: string | null; publicador_tipo?: string | null;
 } & ConResponsable;
 
-/** Posts con el nombre y la foto de quien los creó, aprobó y publicó, y de quien lo tiene (heredado). */
+/** Posts con el nombre y la foto de quien los creó, aprobó y publicó, y de quien lo tiene (su asignado). */
 export const POSTS_CON_PERSONAS = `SELECT p.*,
   uc.nombre AS creador_nombre, uc.foto AS creador_foto, uc.tipo AS creador_tipo,
   ua.nombre AS aprobador_nombre, ua.foto AS aprobador_foto, ua.tipo AS aprobador_tipo,
@@ -40,7 +40,7 @@ export const POSTS_CON_PERSONAS = `SELECT p.*,
   LEFT JOIN usuarios uc ON uc.id = p.creado_por_id
   LEFT JOIN usuarios ua ON ua.id = p.aprobado_por_id
   LEFT JOIN usuarios up ON up.id = p.publicado_por_id
-  LEFT JOIN usuarios ur ON ur.id = ${RESPONSABLE("p")}`;
+  LEFT JOIN usuarios ur ON ur.id = p.asignado_id`;
 const CON_PERSONAS = POSTS_CON_PERSONAS;
 
 /** Estado en palabras: un post aprobado con fecha está "Agendado". */
@@ -55,11 +55,11 @@ export function estadoDe(p: Pick<Post, "estado" | "fecha">): { clave: string; la
 export const getPost = async (id: number) => await get<Post>(`${CON_PERSONAS} WHERE p.id = ?`, id);
 /** Posts de la marca (sin los de una semana propuesta). Con `de`, solo los que tiene esa persona (o nadie). */
 export const listarPosts = async (brandId: number, de: De = null) => {
-  const f = filtroDe(RESPONSABLE("p"), de);
+  const f = filtroDe("p.asignado_id", de);
   return await all<Post>(`${CON_PERSONAS} WHERE p.brand_id = ? AND p.propuesta_id IS NULL${f.sql} ORDER BY (p.fecha IS NULL), p.fecha, p.hora, p.id`, brandId, ...f.params);
 };
 export const postsEntre = async (brandId: number, desde: string, hasta: string, de: De = null) => {
-  const f = filtroDe(RESPONSABLE("p"), de);
+  const f = filtroDe("p.asignado_id", de);
   return await all<Post>(`${CON_PERSONAS} WHERE p.brand_id = ? AND p.propuesta_id IS NULL AND p.fecha BETWEEN ? AND ?${f.sql} ORDER BY p.fecha, p.hora, p.id`, brandId, desde, hasta, ...f.params);
 };
 

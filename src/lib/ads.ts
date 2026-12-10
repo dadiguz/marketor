@@ -13,7 +13,7 @@ import { leerArticulo } from "./fuentes";
 import { esc } from "./text";
 import { zip, type Entrada } from "./zip";
 import type { Autor } from "./sesion";
-import { COLUMNAS_RESPONSABLE, filtroDe, RESPONSABLE, type ConResponsable, type De } from "./responsables";
+import { COLUMNAS_RESPONSABLE, filtroDe, type ConResponsable, type De } from "./responsables";
 
 /**
  * Anuncios: assets para campañas de pago en Meta, LinkedIn y Google Display. Solo se generan aquí
@@ -90,11 +90,11 @@ export const copyDe = (v: Pick<Variante, "copy_json">) => CopyAd.parse(json<unkn
 export const imagenAd = (adId: number, orden: number, f: Formato, v: string, w?: number) => `/api/archivo/ads/${adId}/v${orden}/${f}.jpg?v=${encodeURIComponent(v)}${w ? `&w=${w}` : ""}`;
 
 const CON_PERSONAS = `SELECT a.*, uc.nombre AS creador_nombre, uc.foto AS creador_foto, ua.nombre AS aprobador_nombre, ua.foto AS aprobador_foto, ${COLUMNAS_RESPONSABLE}
-  FROM ads a LEFT JOIN usuarios uc ON uc.id = a.creado_por_id LEFT JOIN usuarios ua ON ua.id = a.aprobado_por_id LEFT JOIN usuarios ur ON ur.id = ${RESPONSABLE("a")}`;
+  FROM ads a LEFT JOIN usuarios uc ON uc.id = a.creado_por_id LEFT JOIN usuarios ua ON ua.id = a.aprobado_por_id LEFT JOIN usuarios ur ON ur.id = a.asignado_id`;
 export const getAd = (id: number) => get<Ad>(`${CON_PERSONAS} WHERE a.id = ?`, id);
 /** Anuncios de la marca, del más nuevo al más viejo. Con `de`, solo los que tiene esa persona (o nadie). */
 export const listarAds = (brandId: number, de: De = null) => {
-  const f = filtroDe(RESPONSABLE("a"), de);
+  const f = filtroDe("a.asignado_id", de);
   return all<Ad>(`${CON_PERSONAS} WHERE a.brand_id = ?${f.sql} ORDER BY a.id DESC`, brandId, ...f.params);
 };
 export const variantesDe = (adId: number) => all<Variante>("SELECT * FROM ad_variantes WHERE ad_id = ? ORDER BY orden", adId);

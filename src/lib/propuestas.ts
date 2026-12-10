@@ -2,7 +2,7 @@ import { all, get, run, insert } from "./db";
 import { diaIso, hoy, sumar } from "./fechas";
 import { redesDe, type Red } from "./marca";
 import { borrarPost, POSTS_CON_PERSONAS, type Post } from "./posts";
-import { COLUMNAS_RESPONSABLE, RESPONSABLE, type ConResponsable } from "./responsables";
+import { COLUMNAS_RESPONSABLE, type ConResponsable } from "./responsables";
 import type { Autor } from "./sesion";
 
 /**
@@ -19,7 +19,7 @@ export const semanas = (cuantas = 8) => Array.from({ length: cuantas }, (_, i) =
 export const propuestaAbierta = async (brandId: number) =>
   await get<Propuesta>(
     `SELECT pr.*, u.nombre AS creador_nombre, u.foto AS creador_foto, u.tipo AS creador_tipo, ${COLUMNAS_RESPONSABLE}
-     FROM propuestas pr LEFT JOIN usuarios u ON u.id = pr.creado_por_id LEFT JOIN usuarios ur ON ur.id = ${RESPONSABLE("pr")}
+     FROM propuestas pr LEFT JOIN usuarios u ON u.id = pr.creado_por_id LEFT JOIN usuarios ur ON ur.id = pr.asignado_id
      WHERE pr.brand_id = ? AND pr.estado = 'abierta' ORDER BY pr.id DESC LIMIT 1`,
     brandId,
   );

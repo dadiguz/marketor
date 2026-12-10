@@ -27,8 +27,8 @@ export function PostCard({ slug, post, children }: { slug: string; post: Post; c
           <Badge tone={e.tone}>{e.label}</Badge>
           {rev && !rev.error && post.estado !== "publicado" && <Badge tone={graves ? "bad" : rev.calificacion >= 8 ? "ok" : "warn"}>Calidad {rev.calificacion}/10{graves ? ` · ${graves} grave(s)` : ""}</Badge>}
           {post.responsable_nombre ? (
-            <span className="inline-flex items-center" title={`Lo lleva ${post.responsable_nombre}${post.asignado_id ? "" : " (sin asignar)"}`} data-tutorial="post-responsable">
-              <Avatar nombre={post.responsable_nombre} foto={post.responsable_foto} size={18} className={post.asignado_id ? "" : "opacity-70"} />
+            <span className="inline-flex items-center" title={`Lo lleva ${post.responsable_nombre}`} data-tutorial="post-responsable">
+              <Avatar nombre={post.responsable_nombre} foto={post.responsable_foto} size={18} />
             </span>
           ) : null}
           {post.aprobador_nombre && post.aprobado_por_id !== post.responsable_id ? (

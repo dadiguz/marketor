@@ -96,7 +96,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
                           <span className="block truncate">{p.titulo || "Sin título"}</span>
                           <span className="flex items-center gap-1">
                             <span className="min-w-0 flex-1 truncate opacity-80">{e.label}</span>
-                            {p.responsable_nombre && <Avatar nombre={p.responsable_nombre} foto={p.responsable_foto} size={14} className={p.asignado_id ? "" : "opacity-70"} />}
+                            {p.responsable_nombre && <Avatar nombre={p.responsable_nombre} foto={p.responsable_foto} size={14} />}
                           </span>
                         </Link>
                       );

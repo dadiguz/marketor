@@ -3,20 +3,18 @@ import { ErrorServicio } from "./servicios/comun";
 
 /**
  * Quién tiene lo que se crea. Lo que pide una persona queda asignado a ella; lo que hace un agente
- * (usuario "bot") cae en el responsable de la marca, o si no hay, en quien creó la marca. Solo se
- * asigna a personas.
+ * (usuario "bot") queda asignado al responsable de la marca, o sin asignar si la marca no tiene. Solo se
+ * asigna a personas. Es una asignación real: se puede cambiar o quitar después.
  */
 export async function asignadoPara(quienId: number | null, brandId: number): Promise<number | null> {
-  const r = await get<{ tipo: string | null; responsable: number | null; creador: number | null }>(
+  const r = await get<{ tipo: string | null; responsable: number | null }>(
     `SELECT (SELECT tipo FROM usuarios WHERE id = ?) AS tipo,
-       (SELECT u.id FROM brands b JOIN usuarios u ON u.id = b.responsable_id AND u.tipo = 'persona' WHERE b.id = ?) AS responsable,
-       (SELECT u.id FROM brands b JOIN usuarios u ON u.id = b.creado_por_id AND u.tipo = 'persona' WHERE b.id = ?) AS creador`,
+       (SELECT u.id FROM brands b JOIN usuarios u ON u.id = b.responsable_id AND u.tipo = 'persona' WHERE b.id = ?) AS responsable`,
     quienId,
-    brandId,
     brandId,
   );
   if (quienId && r?.tipo === "persona") return quienId;
-  return r?.responsable ?? r?.creador ?? null;
+  return r?.responsable ?? null;
 }
 
 /** Id de una persona (para asignar). Null si no existe o no es persona. */
@@ -32,22 +30,12 @@ export async function asignadoAl(quienId: number | null, brandId: number, asigna
   return asignarA;
 }
 
-/* ---------- Quién lo tiene (herencia) ---------- */
-
-/** Id de `col` solo si es una persona (los agentes no tienen nada a su cargo). */
-const siPersona = (col: string) => `(SELECT u.id FROM usuarios u WHERE u.id = ${col} AND u.tipo = 'persona')`;
-
-/** Quién lleva una marca: su responsable; si no hay, quien la creó (si es persona). SQL sobre el alias de brands. */
-export const RESPONSABLE_MARCA = (b = "b") => `COALESCE(${b}.responsable_id, ${siPersona(`${b}.creado_por_id`)})`;
+/* ---------- Quién lo tiene ---------- */
 
 /**
- * Quién tiene un post, anuncio o semana (alias de posts, ads o propuestas): su asignado; si no, el responsable
- * de la marca; si no, quien creó la marca; si no, quien lo pidió. Solo personas.
+ * Quién tiene un post, anuncio o semana: solo su asignado (sin asignar = nadie lo lleva). La marca: solo su
+ * responsable. Las lecturas unen `usuarios ur ON ur.id = <alias>.asignado_id` y traen estas columnas.
  */
-export const RESPONSABLE = (t: string) =>
-  `COALESCE(${t}.asignado_id, (SELECT ${RESPONSABLE_MARCA("rb")} FROM brands rb WHERE rb.id = ${t}.brand_id), ${siPersona(`${t}.creado_por_id`)})`;
-
-/** Columnas con el responsable heredado y su foto, para unir a `usuarios ur ON ur.id = RESPONSABLE(t)`. */
 export const COLUMNAS_RESPONSABLE = "ur.id AS responsable_id, ur.nombre AS responsable_nombre, ur.foto AS responsable_foto";
 
 /** Lo que traen las filas leídas con COLUMNAS_RESPONSABLE. */
@@ -56,7 +44,7 @@ export type ConResponsable = { responsable_id?: number | null; responsable_nombr
 /** Filtro por persona: su id, "nadie" (sin responsable) o null (todos). */
 export type De = number | "nadie" | null;
 
-/** Condición SQL (con " AND ") y sus parámetros para filtrar por el responsable heredado. */
+/** Condición SQL (con " AND ") y sus parámetros para filtrar por quién lo tiene (`expr`: la columna asignado_id). */
 export function filtroDe(expr: string, de: De): { sql: string; params: number[] } {
   if (de === null) return { sql: "", params: [] };
   if (de === "nadie") return { sql: ` AND ${expr} IS NULL`, params: [] };
@@ -77,7 +65,7 @@ export function deParam(raw: string | string[] | undefined, miembros: Miembro[])
   return null;
 }
 
-/** Quién tiene esto ahora, para la API: la persona (heredada si no tiene asignado) o null. */
-export function responsableApi(r: ConResponsable & { asignado_id?: number | null }) {
-  return r.responsable_id ? { id: r.responsable_id, nombre: r.responsable_nombre ?? "", heredado: r.responsable_id !== r.asignado_id } : null;
+/** Quién tiene esto, para la API: la persona asignada o null (sin asignar = nadie). */
+export function responsableApi(r: ConResponsable) {
+  return r.responsable_id ? { id: r.responsable_id, nombre: r.responsable_nombre ?? "" } : null;
 }

@@ -59,7 +59,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             <span>· {p.fecha ? `${fechaLarga(p.fecha)}${p.hora ? `, ${p.hora}` : ""}` : "sin fecha"}</span>
           </div>
           <div className="mt-3" data-tutorial="post-responsable-ajuste">
-            <ResponsableSelect equipo={miembros} asignado={p.asignado_id} heredado={responsable} action={asignarPostDe.bind(null, b.slug, p.id)} />
+            <ResponsableSelect equipo={miembros} asignado={p.asignado_id} action={asignarPostDe.bind(null, b.slug, p.id)} />
           </div>
         </div>
         <div className="flex flex-wrap gap-2" data-tutorial="post-acciones">
@@ -92,7 +92,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
       )}
       {generando && <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">Claude está redactando este post. La página se actualiza sola; suele tardar menos de un minuto.</p>}
       <AvisoTrabajo tarea={enCurso} detalle="Mientras tanto no se puede editar." />
-      {yo?.tipo === "persona" && <LoLleva responsable={responsable} yo={yo.id} heredado={!p.asignado_id} tomar={asignarPostDe.bind(null, b.slug, p.id, yo.id)} que="el post" />}
+      {yo?.tipo === "persona" && <LoLleva responsable={responsable} yo={yo.id} tomar={asignarPostDe.bind(null, b.slug, p.id, yo.id)} que="el post" />}
       {p.error && <p className="mb-6 rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad">{p.error}</p>}
 
       {!generando && p.imagenes > 0 && (
