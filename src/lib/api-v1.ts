@@ -54,3 +54,26 @@ export const bool = (v: string | null) => v === "1" || v === "true" || v === "si
 export async function conTarea(id: number, extra: Record<string, unknown> = {}) {
   return { ...extra, tarea: await tareaApi(id), esperar: `/api/v1/tareas/${id}?esperar=25` };
 }
+
+/** ?asignado=<id>|yo → id de usuario (o undefined si no viene). */
+export function asignadoDe(q: URLSearchParams, a: Actor, campo = "asignado"): number | undefined {
+  const v = q.get(campo);
+  if (!v) return undefined;
+  if (v === "yo") return a.id;
+  if (!/^\d{1,9}$/.test(v)) throw new ErrorServicio(`${campo}: un id de usuario o “yo”.`);
+  return Number(v);
+}
+
+/** ¿El cuerpo es multipart/form-data? */
+export const esMultipart = (req: Request) => /^multipart\/form-data/i.test(req.headers.get("content-type") ?? "");
+
+/** Cuerpo multipart (archivos). 422 si no se puede leer. */
+export async function formulario(req: Request): Promise<FormData> {
+  if (!esMultipart(req)) throw new ErrorServicio("Manda los archivos como multipart/form-data.");
+  const fd = await req.formData().catch(() => null);
+  if (!fd) throw new ErrorServicio("No se pudo leer el formulario multipart.");
+  return fd;
+}
+
+/** Archivos de un campo multipart (los vacíos no cuentan). */
+export const archivosDe = (fd: FormData, campo: string) => fd.getAll(campo).filter((f): f is File => f instanceof File && f.size > 0);

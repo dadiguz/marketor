@@ -1,9 +1,9 @@
 /**
  * Descripción de la API (/api/v1/openapi.json). Pública: solo describe, no da acceso.
- * Cubre lo general, posts y topics; semana, calendario, anuncios, marcas y cuentas se agregan después.
+ * Cubre lo general, marcas, posts, topics, calendario y semana, anuncios y cuentas.
  */
 
-type Op = { summary: string; description?: string; permiso?: "leer" | "escribir" | "publicar"; body?: object; params?: object[]; status?: number; query?: object[] };
+type Op = { summary: string; description?: string; permiso?: "leer" | "escribir" | "publicar"; body?: object; multipart?: object; params?: object[]; status?: number; query?: object[] };
 
 const ref = (n: string) => ({ $ref: `#/components/schemas/${n}` });
 const p = (name: string, description: string, schema: object = { type: "string" }) => ({ name, in: "path", required: true, description, schema });
@@ -18,7 +18,9 @@ function op(o: Op) {
     ...(o.description ? { description: o.description } : {}),
     "x-permiso": o.permiso ?? "leer",
     parameters: [...(o.params ?? []), ...(o.query ?? [])],
-    ...(o.body ? { requestBody: { required: true, content: { "application/json": { schema: o.body } } } } : {}),
+    ...(o.body || o.multipart
+      ? { requestBody: { required: true, content: { ...(o.body ? { "application/json": { schema: o.body } } : {}), ...(o.multipart ? { "multipart/form-data": { schema: o.multipart } } : {}) } } }
+      : {}),
     responses: {
       [status]: { description: status === "202" ? "Trabajo lanzado: espera la tarea con GET /tareas/{id}?esperar=25" : "OK" },
       "401": { description: "Sin llave o llave revocada", content: { "application/json": { schema: ref("Error") } } },
@@ -34,6 +36,26 @@ const obj = (props: Record<string, object>, required: string[] = []) => ({ type:
 const RED = { type: "string", enum: ["linkedin", "instagram", "facebook", "x"] };
 const TIPO = { type: "string", enum: ["empresa", "actualidad", "opinion", "efemeride"] };
 const VERSION = { type: "integer", description: "La versión del post que leíste. Si cambió, 409." };
+const VERSION_VARIANTE = { type: "integer", description: "La versión de la variante que leíste. Si cambió, 409." };
+const RESPONSABLE = obj({ usuario_id: { type: ["integer", "null"], description: "Id de una persona (ver /equipo) o null" } }, ["usuario_id"]);
+const ASIGNAR_A = { type: ["integer", "null"], description: "Persona que lo tendrá. Si no viene: quien lo pide si es persona; si es un agente, el responsable de la marca." };
+const PLATAFORMA = { type: "string", enum: ["meta", "linkedin", "google"] };
+const OBJETIVO = { type: "string", enum: ["reconocimiento", "trafico", "contactos", "ventas"] };
+const ORDEN = p("orden", "Número de variante, desde 1", { type: "integer" });
+const AD_CAMPOS = {
+  brief: { type: "string", description: "Qué se quiere dar a conocer (al menos una frase)" },
+  objetivo: OBJETIVO,
+  plataformas: { type: "array", items: PLATAFORMA },
+  variantes: { type: "integer", minimum: 1, maximum: 4 },
+  nombre: { type: "string" },
+  audiencia: { type: "string" },
+  oferta: { type: "string" },
+  url: { type: "string", description: "Página de destino pública (https://…)" },
+  idioma: { type: "string", enum: ["es", "en"] },
+  asignar_a: ASIGNAR_A,
+};
+const COLORES = obj({ fondo: { type: "string" }, texto: { type: "string" }, acento: { type: "string" }, acento2: { type: "string" }, claro: { type: "string" } });
+const RED_CFG = obj({ red: RED, activa: { type: "boolean" }, idioma: { type: "string", enum: ["es", "en"] }, dias: { type: "array", items: { type: "integer", minimum: 1, maximum: 7 } }, hora: { type: "string" }, aprobacion: { type: "boolean" } }, ["red"]);
 
 export const openapi = {
   openapi: "3.1.0",
@@ -45,7 +67,10 @@ export const openapi = {
       "Permisos: `leer` (siempre), `escribir`, `publicar`. Sin `publicar`, nada de lo que hace la llave sale en una red sin que una persona intervenga:",
       "no puede publicar, ni aprobar o editar un aprobado donde la marca publica sola, y lo que genera queda en borrador.",
       "Los trabajos largos responden 202 con una tarea; `GET /tareas/{id}?esperar=25` espera hasta 25 s y su `resultado` trae los ids creados.",
-      "Editar y aprobar un post exigen `version`: si alguien lo cambió después de leerlo, 409.",
+      "Editar y aprobar un post exigen `version`: si alguien lo cambió después de leerlo, 409. En anuncios, la versión va por variante.",
+      "La regla de `publicar` también cubre aceptar una semana (sin el permiso, en redes donde la marca publica sola los posts quedan en borrador),",
+      "cambiar la cuenta de una marca, la publicación automática y quitar la aprobación de una red.",
+      "Lo que crea un agente queda del responsable de la marca (o de quien indique `asignar_a`); solo se asigna a personas.",
       "Imágenes: `GET /archivo/…` (las URLs vienen en cada post), con `?w=480` para una miniatura webp.",
     ].join(" "),
   },
@@ -86,7 +111,37 @@ export const openapi = {
   paths: {
     "/yo": { get: op({ summary: "Quién soy y mis permisos" }) },
     "/equipo": { get: op({ summary: "Personas y agentes (ids para asignar)" }) },
-    "/marcas": { get: op({ summary: "Marcas" }) },
+    "/marcas": {
+      get: op({ summary: "Marcas, con quién la creó y quién la lleva", query: [q("responsable", "id o yo")] }),
+      post: op({ summary: "Crear una marca", description: "`cuenta_id` pide el permiso publicar.", permiso: "escribir", status: 201, body: obj({ nombre: { type: "string" }, cuenta_id: { type: ["integer", "null"] }, responsable_id: { type: ["integer", "null"] } }, ["nombre"]) }),
+    },
+    "/marcas/importar": { post: op({ summary: "Importar el paquete de una marca (.zip o marca.md)", permiso: "escribir", status: 201, multipart: obj({ archivo: { type: "string", format: "binary" } }, ["archivo"]) }) },
+    "/marcas/{slug}": {
+      get: op({ summary: "Una marca completa: voz, colores, pilares, redes, cuenta y archivos", params: [SLUG] }),
+      patch: op({
+        summary: "Editar el documento de la marca (lo que no mandes se queda)",
+        permiso: "escribir",
+        params: [SLUG],
+        body: obj({ nombre: { type: "string" }, descripcion: { type: "string" }, voz: { type: "string" }, sitio: { type: "string" }, colores: COLORES, fuente_titulos: { type: "string" }, fuente_texto: { type: "string" }, fotos_bn: { type: "boolean" }, diagramas_vivos: { type: "boolean" }, si: { type: "array", items: { type: "string" } }, no: { type: "array", items: { type: "string" } }, pilares: { type: "array", items: obj({ nombre: { type: "string" }, descripcion: { type: "string" } }, ["nombre"]) } }),
+      }),
+      delete: op({ summary: "Eliminar la marca con todo lo suyo (no se puede deshacer)", description: "Manda `confirmar` con el slug (en el cuerpo o como ?confirmar=).", permiso: "escribir", params: [SLUG], query: [q("confirmar", "el slug de la marca")], body: obj({ confirmar: { type: "string" } }) }),
+    },
+    "/marcas/{slug}/redes": { put: op({ summary: "Cadencia por red (solo cambia lo que mandes)", description: "`aprobacion: false` pide el permiso publicar.", permiso: "escribir", params: [SLUG], body: obj({ redes: { type: "array", items: RED_CFG } }, ["redes"]) }) },
+    "/marcas/{slug}/responsable": { put: op({ summary: "Quién lleva la marca", permiso: "escribir", params: [SLUG], body: RESPONSABLE }) },
+    "/marcas/{slug}/archivos": {
+      get: op({ summary: "Logos, fotos, tipografías y referencias, con URL", params: [SLUG] }),
+      post: op({ summary: "Subir archivos a una carpeta", permiso: "escribir", status: 201, params: [SLUG], multipart: obj({ carpeta: { type: "string", enum: ["logos", "fotos", "fuentes", "referencias"] }, archivos: { type: "array", items: { type: "string", format: "binary" } }, como: { type: "string", enum: ["logo", "logo-claro", "isotipo"] } }, ["carpeta", "archivos"]) }),
+    },
+    "/marcas/{slug}/archivos/{carpeta}/{nombre}": { delete: op({ summary: "Quitar un logo, foto o tipografía", permiso: "escribir", params: [SLUG, p("carpeta", "logos | fotos | fuentes"), p("nombre", "Nombre del archivo")] }) },
+    "/marcas/{slug}/exportar": { get: op({ summary: "Paquete .zip de la marca (sin posts)", params: [SLUG] }) },
+    "/marcas/{slug}/pendientes": { get: op({ summary: "Lo que hay que hacer hoy: toca publicar, por revisar, fallidos, generando y días sin post", params: [SLUG], query: [q("asignado", "id o yo")] }) },
+    "/marcas/{slug}/referencias": { get: op({ summary: "Referencias y lo que Claude leyó de cada una", params: [SLUG] }) },
+    "/marcas/{slug}/referencias/leer": { post: op({ summary: "Claude lee las referencias pendientes (en segundo plano)", permiso: "escribir", status: 202, params: [SLUG] }) },
+    "/marcas/{slug}/referencias/{id}": { delete: op({ summary: "Quitar una referencia", permiso: "escribir", params: [SLUG, ID] }) },
+    "/marcas/{slug}/cuenta": { put: op({ summary: "La cuenta de redes que usa la marca (o null)", permiso: "publicar", params: [SLUG], body: obj({ cuenta_id: { type: ["integer", "null"] } }, ["cuenta_id"]) }) },
+    "/marcas/{slug}/publicacion": { put: op({ summary: "Publicación automática en Facebook e Instagram", permiso: "publicar", params: [SLUG], body: obj({ facebook: { type: "boolean" }, instagram: { type: "boolean" } }) }) },
+    "/cuentas": { get: op({ summary: "Cuentas de redes conectadas (sin tokens) y sus marcas" }) },
+    "/cuentas/{id}/probar": { post: op({ summary: "Comprobar que la cuenta responde en Meta", permiso: "escribir", params: [ID] }) },
     "/tareas": { get: op({ summary: "Últimos trabajos", query: [q("marca", "slug"), q("estado", "corriendo | lista | fallida"), q("mias", "1 para solo los míos"), q("limite", "máximo 200")] }) },
     "/tareas/{id}": { get: op({ summary: "Un trabajo; con ?esperar=N espera hasta N s (máximo 25) a que termine", params: [ID], query: [q("esperar", "segundos", { type: "integer" })] }) },
     "/archivo/{ruta}": { get: op({ summary: "Imagen o archivo (rutas de las URLs de cada post)", params: [p("ruta", "posts/12/1.jpg, …")], query: [q("w", "160 | 240 | 480 | 720: miniatura webp", { type: "integer" })] }) },
@@ -131,5 +186,53 @@ export const openapi = {
     "/marcas/{slug}/fuentes/leer": { post: op({ summary: "Leer las fuentes", description: "Con fuentes de X hay que mandar confirmar_costo: true (o solo_gratis: true).", permiso: "escribir", params: [SLUG], body: obj({ confirmar_costo: { type: "boolean" }, solo_gratis: { type: "boolean" } }) }) },
     "/fuentes/{id}": { delete: op({ summary: "Quitar una fuente (sus topics se quedan)", permiso: "escribir", params: [ID] }) },
     "/fuentes/{id}/leer": { post: op({ summary: "Leer una fuente (X pide confirmar_costo)", permiso: "escribir", params: [ID], body: obj({ confirmar_costo: { type: "boolean" } }) }) },
+
+    "/marcas/{slug}/calendario": { get: op({ summary: "Calendario de un mes: posts, sin fecha y días sin post", params: [SLUG], query: [q("mes", "AAAA-MM (por defecto el actual)")] }) },
+    "/marcas/{slug}/semanas": { get: op({ summary: "Semanas que se pueden proponer y sus días vacíos", params: [SLUG] }) },
+    "/marcas/{slug}/semana": {
+      get: op({ summary: "La propuesta de semana abierta, con sus posts (o null)", params: [SLUG] }),
+      post: op({ summary: "Proponer una semana (un post por cada día vacío)", description: "Solo una propuesta abierta por marca (409). Nada entra al calendario hasta aceptarla.", permiso: "escribir", status: 202, params: [SLUG], body: obj({ semana: { type: "string", description: "Su lunes, AAAA-MM-DD" }, gol: { type: "boolean" }, asignar_a: ASIGNAR_A }, ["semana"]) }),
+    },
+    "/marcas/{slug}/semana/aceptar": { post: op({ summary: "Aceptar la propuesta: sus posts entran al calendario", description: "Sin el permiso publicar, en redes donde la marca publica sola quedan en borrador (en_borrador_por_permiso). `propuesta` evita aceptar otra que no revisaste.", permiso: "escribir", params: [SLUG], body: obj({ propuesta: { type: "integer" } }) }) },
+    "/marcas/{slug}/semana/descartar": { post: op({ summary: "Descartar la propuesta (borra sus posts, libera sus topics)", permiso: "escribir", params: [SLUG], body: obj({ propuesta: { type: "integer" } }) }) },
+    "/marcas/{slug}/semana/posts/{id}": { delete: op({ summary: "Quitar un post de la propuesta", permiso: "escribir", params: [SLUG, ID] }) },
+    "/marcas/{slug}/semana/responsable": { put: op({ summary: "Quién tiene la propuesta (sus posts pasan a esa persona)", permiso: "escribir", params: [SLUG], body: RESPONSABLE }) },
+
+    "/marcas/{slug}/anuncios": {
+      get: op({ summary: "Anuncios de la marca", params: [SLUG], query: [q("estado", "generando | borrador | aprobado | fallido"), q("asignado", "id o yo"), q("limite", "máximo 500")] }),
+      post: op({
+        summary: "Crear un anuncio y generar sus variantes",
+        description: "JSON sin imágenes, o multipart/form-data con los mismos campos (plataformas repetido o separado por comas) y hasta 3 imágenes en `base`.",
+        permiso: "escribir",
+        status: 202,
+        params: [SLUG],
+        body: obj(AD_CAMPOS, ["brief", "objetivo", "plataformas"]),
+        multipart: obj({ ...AD_CAMPOS, plataformas: { type: "string", description: "meta,linkedin,google" }, base: { type: "array", maxItems: 3, items: { type: "string", format: "binary" } } }, ["brief", "objetivo", "plataformas"]),
+      }),
+    },
+    "/anuncios/{id}": {
+      get: op({ summary: "Un anuncio con sus variantes (versión, textos, diseño, imágenes por formato, revisión)", params: [ID] }),
+      delete: op({ summary: "Eliminar un anuncio", permiso: "escribir", params: [ID] }),
+    },
+    "/anuncios/{id}/variantes/{orden}": {
+      patch: op({
+        summary: "Editar los textos de una variante (exige version)",
+        permiso: "escribir",
+        params: [ID, ORDEN],
+        body: obj({
+          version: VERSION_VARIANTE,
+          meta: obj({ texto_principal: { type: "string" }, titular: { type: "string" }, descripcion: { type: "string" }, cta: { type: "string" } }),
+          linkedin: obj({ texto: { type: "string" }, titular: { type: "string" }, descripcion: { type: "string" }, cta: { type: "string" } }),
+          google: obj({ titulares: { type: "array", items: { type: "string" } }, titular_largo: { type: "string" }, descripciones: { type: "array", items: { type: "string" } }, nombre_empresa: { type: "string" } }),
+        }, ["version"]),
+      }),
+    },
+    "/anuncios/{id}/variantes/{orden}/corregir": { post: op({ summary: "Rehacer una variante con un comentario", permiso: "escribir", status: 202, params: [ID, ORDEN], body: obj({ comentario: { type: "string" } }, ["comentario"]) }) },
+    "/anuncios/{id}/variantes/{orden}/revisar": { post: op({ summary: "Revisión de calidad de una variante", permiso: "escribir", status: 202, params: [ID, ORDEN] }) },
+    "/anuncios/{id}/aprobar": { post: op({ summary: "Aprobar las versiones que revisaste", description: "Un anuncio no sale solo en ninguna red: no pide publicar.", permiso: "escribir", params: [ID], body: obj({ versiones: { type: "object", additionalProperties: { type: "integer" }, description: "{ \"1\": 3, \"2\": 1 }: versión de cada variante" } }, ["versiones"]) }) },
+    "/anuncios/{id}/borrador": { post: op({ summary: "Regresar a borrador", permiso: "escribir", params: [ID] }) },
+    "/anuncios/{id}/regenerar": { post: op({ summary: "Generar variantes nuevas (reemplazan las actuales)", permiso: "escribir", status: 202, params: [ID], body: obj({ variantes: { type: "integer", minimum: 1, maximum: 4 } }) }) },
+    "/anuncios/{id}/responsable": { put: op({ summary: "Asignar a una persona (o null)", permiso: "escribir", params: [ID], body: RESPONSABLE }) },
+    "/anuncios/{id}/paquete": { get: op({ summary: "Zip con las imágenes y los textos por plataforma", params: [ID] }) },
   },
 } as const;

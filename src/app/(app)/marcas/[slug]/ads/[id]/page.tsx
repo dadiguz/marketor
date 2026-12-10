@@ -111,7 +111,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
               )}
               <div>
                 <h2 className="mb-3 text-sm font-medium uppercase tracking-wider text-ink-2">Textos</h2>
-                <TextosForm key={`${v.orden}-${v.actualizado_en}`} action={guardarCopyAd.bind(null, b.slug, ad.id, v.orden)} copy={copyDe(v)} limites={LIMITES} ctasMeta={CTAS_META} ctasLinkedin={CTAS_LINKEDIN} />
+                <TextosForm key={`${v.orden}-${v.actualizado_en}-${v.version}`} action={guardarCopyAd.bind(null, b.slug, ad.id, v.orden)} copy={copyDe(v)} version={v.version} limites={LIMITES} ctasMeta={CTAS_META} ctasLinkedin={CTAS_LINKEDIN} />
               </div>
             </div>
           </div>

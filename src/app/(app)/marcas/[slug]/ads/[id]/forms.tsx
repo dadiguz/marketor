@@ -27,7 +27,7 @@ function Campo({ id, label, defecto, limite, filas = 1 }: { id: string; label: s
   );
 }
 
-export function TextosForm({ action, copy, limites, ctasMeta, ctasLinkedin }: { action: Accion; copy: CopyAd; limites: { meta: Record<string, number>; linkedin: Record<string, number>; google: Record<string, number> }; ctasMeta: readonly string[]; ctasLinkedin: readonly string[] }) {
+export function TextosForm({ action, copy, version, limites, ctasMeta, ctasLinkedin }: { action: Accion; copy: CopyAd; version: number; limites: { meta: Record<string, number>; linkedin: Record<string, number>; google: Record<string, number> }; ctasMeta: readonly string[]; ctasLinkedin: readonly string[] }) {
   const [tab, setTab] = useState<"meta" | "linkedin" | "google">("meta");
   const pestana = (k: typeof tab, label: string) => (
     <button type="button" onClick={() => setTab(k)} aria-pressed={tab === k} className={`btn btn-sm ${tab === k ? "border-ink bg-ink text-white hover:bg-ink" : ""}`}>{label}</button>
@@ -36,6 +36,8 @@ export function TextosForm({ action, copy, limites, ctasMeta, ctasLinkedin }: { 
     <StatefulForm action={action} className="space-y-4">
       {(state, pending) => (
         <>
+          {/* La versión que se abrió: si otra persona guardó después, el guardado avisa en vez de pisarla. */}
+          <input type="hidden" name="version" value={version} />
           <div className="flex flex-wrap gap-2" role="group" aria-label="Plataforma">
             {pestana("meta", "Meta")}
             {pestana("linkedin", "LinkedIn")}

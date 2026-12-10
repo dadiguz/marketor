@@ -76,9 +76,10 @@ export type Ad = {
   id: number; brand_id: number; nombre: string; brief: string; objetivo: Objetivo; audiencia: string; oferta: string; url: string; idioma: "es" | "en";
   plataformas_json: string; base_json: string; estado: "generando" | "borrador" | "aprobado" | "fallido"; error: string | null;
   creado_por: string; creado_por_id: number | null; aprobado_por_id: number | null; aprobado_en: string | null; creado_en: string; actualizado_en: string;
+  asignado_id: number | null;
   creador_nombre?: string | null; creador_foto?: string | null; aprobador_nombre?: string | null; aprobador_foto?: string | null;
 };
-export type Variante = { id: number; ad_id: number; orden: number; angulo: string; diseno_json: string; copy_json: string; revision_json: string | null; actualizado_en: string };
+export type Variante = { id: number; ad_id: number; orden: number; angulo: string; diseno_json: string; copy_json: string; revision_json: string | null; actualizado_en: string; version: number };
 
 export const carpetaAd = (id: number) => path.join(dataDir(), "ads", String(id));
 export const plataformasDe = (a: Pick<Ad, "plataformas_json">) => json<Plataforma[]>(a.plataformas_json, []).filter((p) => p in PLATAFORMAS);
@@ -414,10 +415,10 @@ export async function guardarBase(adId: number, i: number, datos: Buffer): Promi
   return nombre;
 }
 
-export async function crearAd(b: Brand, datos: { nombre: string; brief: string; objetivo: Objetivo; audiencia: string; oferta: string; url: string; idioma: "es" | "en"; plataformas: Plataforma[] }, quien: Autor): Promise<number> {
+export async function crearAd(b: Brand, datos: { nombre: string; brief: string; objetivo: Objetivo; audiencia: string; oferta: string; url: string; idioma: "es" | "en"; plataformas: Plataforma[] }, quien: Autor, asignado: number | null = null): Promise<number> {
   return insert(
-    "INSERT INTO ads (brand_id, nombre, brief, objetivo, audiencia, oferta, url, idioma, plataformas_json, creado_por, creado_por_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    b.id, datos.nombre, datos.brief, datos.objetivo, datos.audiencia, datos.oferta, datos.url, datos.idioma, JSON.stringify(datos.plataformas), quien.nombre, quien.id,
+    "INSERT INTO ads (brand_id, nombre, brief, objetivo, audiencia, oferta, url, idioma, plataformas_json, creado_por, creado_por_id, asignado_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    b.id, datos.nombre, datos.brief, datos.objetivo, datos.audiencia, datos.oferta, datos.url, datos.idioma, JSON.stringify(datos.plataformas), quien.nombre, quien.id, asignado,
   );
 }
 

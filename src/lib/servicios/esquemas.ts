@@ -60,3 +60,74 @@ export const FuenteNueva = z.object({
 });
 
 export const Leer = z.object({ confirmar_costo: z.boolean().optional(), solo_gratis: z.boolean().optional() });
+
+const asignarA = z.number().int().nullable().optional();
+const lunes = z.string({ message: "falta la semana (el lunes, AAAA-MM-DD; ver GET /marcas/{slug}/semanas)." }).regex(/^\d{4}-\d{2}-\d{2}$/, "usa el formato AAAA-MM-DD.");
+
+export const SemanaNueva = z.object({ semana: lunes, gol: z.boolean().optional(), asignar_a: asignarA });
+export const ConPropuesta = z.object({ propuesta: z.number().int().optional() });
+
+export const plataforma = z.enum(["meta", "linkedin", "google"], { message: "debe ser meta, linkedin o google." });
+export const AnuncioNuevo = z.object({
+  brief: z.string({ message: "describe qué quieres dar a conocer." }),
+  objetivo: z.enum(["reconocimiento", "trafico", "contactos", "ventas"], { message: "debe ser reconocimiento, trafico, contactos o ventas." }),
+  plataformas: z.array(plataforma, { message: "debe ser una lista de plataformas." }).min(1, "marca al menos una plataforma."),
+  variantes: z.number().int().min(1, "de 1 a 4.").max(4, "de 1 a 4.").optional(),
+  nombre: z.string().max(80, "máximo 80 caracteres.").optional(),
+  audiencia: z.string().max(500).optional(),
+  oferta: z.string().max(300).optional(),
+  url: z.string().optional(),
+  idioma: z.enum(["es", "en"], { message: "debe ser es o en." }).optional(),
+  asignar_a: asignarA,
+});
+
+const versionVariante = z.number({ message: "falta la versión de la variante que revisaste (campo version)." }).int();
+const textos = z.string().max(2000, "demasiado largo.");
+export const TextosAnuncio = z.object({
+  version: versionVariante,
+  meta: z.object({ texto_principal: textos, titular: textos, descripcion: textos, cta: textos }).partial().optional(),
+  linkedin: z.object({ texto: textos, titular: textos, descripcion: textos, cta: textos }).partial().optional(),
+  google: z.object({ titulares: z.array(textos).max(15, "máximo 15."), titular_largo: textos, descripciones: z.array(textos).max(5, "máximo 5."), nombre_empresa: textos }).partial().optional(),
+});
+export const AprobarAnuncio = z.object({
+  versiones: z.record(z.string().regex(/^\d+$/, "las llaves son el número de variante."), z.number().int(), {
+    message: "manda la versión de cada variante que revisaste, por ejemplo { \"1\": 3, \"2\": 1 }.",
+  }),
+});
+export const RegenerarAnuncio = z.object({ variantes: z.number().int().min(1, "de 1 a 4.").max(4, "de 1 a 4.").optional() });
+
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "los colores van en formato #rrggbb.");
+const lista = z.array(z.string().max(1000), { message: "debe ser una lista de textos." }).max(100);
+export const MarcaNueva = z.object({ nombre: z.string({ message: "escribe el nombre de la marca." }).max(80, "máximo 80 caracteres."), cuenta_id: z.number().int().nullable().optional(), responsable_id: z.number().int().nullable().optional() });
+export const MarcaCambios = z.object({
+  nombre: z.string().max(80, "máximo 80 caracteres.").optional(),
+  descripcion: z.string().max(5000).optional(),
+  voz: z.string().max(5000).optional(),
+  sitio: z.string().max(300).optional(),
+  colores: z.object({ fondo: color, texto: color, acento: color, acento2: color, claro: color }).partial().optional(),
+  fuente_titulos: z.string().max(60).optional(),
+  fuente_texto: z.string().max(60).optional(),
+  fotos_bn: z.boolean().optional(),
+  diagramas_vivos: z.boolean().optional(),
+  si: lista.optional(),
+  no: lista.optional(),
+  pilares: z.array(z.object({ nombre: z.string().min(1, "el pilar necesita nombre."), descripcion: z.string().max(1000).optional() })).max(30).optional(),
+});
+export const Redes = z.object({
+  redes: z
+    .array(
+      z.object({
+        red,
+        activa: z.boolean().optional(),
+        idioma: z.enum(["es", "en"], { message: "debe ser es o en." }).optional(),
+        dias: z.array(z.number().int().min(1, "1 = lunes … 7 = domingo.").max(7, "1 = lunes … 7 = domingo.")).optional(),
+        hora: z.string().regex(/^\d{2}:\d{2}$/, "usa el formato HH:MM.").optional(),
+        aprobacion: z.boolean().optional(),
+      }),
+      { message: "debe ser una lista de redes." },
+    )
+    .min(1, "manda al menos una red."),
+});
+export const Cuenta = z.object({ cuenta_id: z.number({ message: "el id de la cuenta (ver GET /cuentas) o null." }).int().nullable() });
+export const Publicacion = z.object({ facebook: z.boolean().optional(), instagram: z.boolean().optional() });
+export const Eliminar = z.object({ confirmar: z.string({ message: "para eliminar, manda confirmar con el slug de la marca." }) });
