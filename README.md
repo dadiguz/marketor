@@ -20,7 +20,7 @@ cp .env.example .env.local   # fill AUTH_SECRET and APP_SECRET; ALLOW_DEV_LOGIN=
 npm run dev
 ```
 
-Open http://127.0.0.1:4331, sign in, then **Ajustes → API key de Claude**.
+Open http://localhost:4331, sign in (with `ALLOW_DEV_LOGIN=true`, use “Entrar en modo de prueba”), then **Ajustes → API key de Claude**.
 
 ## Deploy (Dokploy or any Docker host)
 
