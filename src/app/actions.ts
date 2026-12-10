@@ -18,7 +18,7 @@ import { DAILYDEV, leerFuentes, refDeX, urlPublica } from "@/lib/fuentes";
 import { analizarPendientes, borrarRef } from "@/lib/referencias";
 import { esperarPosts, generarPosts } from "@/lib/generar";
 import { MAX_PROPUESTAS, proponerPosts, proponerTopics as proponer } from "@/lib/proponer";
-import { lanzar } from "@/lib/tareas";
+import { lanzar, mensajeOcupado, ocupado } from "@/lib/tareas";
 import { borrarAd, CopyAd, corregirVariante, generarAd, getAd, revisarVariante } from "@/lib/ads";
 import { aceptarPropuesta, crearPropuesta, descartarPropuesta as descartarPropuestaSemana, huecosSemana, postsDePropuesta, propuestaAbierta, quitarDePropuesta, semanas, type Propuesta } from "@/lib/propuestas";
 import { borrarPost, getPost, renderizar, siguienteHueco } from "@/lib/posts";
@@ -35,9 +35,6 @@ const texto = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const lineas = (fd: FormData, k: string) => texto(fd, k).split(/\r?\n/).map((l) => l.replace(/^\s*[-*]\s*/, "").trim()).filter(Boolean);
 const esRed = (r: string): r is Red => r in REDES;
 const fallo = (e: unknown): FormState => ({ error: e instanceof Error ? e.message : String(e) });
-
-/** Nombre de quien está usando la app (de su sesión de Google). */
-const operador = async () => (await sesion()).nombre;
 
 /** Constancia de algo que terminó en segundo plano (ya sin la sesión a la mano). */
 const auditar = (u: { nombre: string; id: number | null }, que: string, detalle = "") =>
@@ -256,7 +253,7 @@ export async function agregarFuente(slug: string, _: FormState, fd: FormData): P
       refresh();
       return { ok: true, message: "Fuente de X agregada. Se lee cuando pulses “Leer”; cada lectura tiene costo." };
     }
-    const r = await leerFuentes(b.id, id);
+    const r = await leerFuentes(b.id, id, await sesion());
     refresh();
     return r.errores.length ? { error: `Fuente agregada, pero no se pudo leer. ${r.errores[0]}` } : { ok: true, message: `Fuente agregada: ${r.nuevos} topics nuevos.` };
   } catch (e) {
@@ -273,7 +270,7 @@ export async function quitarFuente(slug: string, id: number): Promise<FormState>
 
 export async function leerFuentesAhora(slug: string, soloId?: number): Promise<FormState> {
   await sesion();
-  const r = await leerFuentes((await marca(slug)).id, soloId);
+  const r = await leerFuentes((await marca(slug)).id, soloId, await sesion());
   refresh();
   if (r.errores.length) return { error: `${r.nuevos} topics nuevos. No se pudo leer: ${r.errores.join(" · ")}` };
   return { ok: true, message: r.nuevos ? `${r.nuevos} topics nuevos.` : "Sin novedades en las fuentes." };
@@ -287,7 +284,7 @@ export async function leerGratis(slug: string): Promise<FormState> {
   let nuevos = 0;
   const errores: string[] = [];
   for (const { id } of ids) {
-    const r = await leerFuentes(b.id, id);
+    const r = await leerFuentes(b.id, id, await sesion());
     nuevos += r.nuevos;
     errores.push(...r.errores);
   }
@@ -456,6 +453,8 @@ export async function guardarPost(slug: string, id: number, _: FormState, fd: Fo
     const p = await getPost(id);
     if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
     if (p.estado === "generando") return { error: "Espera a que termine de generarse." };
+    const enCurso = await ocupado(`post:${id}`);
+    if (enCurso) return { error: mensajeOcupado(enCurso) };
     const fecha = texto(fd, "fecha");
     const hora = texto(fd, "hora");
     if (fecha && !esFecha(fecha)) return { error: "La fecha no es válida." };
@@ -496,6 +495,8 @@ export async function cambiarEstado(slug: string, id: number, a: "aprobado" | "b
   const p = await getPost(id);
   if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
   if (p.estado === "generando") return { error: "Espera a que termine de generarse." };
+  const enCurso = await ocupado(`post:${id}`);
+  if (enCurso) return { error: mensajeOcupado(enCurso) };
   if (a === "aprobado") {
     if (!p.copy.trim()) return { error: "No se puede aprobar: el post no tiene texto." };
     if (!p.imagenes) return { error: "No se puede aprobar: el post no tiene imagen. Guárdalo para generarla." };
@@ -540,6 +541,8 @@ export async function eliminarPost(slug: string, id: number): Promise<FormState>
   await sesion();
   const p = await getPost(id);
   if (p && p.brand_id === (await marca(slug)).id) {
+    const enCurso = await ocupado(`post:${id}`);
+    if (enCurso) return { error: mensajeOcupado(enCurso) };
     await borrarPost(id);
     await registrar("post_eliminado", String(id));
   }
@@ -552,15 +555,21 @@ export async function eliminarPosts(slug: string, ids: number[]): Promise<FormSt
   try {
     const b = await marca(slug);
     let n = 0;
+    let ocupados = 0;
     for (const id of ids.filter((x) => Number.isInteger(x)).slice(0, 500)) {
       const p = await getPost(id);
       if (!p || p.brand_id !== b.id) continue;
+      if (await ocupado(`post:${id}`)) {
+        ocupados++;
+        continue;
+      }
       await borrarPost(id);
       n++;
     }
     if (n) await registrar("posts_eliminados", String(n));
     refresh();
-    return n ? { ok: true, message: `${n} post(s) eliminados.` } : { error: "No se eliminó nada: esos posts ya no existen." };
+    const aparte = ocupados ? ` ${ocupados} no se eliminaron porque Claude los está trabajando.` : "";
+    return n ? { ok: true, message: `${n} post(s) eliminados.${aparte}` } : { error: ocupados ? `No se eliminó nada: Claude está trabajando ${ocupados === 1 ? "ese post" : "esos posts"}. Espera a que termine.` : "No se eliminó nada: esos posts ya no existen." };
   } catch (e) {
     return fallo(e);
   }
@@ -590,7 +599,7 @@ export async function publicarAhora(slug: string, id: number): Promise<FormState
   const b = await marca(slug);
   const p = await getPost(id);
   if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
-  const r = await publicar(id, (await operador()));
+  const r = await publicar(id, await sesion());
   refresh();
   return r.ok ? { ok: true, message: "Publicado." } : { error: r.error };
 }
@@ -759,6 +768,8 @@ export async function aplicarPropuesta(slug: string, id: number, cual: string): 
     const p = await getPost(id);
     if (!p || p.brand_id !== b.id) return { error: "Post no encontrado." };
     if (p.estado !== "borrador" && p.estado !== "fallido") return { error: EDITABLE };
+    const enCurso = await ocupado(`post:${id}`);
+    if (enCurso) return { error: mensajeOcupado(enCurso) };
     const r = await aplicarPropuestas(b, id, cual === "todas" ? "todas" : [cual]);
     refresh();
     if (!r.aplicadas) return { error: "Esa propuesta ya no se puede aplicar. Revisa de nuevo para obtener propuestas al día." };
@@ -821,7 +832,7 @@ export async function proponerTopics(slug: string, _: FormState, fd: FormData): 
     if (!Number.isInteger(cuantos) || cuantos < 1 || cuantos > MAX_PROPUESTAS) return { error: `Escribe cuántos topics proponer, de 1 a ${MAX_PROPUESTAS}.` };
     const quien = await sesion();
     await lanzar({ brandId: b.id, usuarioId: (await sesion()).id, titulo: `Proponer ${cuantos} topic(s)`, clave: `proponer:${b.id}` }, async () => {
-      const r = await proponer(b, cuantos);
+      const r = await proponer(b, cuantos, quien);
       await auditar(quien, "topics_propuestos", `${b.slug}:${r.topics}`);
       if (!r.topics) throw new Error("Claude buscó pero no encontró temas nuevos con una fuente clara. Intenta de nuevo más tarde.");
       return {
@@ -899,6 +910,8 @@ export async function guardarCopyAd(slug: string, id: number, orden: number, _: 
   await sesion();
   try {
     await adDeMarca(slug, id);
+    const enCurso = await ocupado(`ad:${id}`);
+    if (enCurso) return { error: mensajeOcupado(enCurso) };
     const lineas = (k: string) => texto(fd, k).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
     const copy = CopyAd.parse({
       meta: { texto_principal: texto(fd, "meta_texto"), titular: texto(fd, "meta_titular"), descripcion: texto(fd, "meta_descripcion"), cta: texto(fd, "meta_cta") || "Más información" },

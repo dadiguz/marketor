@@ -1,8 +1,9 @@
-import { all, audit, get, run } from "./db";
+import { all, get, run } from "./db";
 import { hoy, iso } from "./fechas";
 import { conexionDe, publicarEnMeta, puedePublicar } from "./meta";
 import { getPost, type Post } from "./posts";
 import { REDES } from "./marca";
+import type { Autor } from "./sesion";
 
 /**
  * Publicación. Dos caminos: el botón "Publicar ahora" y el agendador, que cada minuto publica los posts
@@ -17,7 +18,13 @@ const enCurso = () => (g.__marketorPublicando ??= new Set<number>());
 /** Solo para pruebas: reemplaza la llamada real a la red. */
 export const usarPublicador = (p: Publicador | undefined) => (g.__marketorPublicador = p);
 
-export async function publicar(postId: number, quien: string): Promise<{ ok: true; enlace: string } | { ok: false; error: string }> {
+const auditar = (u: Autor, que: string, detalle: string) =>
+  run("INSERT INTO audit_log (quien, que, detalle, usuario_id) VALUES (?, ?, ?, ?)", u.nombre, que, detalle, u.id);
+
+/** El agendador publica a nombre de nadie. */
+export const AGENDADOR: Autor = { nombre: "Agendador automático", id: null };
+
+export async function publicar(postId: number, quien: Autor): Promise<{ ok: true; enlace: string } | { ok: false; error: string }> {
   const p = await getPost(postId);
   if (!p) return { ok: false, error: "Post no encontrado." };
   if (p.estado !== "aprobado") return { ok: false, error: "Solo se publican posts aprobados." };
@@ -32,15 +39,15 @@ export async function publicar(postId: number, quien: string): Promise<{ ok: tru
   try {
     const enlace = await (g.__marketorPublicador ?? publicarEnMeta)(b.slug, p);
     await run(
-      "UPDATE posts SET estado = 'publicado', publicado_en = datetime('now','localtime'), publicado_por = ?, enlace = ?, fecha = COALESCE(fecha, ?), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?",
-      quien, enlace || null, hoy(), p.id,
+      "UPDATE posts SET estado = 'publicado', publicado_en = datetime('now','localtime'), publicado_por = ?, publicado_por_id = ?, enlace = ?, fecha = COALESCE(fecha, ?), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?",
+      quien.nombre, quien.id, enlace || null, hoy(), p.id,
     );
-    await audit(quien, "post_publicado", `${p.id} en ${p.red}`);
+    await auditar(quien, "post_publicado", `${p.id} en ${p.red}`);
     return { ok: true, enlace };
   } catch (e) {
     const error = `No se pudo publicar en ${REDES[p.red]}: ${e instanceof Error ? e.message : String(e)}`;
     await run("UPDATE posts SET estado = 'fallido', error = ?, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", error, p.id);
-    await audit(quien, "publicacion_fallida", `${p.id}: ${error}`);
+    await auditar(quien, "publicacion_fallida", `${p.id}: ${error}`);
     return { ok: false, error };
   } finally {
     enCurso().delete(p.id);
@@ -78,7 +85,7 @@ const cerrarIntentosViejos = () =>
 
 export async function tick() {
   await cerrarIntentosViejos();
-  for (const p of await vencidos()) await publicar(p.id, "Agendador automático");
+  for (const p of await vencidos()) await publicar(p.id, AGENDADOR);
 }
 
 /** Al arrancar: cierra los intentos que quedaron a medias y enciende el reloj. */

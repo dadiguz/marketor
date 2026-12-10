@@ -34,6 +34,20 @@ export async function lanzar(o: { brandId: number; titulo: string; clave?: strin
   return id;
 }
 
+/** Trabajo que corre ahora sobre esto (clave "post:12", "ad:3"…), con quién lo pidió. Null si no hay. */
+export async function ocupado(clave: string): Promise<{ id: number; titulo: string; persona: string | null } | null> {
+  return (
+    (await get<{ id: number; titulo: string; persona: string | null }>(
+      "SELECT t.id, t.titulo, u.nombre AS persona FROM tareas t LEFT JOIN usuarios u ON u.id = t.usuario_id WHERE t.clave = ? AND t.estado = 'corriendo' ORDER BY t.id DESC LIMIT 1",
+      clave,
+    )) ?? null
+  );
+}
+
+/** "Claude lo está trabajando (Revisar calidad…, lo pidió Ana). Espera a que termine." */
+export const mensajeOcupado = (o: { titulo: string; persona: string | null }) =>
+  `Claude lo está trabajando (${o.titulo}${o.persona ? `, lo pidió ${o.persona}` : ""}). Espera a que termine.`;
+
 /** Lo que debe verse en el aviso flotante: lo que corre y lo terminado que nadie ha cerrado. */
 export const tareasVisibles = async () =>
   await all<Tarea>(

@@ -3,6 +3,7 @@ import net from "node:net";
 import { all, get, json, run } from "./db";
 import { getSecret } from "./secrets";
 import { sinHtml } from "./text";
+import type { Autor } from "./sesion";
 
 /**
  * Fuentes de topics. Cada tipo es una función que devuelve entradas; ninguna cuenta va fija en el código.
@@ -233,7 +234,7 @@ export async function rssDe(sitio: string): Promise<string | null> {
 }
 
 /** Lee las fuentes activas de una marca (o solo una) y agrega como topics las entradas nuevas. */
-export async function leerFuentes(brandId: number, soloId?: number): Promise<{ nuevos: number; errores: string[] }> {
+export async function leerFuentes(brandId: number, soloId?: number, quien?: Autor): Promise<{ nuevos: number; errores: string[] }> {
   const fuentes = (await all<Fuente>("SELECT id, nombre, tipo, url, datos_json FROM sources WHERE brand_id = ? AND activa = 1 ORDER BY id",brandId)).filter((f) => !soloId || f.id === soloId);
   let nuevos = 0;
   const errores: string[] = [];
@@ -243,7 +244,7 @@ export async function leerFuentes(brandId: number, soloId?: number): Promise<{ n
       if (!lector) throw new Error("Tipo de fuente no reconocido.");
       for (const e of (await lector(f)).slice(0, POR_LECTURA)) {
         if (await get("SELECT 1 FROM topics WHERE brand_id = ? AND guid = ?", brandId, e.guid)) continue;
-        await run("INSERT INTO topics (brand_id, titulo, notas, tipo, source_id, url, guid, creado_por) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, ?)", brandId, e.titulo.slice(0, 200), e.resumen, f.id, e.url, e.guid, f.nombre);
+        await run("INSERT INTO topics (brand_id, titulo, notas, tipo, source_id, url, guid, creado_por, creado_por_id) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, ?, ?)", brandId, e.titulo.slice(0, 200), e.resumen, f.id, e.url, e.guid, f.nombre, quien?.id ?? null);
         nuevos++;
       }
       await run("UPDATE sources SET ultima_lectura = datetime('now'), ultimo_error = NULL WHERE id = ?", f.id);

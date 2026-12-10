@@ -39,7 +39,7 @@ const sitio = (u: string) => {
   }
 };
 
-export async function proponerTopics(b: Brand, cuantos = 3): Promise<{ topics: number; fuentesNuevas: string[]; busquedas: number; cruzados: number }> {
+export async function proponerTopics(b: Brand, cuantos = 3, quien?: Autor): Promise<{ topics: number; fuentesNuevas: string[]; busquedas: number; cruzados: number }> {
   const n = Math.max(1, Math.min(MAX_PROPUESTAS, Math.round(cuantos) || 3));
   const doc = await leerDoc(b);
   const guardadas = await recientes(b.id);
@@ -110,7 +110,7 @@ export async function proponerTopics(b: Brand, cuantos = 3): Promise<{ topics: n
       t.en_fuentes_guardadas ? "También aparece en tus fuentes guardadas." : "",
       `Fuentes: ${urls.map((u) => `${sitio(u)} (${u})`).join("; ")}`,
     ].filter(Boolean).join("\n");
-    await run("INSERT INTO topics (brand_id, titulo, notas, tipo, pillar_id, url, guid, creado_por) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, 'Propuesto por Claude')", b.id, t.titulo.trim().slice(0, 200), notas.slice(0, 2000), pilar, urls[0], guid);
+    await run("INSERT INTO topics (brand_id, titulo, notas, tipo, pillar_id, url, guid, creado_por, creado_por_id) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, 'Propuesto por Claude', ?)", b.id, t.titulo.trim().slice(0, 200), notas.slice(0, 2000), pilar, urls[0], guid, quien?.id ?? null);
     creados++;
     if (t.en_fuentes_guardadas) cruzados++;
     usadas.push(...urls);
@@ -146,7 +146,7 @@ export async function proponerPosts(b: Brand, plan: Plan[], quien: Autor, propue
   let topicsNuevos = 0;
   if ((topics).length < plan.length) {
     try {
-      topicsNuevos = (await proponerTopics(b, Math.min(MAX_PROPUESTAS, plan.length - (topics).length))).topics;
+      topicsNuevos = (await proponerTopics(b, Math.min(MAX_PROPUESTAS, plan.length - (topics).length), quien)).topics;
     } catch (e) {
       // Sin topics no hay nada que generar; con algunos, se sigue con los que hay.
       if (!topics.length) throw e;
