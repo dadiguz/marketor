@@ -145,7 +145,7 @@ export function Sidebar({ brands, usuario, salir }: { brands: SidebarBrand[]; us
             <ChevronDown size={14} strokeWidth={1.8} className="text-ink-3" aria-hidden />
           </button>
           {picker && (
-            <div className="absolute inset-x-0 top-full z-50 mt-1 rounded-xl border border-line bg-surface p-1 shadow-lg">
+            <div data-tutorial-extra className="absolute inset-x-0 top-full z-50 mt-1 rounded-xl border border-line bg-surface p-1 shadow-lg">
               {brands.map((b) => (
                 <Link key={b.slug} href={conDe(`/marcas/${b.slug}`)} onClick={() => { setPicker(false); cerrar(); }} className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-[#f3f1ea] ${b.slug === actual?.slug ? "font-medium" : ""}`}>
                   <span className="flex-1 truncate">{b.nombre}</span>
@@ -221,7 +221,7 @@ export function Sidebar({ brands, usuario, salir }: { brands: SidebarBrand[]; us
         {actual && <span className="truncate text-sm text-ink-2">· {actual.nombre}</span>}
       </div>
       {open && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menú">
+        <div className="fixed inset-0 z-[55] lg:hidden" role="dialog" aria-modal="true" aria-label="Menú">
           <button type="button" className="absolute inset-0 bg-black/20" aria-label="Cerrar menú" onClick={cerrar} />
           <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-line bg-[#f5f3ec] shadow-lg">{contenido}</aside>
         </div>

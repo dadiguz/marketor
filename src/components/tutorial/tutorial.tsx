@@ -37,6 +37,26 @@ const esFijo = (el: HTMLElement) => {
   return false;
 };
 
+/**
+ * Hasta dónde resaltar algo muy alto (Identidad, Redes, el formulario de anuncios): el encabezado y los
+ * primeros campos, bajando por los hijos hasta `limite` px desde `top`. Así la nota cabe al lado o debajo.
+ */
+function corte(el: Element, top: number, limite: number): number {
+  let fondo = top;
+  for (const hijo of el.children) {
+    const r = hijo.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    if (r.bottom - top <= limite) {
+      fondo = Math.max(fondo, r.bottom);
+      continue;
+    }
+    // Este hijo pasa del límite: si todavía no hay casi nada, se baja a sus hijos para tomar un trozo.
+    if (fondo - top < limite / 2 && hijo.children.length) fondo = Math.max(fondo, corte(hijo, top, limite));
+    break;
+  }
+  return fondo > top ? fondo : top + limite;
+}
+
 const mismaCaja = (a: Caja | null, b: Caja | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
 
 /** Dónde va la nota: junto al resaltado sin taparlo (derecha, izquierda, abajo, arriba) o en una esquina. */
@@ -247,10 +267,22 @@ export function Tutorial({ brands, persona }: { brands: { slug: string; nombre: 
           if (fuera) window.scrollTo({ top: window.scrollY + r0.top - (vw < ESTRECHO ? tope : Math.max(tope, (vh - Math.min(r0.height, vh)) / 2)), behavior: "smooth" });
         }
         const r = el.getBoundingClientRect();
+        let { left, top, right, bottom } = r;
+        // Muy alto: solo su parte de arriba (encabezado y primeros campos).
+        if (r.height > vh * 0.5) bottom = Math.min(bottom, corte(el, top, Math.max(180, vh * 0.32)));
+        // Lo que abre (la lista del selector de marca) cuenta como parte de lo resaltado.
+        for (const extra of el.querySelectorAll("[data-tutorial-extra]")) {
+          const e = extra.getBoundingClientRect();
+          if (e.width === 0 || e.height === 0) continue;
+          left = Math.min(left, e.left);
+          top = Math.min(top, e.top);
+          right = Math.max(right, e.right);
+          bottom = Math.max(bottom, e.bottom);
+        }
         const pad = 6;
-        const x = Math.max(2, r.left - pad);
-        const y = Math.max(2, r.top - pad);
-        c = { x: Math.round(x), y: Math.round(y), w: Math.round(Math.min(vw - 2, r.right + pad) - x), h: Math.round(Math.min(vh - 2, r.bottom + pad) - y) };
+        const x = Math.max(2, left - pad);
+        const y = Math.max(2, top - pad);
+        c = { x: Math.round(x), y: Math.round(y), w: Math.round(Math.min(vw - 2, right + pad) - x), h: Math.round(Math.min(vh - 2, bottom + pad) - y) };
         if (c.h <= 0 || c.w <= 0) c = null;
       }
       setCaja((a) => (mismaCaja(a, c) ? a : c));
@@ -323,6 +355,7 @@ export function Tutorial({ brands, persona }: { brands: { slug: string; nombre: 
       ) : caja && enPantalla ? (
         <div
           aria-hidden
+          data-tutorial-resalte={clave}
           className="pointer-events-none fixed z-[60] rounded-xl ring-2 ring-accent ring-offset-2 ring-offset-transparent transition-[left,top,width,height] duration-300 ease-out motion-reduce:transition-none"
           style={{ left: caja.x, top: caja.y, width: caja.w, height: caja.h, boxShadow: "0 0 0 9999px rgba(31,30,29,.34)" }}
         />
