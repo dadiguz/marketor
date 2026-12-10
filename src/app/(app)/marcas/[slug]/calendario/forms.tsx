@@ -8,7 +8,7 @@ import { Info } from "@/components/info";
 export function SemanaForm({ slug, semanas }: { slug: string; semanas: { lunes: string; label: string; faltan: number }[] }) {
   const primera = semanas.find((s) => s.faltan > 0)?.lunes ?? semanas[0]?.lunes;
   return (
-    <StatefulForm action={proponerSemana.bind(null, slug)} className="card mb-6 space-y-3 p-4">
+    <StatefulForm action={proponerSemana.bind(null, slug)} className="card mb-6 space-y-3 p-4" tutorial="proponer-semana">
       {(state, pending) => (
         <>
           <p className="flex items-center gap-1.5 text-sm font-medium">Proponer semana con Claude <Info>Arma un post por cada día de publicación que esté vacío, con tus topics sin usar o con temas nuevos. Primero la ves como propuesta; nada entra al calendario hasta que la aceptes.</Info></p>

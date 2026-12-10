@@ -19,7 +19,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/referencias">) {
       {leyendo && <AutoRefresh seconds={4} />}
       <PageTitle info="Capturas de posts que te gustan. Claude las usa como guía de estilo; nunca se republican.">Referencias</PageTitle>
 
-      <Section title="Subir screenshots">
+      <Section title="Subir screenshots" tutorial="subir-referencias">
         <Subir url={`/api/marcas/${b.slug}/archivos`} campos={{ carpeta: "referencias" }} accept="image/png,image/jpeg,image/webp,image/gif" label="Elegir imágenes" ayuda="Arrastra aquí los screenshots o elígelos con el botón. PNG, JPG o WebP." />
       </Section>
 

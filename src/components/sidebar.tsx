@@ -7,7 +7,8 @@ import type { SidebarBrand } from "@/lib/queries";
 import { AppLogo } from "./logo";
 import { Avatar } from "./persona";
 import { FILTRO_PERSONAS } from "./guardado";
-import { CalendarDays, Check, Link2, LogOut, Megaphone, ChevronDown, House, Images, Lightbulb, ListChecks, Menu, Palette, Plus, Settings, SquarePen } from "lucide-react";
+import { abrirTutorial } from "./tutorial/eventos";
+import { CalendarDays, Check, Link2, LogOut, Megaphone, ChevronDown, GraduationCap, House, Images, Lightbulb, ListChecks, Menu, Palette, Plus, Settings, SquarePen } from "lucide-react";
 
 const ic = { size: 18, strokeWidth: 1.6, "aria-hidden": true } as const;
 
@@ -176,6 +177,20 @@ export function Sidebar({ brands, usuario, salir }: { brands: SidebarBrand[]; us
         <Item href={conDe("/")} icon={<House {...ic} />} label="Todas las marcas" active={is("/")} onNavigate={cerrar} />
         <Item href="/cuentas" icon={<Link2 {...ic} />} label="Cuentas" active={starts("/cuentas")} onNavigate={cerrar} />
         <Item href="/ajustes" icon={<Settings {...ic} />} label="Ajustes" active={starts("/ajustes")} onNavigate={cerrar} />
+        {usuario?.tipo !== "bot" && (
+          <button
+            type="button"
+            data-tutorial="menu-tutorial"
+            onClick={() => {
+              cerrar();
+              abrirTutorial();
+            }}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-ink-2 hover:bg-[#efede5] hover:text-ink"
+          >
+            <span className="text-ink-3"><GraduationCap {...ic} /></span>
+            <span className="flex-1 truncate">Tutorial</span>
+          </button>
+        )}
       </nav>
 
       {usuario && (
@@ -199,7 +214,7 @@ export function Sidebar({ brands, usuario, salir }: { brands: SidebarBrand[]; us
     <>
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 border-r border-line bg-[#f5f3ec] lg:block">{contenido}</aside>
       <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur lg:hidden">
-        <button type="button" className="btn btn-quiet btn-icon" aria-label="Abrir menú" onClick={() => setOpen(true)}>
+        <button type="button" className="btn btn-quiet btn-icon" aria-label="Abrir menú" data-tutorial="abrir-menu" onClick={() => setOpen(true)}>
           <Menu {...ic} />
         </button>
         <Link href="/" className="flex items-center gap-2 font-serif text-xl tracking-tight"><AppLogo size={22} />Marketor</Link>

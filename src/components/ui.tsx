@@ -14,9 +14,9 @@ export function PageTitle({ children, sub, info }: { children: ReactNode; sub?: 
   );
 }
 
-export function Section({ title, children, aside, id, info }: { title: ReactNode; children: ReactNode; aside?: ReactNode; id?: string; info?: ReactNode }) {
+export function Section({ title, children, aside, id, info, tutorial }: { title: ReactNode; children: ReactNode; aside?: ReactNode; id?: string; info?: ReactNode; tutorial?: string }) {
   return (
-    <section id={id} className="mb-10 scroll-mt-6">
+    <section id={id} className="mb-10 scroll-mt-6" data-tutorial={tutorial}>
       <div className="mb-3 flex items-baseline justify-between gap-4">
         <h2 className="flex items-center gap-1.5 text-sm font-medium uppercase tracking-wider text-ink-2">
           {title}

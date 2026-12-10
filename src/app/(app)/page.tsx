@@ -57,7 +57,7 @@ async function HomeContent({ searchParams }: { searchParams: Promise<Record<stri
         </div>
       )}
       <div id="nueva" className="mt-12 scroll-mt-6">
-        <Section title="Nueva marca">
+        <Section title="Nueva marca" tutorial="nueva-marca">
           <NuevaMarcaForm cuentas={cuentas.map((c) => ({ id: c.id, nombre: c.nombre, ig: c.ig_usuario }))} />
         </Section>
         <Section title="Importar una marca" info={<>Acepta el paquete .zip que exporta Marketor (marca.md, logos, fotos, tipografías y referencias) o solo el archivo marca.md. Importar de nuevo actualiza la marca y conserva sus posts.</>}>

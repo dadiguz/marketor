@@ -46,11 +46,11 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
     <>
       <PageTitle info="Los temas de los que se va a publicar. Agrégalos a mano, pide a Claude que los proponga o léelos de tus fuentes.">Topics</PageTitle>
 
-      <Section title="Agregar un topic">
+      <Section title="Agregar un topic" tutorial="topic-nuevo">
         <NuevoTopic slug={b.slug} tipos={Object.entries(TIPOS)} pilares={pilares} />
       </Section>
 
-      <Section title="Topics nuevos">
+      <Section title="Topics nuevos" tutorial="proponer-topics">
         <ProponerForm slug={b.slug} max={MAX_PROPUESTAS} />
       </Section>
 
@@ -60,7 +60,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/topics">) {
         ) : (
           <div className="space-y-3">
             {nuevos.map((t) => (
-              <div key={t.id} className="card space-y-3 p-4">
+              <div key={t.id} className="card space-y-3 p-4" data-tutorial="topic" data-topic={t.id}>
                 <div className="flex items-start justify-between gap-4">
                   {fila(t)}
                   <ActionButton action={estadoTopic.bind(null, b.slug, t.id, "descartado")} className="btn btn-sm btn-quiet">Descartar</ActionButton>

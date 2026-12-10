@@ -60,7 +60,7 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
               <label className="label" htmlFor="copy">Texto del post <span className="ml-auto text-xs text-ink-3">{copy.length} caracteres</span></label>
               <textarea id="copy" name="copy" className="textarea" rows={12} value={copy} onChange={(e) => setCopy(e.target.value)} />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2" data-tutorial="post-fecha">
               <div>
                 <label className="label" htmlFor="fecha">Fecha de publicación</label>
                 <input id="fecha" name="fecha" type="date" className="input" defaultValue={post.fecha ?? ""} />

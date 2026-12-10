@@ -25,7 +25,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
     <>
       {ads.some((a) => a.estado === "generando") && <AutoRefresh seconds={5} />}
       <PageTitle info="Assets para campañas de pago: imágenes en los tamaños de Meta, LinkedIn y Google Display, con sus textos. La campaña se arma en cada plataforma con el paquete que descargas aquí.">Anuncios</PageTitle>
-      <Section title="Nuevo anuncio">
+      <Section title="Nuevo anuncio" tutorial="nuevo-anuncio">
         <NuevoAd slug={b.slug} objetivos={Object.entries(OBJETIVOS)} plataformas={Object.entries(PLATAFORMAS)} />
       </Section>
       <Section title={`Anuncios (${ads.length})`} aside={<PersonaFilter equipo={miembros} yo={yo?.id ?? null} activo={de} ruta={`/marcas/${b.slug}/ads`} />}>

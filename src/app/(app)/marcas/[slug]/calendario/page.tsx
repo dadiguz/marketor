@@ -61,7 +61,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
         <PersonaFilter equipo={miembros} yo={yo?.id ?? null} activo={de} ruta={`${base}/calendario`} query={typeof sp.mes === "string" && sp.mes === mes ? { mes } : {}} />
       </div>
       {abierta ? (
-        <div className="card mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="card mb-6 flex flex-wrap items-center justify-between gap-3 p-4" data-tutorial="proponer-semana">
           <p className="text-sm">Hay una propuesta abierta para la semana del {fechaLarga(abierta.semana).toLowerCase()}. Revísala y acéptala para que entre al calendario.</p>
           <Link href={`${base}/calendario/propuesta`} className="btn btn-primary">Ver propuesta</Link>
         </div>
@@ -91,7 +91,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
                       const e = estadoDe(p);
                       const c = RED_COLOR[p.red] ?? RED_COLOR.x;
                       return (
-                        <Link key={p.id} href={`${base}/posts/${p.id}`} title={p.responsable_nombre ? `Lo lleva ${p.responsable_nombre}` : undefined} className="block rounded-md px-1.5 py-1 text-[11px] leading-snug hover:brightness-95" style={{ background: c.bg, color: c.fg }}>
+                        <Link key={p.id} data-post={p.id} href={`${base}/posts/${p.id}`} title={p.responsable_nombre ? `Lo lleva ${p.responsable_nombre}` : undefined} className="block rounded-md px-1.5 py-1 text-[11px] leading-snug hover:brightness-95" style={{ background: c.bg, color: c.fg }}>
                           <span className="font-medium">{REDES[p.red]} {p.hora ?? ""}</span>
                           <span className="block truncate">{p.titulo || "Sin título"}</span>
                           <span className="flex items-center gap-1">

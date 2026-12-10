@@ -58,7 +58,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             <span>{IDIOMAS[p.idioma]}</span>
             <span>· {p.fecha ? `${fechaLarga(p.fecha)}${p.hora ? `, ${p.hora}` : ""}` : "sin fecha"}</span>
           </div>
-          <div className="mt-3">
+          <div className="mt-3" data-tutorial="post-responsable-ajuste">
             <ResponsableSelect equipo={miembros} asignado={p.asignado_id} heredado={responsable} action={asignarPostDe.bind(null, b.slug, p.id)} />
           </div>
         </div>
@@ -96,7 +96,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
       {p.error && <p className="mb-6 rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad">{p.error}</p>}
 
       {!generando && p.imagenes > 0 && (
-        <section className="card mb-8 p-5" aria-label="Revisión de calidad">
+        <section className="card mb-8 p-5" aria-label="Revisión de calidad" data-tutorial="revision-calidad">
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="mr-auto text-sm font-medium uppercase tracking-wider text-ink-2">Revisión de calidad</h2>
             {rev && !rev.error && <Badge tone={rev.calificacion >= 8 ? "ok" : rev.calificacion >= 6 ? "warn" : "bad"}>Calificación {rev.calificacion} de 10</Badge>}
@@ -126,7 +126,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
                 </details>
               )}
               {propuestas.length > 0 && (
-                <div className="mt-5 border-t border-line pt-4">
+                <div className="mt-5 border-t border-line pt-4" data-tutorial="propuestas">
                   <div className="flex flex-wrap items-center gap-3">
                     <h3 className="mr-auto text-sm font-medium">Cambios que propone Claude ({pendientes.length} pendiente{pendientes.length === 1 ? "" : "s"})</h3>
                     {editable && pendientes.length > 1 && (
@@ -187,7 +187,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
       )}
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-        <div className="lg:sticky lg:top-6 lg:self-start">
+        <div className="lg:sticky lg:top-6 lg:self-start" data-tutorial="vista-previa">
           <h2 className="mb-3 text-sm font-medium uppercase tracking-wider text-ink-2">Vista previa {p.imagenes > 1 ? `(${p.imagenes} láminas)` : ""}</h2>
           {p.imagenes === 0 ? (
             <p className="rounded-xl border border-dashed border-line-strong px-5 py-10 text-center text-sm text-ink-2">{generando ? "La imagen aparece al terminar." : "Sin imagen todavía. Guarda los cambios para generarla."}</p>
@@ -239,10 +239,10 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             fotos={archivosDe(b.slug, "fotos")}
             bloqueado={generando || !!enCurso}
           />
-          <div className="mt-10 flex flex-wrap gap-2 border-t border-line pt-5">
+          <div className="mt-10 flex flex-wrap gap-2 border-t border-line pt-5" data-tutorial="post-herramientas">
             <CopyButton text={p.copy} label="Copiar texto" />
             {editable && !generando && p.copy.trim() && (
-              <ActionButton action={meterGol.bind(null, b.slug, p.id, !p.gol)} className="btn" pendingLabel="Enviando…" confirm={p.gol ? `¿Quitar del texto la mención a ${b.nombre}?` : `¿Reescribir el texto para que cierre con “En ${b.nombre}…”? Solo cambia el texto del post, no las láminas.`}>
+              <ActionButton tutorial="meter-gol" action={meterGol.bind(null, b.slug, p.id, !p.gol)} className="btn" pendingLabel="Enviando…" confirm={p.gol ? `¿Quitar del texto la mención a ${b.nombre}?` : `¿Reescribir el texto para que cierre con “En ${b.nombre}…”? Solo cambia el texto del post, no las láminas.`}>
                 {p.gol ? "Quitar el gol" : `Meter gol (mencionar a ${b.nombre})`}
               </ActionButton>
             )}

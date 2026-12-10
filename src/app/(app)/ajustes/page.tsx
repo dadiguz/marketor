@@ -51,6 +51,7 @@ async function AjustesContent() {
 
       <Section
         title="API key de Claude"
+        tutorial="api-key"
         info="Lo único obligatorio. Se guarda cifrada en la base, o se toma de la variable ANTHROPIC_API_KEY del servidor."
         aside={key ? <Badge tone="ok">{enEntorno ? "Del servidor" : "Conectada"}</Badge> : <Badge tone="warn">Sin conectar</Badge>}
       >
@@ -64,6 +65,8 @@ async function AjustesContent() {
 
       <Section
         title="Agentes"
+        id="agentes"
+        tutorial="agentes"
         info="Cada agente usa la API (/api/v1) con su propia llave. Lo que hace queda a su nombre. Conectar cuentas de Meta, las llaves de servicios y exportar o importar todo siguen siendo solo de esta pantalla."
         aside={<a href="/api/v1/openapi.json" target="_blank" rel="noreferrer" className="text-xs text-ink-2 underline underline-offset-4 hover:text-ink">Descripción de la API</a>}
       >

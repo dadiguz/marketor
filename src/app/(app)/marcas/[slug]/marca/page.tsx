@@ -48,6 +48,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
 
       <Section
         title="Responsable de la marca"
+        tutorial="marca-responsable-ajuste"
         info="Quien lleva la marca tiene sus posts, anuncios y semanas que no están asignados a otra persona. Lo que crea un agente cae aquí."
       >
         <ResponsableSelect
@@ -60,11 +61,11 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
         />
       </Section>
 
-      <Section title="Identidad">
+      <Section title="Identidad" tutorial="marca-identidad">
         <IdentidadForm slug={b.slug} doc={doc} />
       </Section>
 
-      <Section title="Logos">
+      <Section title="Logos" tutorial="marca-logos">
         <div className="grid gap-4 sm:grid-cols-3">
           {LOGOS.map(([base, label, fondo]) => {
             const f = logos.find((x) => x.replace(/\.[a-z0-9]+$/i, "") === base);
@@ -122,7 +123,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
         <Subir url={subir} campos={{ carpeta: "fuentes" }} accept=".woff,.woff2,.ttf,.otf" label="Subir tipografías" compacto />
       </Fold>
 
-      <Section title="Redes" info={<>El idioma y los días de cada red. Los posts nuevos se agendan en el siguiente día libre de su red.</>}>
+      <Section title="Redes" tutorial="marca-redes" info={<>El idioma y los días de cada red. Los posts nuevos se agendan en el siguiente día libre de su red.</>}>
         <RedesForm slug={b.slug} redes={(doc).redes} nombres={REDES} idiomas={Object.entries(IDIOMAS)} />
       </Section>
 

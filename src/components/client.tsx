@@ -13,8 +13,10 @@ export function ActionButton({
   className = "btn",
   confirm,
   pendingLabel = "…",
+  tutorial,
 }: {
   action: () => Promise<FormState | void>;
+  tutorial?: string;
   children: ReactNode;
   className?: string;
   confirm?: string;
@@ -22,7 +24,7 @@ export function ActionButton({
 }) {
   const [pending, start] = useTransition();
   return (
-    <span className="inline-flex flex-col items-start gap-1">
+    <span className="inline-flex flex-col items-start gap-1" data-tutorial={tutorial}>
       <button
         type="button"
         className={className}
@@ -49,10 +51,13 @@ export function StatefulForm({
   action,
   children,
   className,
+  tutorial,
 }: {
   action: (s: FormState, fd: FormData) => Promise<FormState>;
   children: (state: FormState, pending: boolean) => ReactNode;
   className?: string;
+  /** Punto de anclaje del tutorial guiado. */
+  tutorial?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   // Si la acción dejó un trabajo en segundo plano, el aviso flotante lo muestra de inmediato.
@@ -60,7 +65,7 @@ export function StatefulForm({
     if (state) avisarTarea();
   }, [state]);
   return (
-    <form action={formAction} className={className}>
+    <form action={formAction} className={className} data-tutorial={tutorial}>
       {children(state, pending)}
     </form>
   );
@@ -182,7 +187,7 @@ export function Corregir({ action, n }: { action: (s: FormState, fd: FormData) =
     if (state) avisarTarea();
   }, [state]);
   return (
-    <form action={formAction} className="mt-2 space-y-2">
+    <form action={formAction} className="mt-2 space-y-2" data-tutorial="corregir-lamina">
       <label className="block text-xs font-medium text-ink-2" htmlFor={`comentario-${n}`}>¿Qué le cambiarías a la lámina {n}?</label>
       <div className="flex flex-wrap items-start gap-2">
         <textarea
@@ -212,7 +217,7 @@ export function Visor({ imagenes, corregir }: { imagenes: string[]; corregir?: (
   const i = Math.min(elegida, imagenes.length - 1);
   const varias = imagenes.length > 1;
   return (
-    <div>
+    <div data-tutorial="visor">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={imagenes[i]} alt={`Lámina ${i + 1} del post`} className="mx-auto block max-h-[62vh] w-auto max-w-full rounded-xl border border-line" />
       {varias && (

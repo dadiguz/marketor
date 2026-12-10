@@ -87,14 +87,14 @@ export function Tareas() {
 
   if (!abierto)
     return (
-      <button type="button" onClick={() => cambiar(true)} className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm shadow-[0_10px_30px_rgba(0,0,0,.12)]">
+      <button type="button" data-tutorial="trabajos" onClick={() => cambiar(true)} className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm shadow-[0_10px_30px_rgba(0,0,0,.12)]">
         {activas > 0 ? <span className="h-2 w-2 animate-pulse rounded-full bg-accent" aria-hidden /> : <Check size={14} className="text-ok" aria-hidden />}
         {titulo}
       </button>
     );
 
   return (
-    <aside className="fixed bottom-4 right-4 z-50 flex max-h-[min(32rem,calc(100vh-2rem))] w-[min(22rem,calc(100vw-2rem))] flex-col rounded-2xl border border-line bg-surface shadow-[0_10px_30px_rgba(0,0,0,.12)]" aria-label="Trabajos en segundo plano" role="status" aria-live="polite">
+    <aside data-tutorial="trabajos" className="fixed bottom-4 right-4 z-50 flex max-h-[min(32rem,calc(100vh-2rem))] w-[min(22rem,calc(100vw-2rem))] flex-col rounded-2xl border border-line bg-surface shadow-[0_10px_30px_rgba(0,0,0,.12)]" aria-label="Trabajos en segundo plano" role="status" aria-live="polite">
       <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
         <h2 className="flex items-center gap-2 text-sm font-medium">
           {activas > 0 && <span className="h-2 w-2 animate-pulse rounded-full bg-accent" aria-hidden />}
