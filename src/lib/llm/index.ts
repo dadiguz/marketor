@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { getSecret } from "../secrets";
 import { readSettings } from "../profile";
 import { run } from "../db";
+import { usuarioEnCurso } from "../quien";
 
 /** Claude con la API key del usuario. Los niveles son abstractos; Ajustes los mapea a modelos concretos. */
 export type Tier = "alto" | "medio" | "bajo";
@@ -96,8 +97,8 @@ export async function buscarEnWeb(opts: { tier: Tier; system: string; prompt: st
   }
   const [pin, pout] = PRICES[model] ?? [0, 0];
   await run(
-    "INSERT INTO usage_log (paso, modelo, tokens_entrada, tokens_salida, costo_usd, duracion_ms) VALUES (?, ?, ?, ?, ?, ?)",
-    opts.paso, model, entrada, salida, (entrada * pin + salida * pout) / 1e6 + busquedas * USD_POR_BUSQUEDA, Date.now() - t0,
+    "INSERT INTO usage_log (paso, modelo, tokens_entrada, tokens_salida, costo_usd, duracion_ms, usuario_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    opts.paso, model, entrada, salida, (entrada * pin + salida * pout) / 1e6 + busquedas * USD_POR_BUSQUEDA, Date.now() - t0, usuarioEnCurso(),
   );
   return { texto, paginas: [...paginas.values()], busquedas };
 }
@@ -128,13 +129,14 @@ export async function extract<S extends z.ZodType>(opts: {
   });
   const [pin, pout] = PRICES[model] ?? [0, 0];
   await run(
-    "INSERT INTO usage_log (paso, modelo, tokens_entrada, tokens_salida, costo_usd, duracion_ms) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT INTO usage_log (paso, modelo, tokens_entrada, tokens_salida, costo_usd, duracion_ms, usuario_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
     opts.paso,
     model,
     res.usage.input_tokens,
     res.usage.output_tokens,
     (res.usage.input_tokens * pin + res.usage.output_tokens * pout) / 1e6,
     Date.now() - t0,
+    usuarioEnCurso(),
   );
   if (res.stop_reason === "refusal") throw new Error("Claude no quiso completar esto.");
   if (res.parsed_output == null) throw new Error("La respuesta de Claude no cumplió el formato esperado.");

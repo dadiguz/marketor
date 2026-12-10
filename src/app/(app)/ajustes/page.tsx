@@ -8,6 +8,8 @@ import { PageTitle, Section, Badge, Fold, Esqueleto } from "@/components/ui";
 import { Info } from "@/components/info";
 import { Avatar } from "@/components/persona";
 import { PexelsForm, ApiKeyForm, BlobForm, DatosButtons, SourceTokenForm } from "./forms";
+import { Agentes } from "./agentes";
+import { listarLlaves } from "@/lib/llaves";
 
 const ACCION: Record<string, string> = {
   post_aprobado: "aprobó un post", post_publicado: "publicó un post", post_borrador: "regresó un post a borrador", post_editado: "editó un post",
@@ -15,11 +17,12 @@ const ACCION: Record<string, string> = {
   semana_descartada: "descartó una semana", topics_propuestos: "pidió topics", marca_creada: "creó una marca", marca_importada: "importó una marca",
   marca_guardada: "editó una marca", cuenta_conectada: "conectó una cuenta", cuenta_asignada: "cambió la cuenta de una marca",
   propuesta_aplicada: "aplicó un cambio", lamina_corregida: "corrigió una lámina", posts_eliminados: "eliminó posts", post_eliminado: "eliminó un post",
+  llave_creada: "creó una llave de agente", llave_revocada: "revocó una llave de agente",
 };
 
 async function AjustesContent() {
   await io();
-  const [settings, key, blob, pexels, dailydev, xBearer, uso, actividad] = await Promise.all([
+  const [settings, key, blob, pexels, dailydev, xBearer, uso, actividad, llaves] = await Promise.all([
     readSettings(),
     getSecret("anthropic_api_key"),
     getSecret("vercel_blob").then(Boolean),
@@ -30,7 +33,9 @@ async function AjustesContent() {
     all<{ id: number; quien: string; que: string; detalle: string; fecha: string; foto: string | null; tipo: string | null }>(
       "SELECT a.id, COALESCE(u.nombre, a.quien) AS quien, a.que, a.detalle, datetime(a.fecha, 'localtime') AS fecha, u.foto, u.tipo FROM audit_log a LEFT JOIN usuarios u ON u.id = a.usuario_id ORDER BY a.id DESC LIMIT 15",
     ),
+    listarLlaves(),
   ]);
+  const aLocal = (f: string | null) => (f ? f.slice(0, 16) : null);
   const enEntorno = dondeSecreto("anthropic_api_key") === "entorno";
 
   return (
@@ -48,6 +53,25 @@ async function AjustesContent() {
 
       <Section title="Mis datos" info="“Exportar todo” baja un .zip con los datos, las marcas y las imágenes (nunca llaves ni tokens). “Importar todo” lo restaura; también acepta el .zip de la versión de escritorio." aside={<DatosButtons />}>
         <span />
+      </Section>
+
+      <Section
+        title="Agentes"
+        info="Cada agente usa la API (/api/v1) con su propia llave. Lo que hace queda a su nombre. Conectar cuentas de Meta, las llaves de servicios y exportar o importar todo siguen siendo solo de esta pantalla."
+        aside={<a href="/api/v1/openapi.json" target="_blank" rel="noreferrer" className="text-xs text-ink-2 underline underline-offset-4 hover:text-ink">Descripción de la API</a>}
+      >
+        <Agentes
+          llaves={llaves.map((k) => ({
+            id: k.id,
+            prefijo: k.prefijo,
+            permisos: k.permisos,
+            creada: aLocal(k.creado_en) ?? "",
+            ultimoUso: aLocal(k.ultimo_uso),
+            revocada: !!k.revocada_en,
+            agente: k.agente.nombre,
+            creador: k.creado_por,
+          }))}
+        />
       </Section>
 
       <h2 className="mb-1 mt-10 text-sm font-medium uppercase tracking-wider text-ink-2">Conexiones opcionales</h2>

@@ -10,7 +10,7 @@ import { leerZip } from "./zip";
  * Importa un .zip hecho con "Exportar todo": reemplaza los datos de la base y los archivos.
  * Acepta el formato nuevo (datos.json) y el de la versión de escritorio (marketor.db, SQLite):
  * así se pasa lo que había en la Mac al servidor. Antes guarda lo actual en <datos>/respaldos/.
- * No toca secretos ni ajustes (tabla kv) ni las cuentas de usuario.
+ * No toca secretos ni ajustes (tabla kv), las cuentas de usuario ni las llaves de agentes (api_keys).
  */
 // Orden de inserción: primero lo que otras tablas referencian.
 const ORDEN = ["usuarios", "brands", "brand_facts", "pillars", "networks", "sources", "topics", "refs", "cuentas", "brand_cuentas", "connections", "propuestas", "posts", "ads", "ad_variantes", "usage_log", "audit_log"];

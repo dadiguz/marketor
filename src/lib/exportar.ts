@@ -12,7 +12,8 @@ import { zip, type Entrada } from "./zip";
  * Nunca incluye secretos ni ajustes (tabla kv).
  */
 export const NO_EXPORTAR = new Set(["cache", "respaldos", "logs", "publico"]);
-const TABLAS_FUERA = new Set(["_migrations", "kv", "tareas"]);
+// Las llaves de agentes (api_keys) nunca salen ni se borran al importar.
+const TABLAS_FUERA = new Set(["_migrations", "kv", "tareas", "api_keys"]);
 
 function celda(v: unknown): string {
   if (v == null) return "";

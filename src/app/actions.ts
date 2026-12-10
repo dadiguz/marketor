@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
-import { all, audit, get, run, insert } from "@/lib/db";
+import { all, get, run, insert } from "@/lib/db";
 import { quien as sesion } from "@/lib/sesion";
 import { signIn, signOut } from "@/auth";
 import { AuthError } from "next-auth";
@@ -28,6 +28,7 @@ import { hayAlmacen, probarAlmacen } from "@/lib/almacen";
 import { ponerFotos, probarPexels } from "@/lib/stock";
 import { aplicarPropuestas, cambiarGol, corregirLamina, descartarPropuesta, revisar } from "@/lib/revision";
 import { publicar } from "@/lib/agenda";
+import { agentePorNombre, crearLlave, revocarLlave, type Permiso } from "@/lib/llaves";
 
 export type FormState = { ok?: boolean; error?: string; message?: string } | null;
 
@@ -96,7 +97,36 @@ export async function removeApiKey(): Promise<FormState> {
   refresh();
   return { ok: true, message: "Llave borrada de este equipo." };
 }
+/* ---------- Agentes (llaves de API) ---------- */
 
+/** Crea una llave para un agente. La llave completa vuelve una sola vez, en el estado del formulario. */
+export async function crearLlaveAgente(_: FormState, fd: FormData): Promise<FormState & { llave?: string } | null> {
+  const yo = await sesion();
+  if (yo.tipo !== "persona") return { error: "Solo una persona puede crear llaves." };
+  const nombre = texto(fd, "agente");
+  if (nombre.length < 2 || nombre.length > 40) return { error: "Ponle nombre al agente (de 2 a 40 caracteres)." };
+  const permisos: Permiso[] = ["leer"];
+  if (fd.get("escribir") === "on") permisos.push("escribir");
+  if (fd.get("publicar") === "on") permisos.push("publicar");
+  try {
+    const agente = await agentePorNombre(nombre);
+    const { llave } = await crearLlave(agente, nombre, permisos, yo.id);
+    await registrar("llave_creada", `${nombre} · ${llave.slice(0, 8)} · ${permisos.join(",")}`);
+    refresh();
+    return { ok: true, message: "Llave creada. Cópiala ahora: no se vuelve a mostrar.", llave };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function revocarLlaveAgente(id: number): Promise<FormState> {
+  const yo = await sesion();
+  if (yo.tipo !== "persona") return { error: "Solo una persona puede revocar llaves." };
+  if (!Number.isInteger(id) || !(await revocarLlave(id))) return { error: "Esa llave ya estaba revocada." };
+  await registrar("llave_revocada", String(id));
+  refresh();
+  return { ok: true, message: "Llave revocada. El agente ya no puede entrar con ella." };
+}
 
 /* ---------- Marca ---------- */
 

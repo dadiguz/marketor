@@ -4,6 +4,7 @@ import { all, get, json, run } from "./db";
 import { getSecret } from "./secrets";
 import { sinHtml } from "./text";
 import type { Autor } from "./sesion";
+import { usuarioEnCurso } from "./quien";
 
 /**
  * Fuentes de topics. Cada tipo es una función que devuelve entradas; ninguna cuenta va fija en el código.
@@ -244,7 +245,7 @@ export async function leerFuentes(brandId: number, soloId?: number, quien?: Auto
       if (!lector) throw new Error("Tipo de fuente no reconocido.");
       for (const e of (await lector(f)).slice(0, POR_LECTURA)) {
         if (await get("SELECT 1 FROM topics WHERE brand_id = ? AND guid = ?", brandId, e.guid)) continue;
-        await run("INSERT INTO topics (brand_id, titulo, notas, tipo, source_id, url, guid, creado_por, creado_por_id) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, ?, ?)", brandId, e.titulo.slice(0, 200), e.resumen, f.id, e.url, e.guid, f.nombre, quien?.id ?? null);
+        await run("INSERT INTO topics (brand_id, titulo, notas, tipo, source_id, url, guid, creado_por, creado_por_id) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, ?, ?)", brandId, e.titulo.slice(0, 200), e.resumen, f.id, e.url, e.guid, f.nombre, quien?.id ?? usuarioEnCurso());
         nuevos++;
       }
       await run("UPDATE sources SET ultima_lectura = datetime('now'), ultimo_error = NULL WHERE id = ?", f.id);

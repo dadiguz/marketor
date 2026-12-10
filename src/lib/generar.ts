@@ -8,6 +8,7 @@ import { CON_FOTO, DisenoSchema, grafoDe, MAX_LAMINAS } from "./plantillas";
 import { ponerFotos } from "./stock";
 import { revisar } from "./revision";
 import type { Autor } from "./sesion";
+import { comoUsuario } from "./quien";
 import { CRITERIOS, golDe, GUIA, GUIA_LAMINAS } from "./guias";
 import { renderizar, siguienteHueco } from "./posts";
 
@@ -126,7 +127,8 @@ export async function generarPosts(b: Brand, topicId: number, redes: Red[], quie
         "INSERT INTO posts (brand_id, topic_id, red, idioma, tipo, pillar_id, titulo, estado, fecha, hora, creado_por, propuesta_id, gol, creado_por_id) VALUES (?, ?, ?, ?, ?, ?, ?, 'generando', ?, ?, ?, ?, ?, ?)",
         b.id, t.id, red, idioma, t.tipo, t.pillar_id, t.titulo.slice(0, 80), hueco?.fecha ?? null, hueco?.hora ?? null, `Claude (pedido por ${quien.nombre})`, en?.propuestaId ?? null, gol ? 1 : 0, quien.id);
     ids.push(id);
-    void (async () => {
+    // A nombre de quien lo pidió: el consumo de Claude queda suyo aunque la generación siga sola.
+    void comoUsuario(quien.id, async () => {
       try {
         const r = await redactar(b, t, red, idioma, gol);
         const { diseno } = await ponerFotos(r.diseno, id);
@@ -143,7 +145,7 @@ export async function generarPosts(b: Brand, topicId: number, redes: Red[], quie
         // Si ningún post de este topic salió, el topic vuelve a quedar disponible.
         await run("UPDATE topics SET estado = 'nuevo' WHERE id = ? AND estado = 'usado' AND NOT EXISTS (SELECT 1 FROM posts WHERE topic_id = ? AND estado <> 'fallido')", t.id, t.id);
       }
-    })();
+    });
   }
   await run("UPDATE topics SET estado = 'usado' WHERE id = ?", t.id);
   return ids;

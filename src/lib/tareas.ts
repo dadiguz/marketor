@@ -1,4 +1,5 @@
-import { all, get, run, insert } from "./db";
+import { all, get, run, insert, json } from "./db";
+import { comoUsuario } from "./quien";
 import { errorLegible } from "./llm";
 
 /**
@@ -11,27 +12,66 @@ export class Ocupado extends Error {}
 
 /**
  * Empieza un trabajo. `clave` impide dos trabajos sobre lo mismo a la vez (por ejemplo, el mismo post).
- * La función devuelve el mensaje final y, si quiere, a dónde ir a ver el resultado.
+ * `recurso` dice qué toca ("post:12", "marca:3"…) para la API. La función devuelve el mensaje final, si quiere
+ * a dónde ir a ver el resultado, y si quiere un `resultado` (por ejemplo, los ids de los posts creados).
+ * Corre a nombre de quien lo pidió: el consumo de Claude y lo que se crea quedan suyos.
  */
-export async function lanzar(o: { brandId: number; titulo: string; clave?: string; usuarioId?: number | null }, fn: () => Promise<{ mensaje: string; enlace?: string }>): Promise<number> {
+export async function lanzar(
+  o: { brandId: number; titulo: string; clave?: string; usuarioId?: number | null; recurso?: string },
+  fn: () => Promise<{ mensaje: string; enlace?: string; resultado?: unknown }>,
+): Promise<number> {
   if (o.clave && await get("SELECT 1 FROM tareas WHERE clave = ? AND estado = 'corriendo'", o.clave)) throw new Ocupado("Ya hay un trabajo en curso sobre esto. Espera a que termine.");
   let id: number;
   try {
-    id = await insert("INSERT INTO tareas (brand_id, clave, titulo, usuario_id) VALUES (?, ?, ?, ?)", o.brandId, o.clave ?? "", o.titulo, o.usuarioId ?? null);
+    id = await insert("INSERT INTO tareas (brand_id, clave, titulo, usuario_id, recurso) VALUES (?, ?, ?, ?, ?)", o.brandId, o.clave ?? "", o.titulo, o.usuarioId ?? null, o.recurso ?? o.clave ?? "");
   } catch (e) {
     // Dos clics a la vez: el índice único de la base detiene el segundo.
     if ((e as { code?: string }).code === "23505") throw new Ocupado("Ya hay un trabajo en curso sobre esto. Espera a que termine.");
     throw e;
   }
-  void (async () => {
+  void comoUsuario(o.usuarioId, async () => {
     try {
       const r = await fn();
-      await run("UPDATE tareas SET estado = 'lista', mensaje = ?, enlace = ?, terminado_en = datetime('now') WHERE id = ?", r.mensaje, r.enlace ?? "", id);
+      await run("UPDATE tareas SET estado = 'lista', mensaje = ?, enlace = ?, resultado = ?, terminado_en = datetime('now') WHERE id = ?", r.mensaje, r.enlace ?? "", r.resultado === undefined ? null : JSON.stringify(r.resultado), id);
     } catch (e) {
       await run("UPDATE tareas SET estado = 'fallida', mensaje = ?, terminado_en = datetime('now') WHERE id = ?", errorLegible(e), id);
     }
-  })();
+  });
   return id;
+}
+
+/** Un trabajo como lo ve la API. */
+export type TareaApi = {
+  id: number; marca: string | null; titulo: string; estado: Tarea["estado"]; mensaje: string; enlace: string; recurso: string;
+  resultado: unknown; creado_en: string; terminado_en: string | null; pedido_por: { id: number; nombre: string; tipo: string } | null;
+};
+type FilaTarea = Omit<TareaApi, "resultado" | "pedido_por"> & { resultado: string | null; usuario_id: number | null; persona: string | null; tipo: string | null };
+const SELECT_TAREA = `SELECT t.id, b.slug AS marca, t.titulo, t.estado, t.mensaje, t.enlace, t.recurso, t.resultado, t.creado_en, t.terminado_en,
+  t.usuario_id, u.nombre AS persona, u.tipo FROM tareas t LEFT JOIN brands b ON b.id = t.brand_id LEFT JOIN usuarios u ON u.id = t.usuario_id`;
+const aApi = (f: FilaTarea): TareaApi => ({
+  id: f.id, marca: f.marca, titulo: f.titulo, estado: f.estado, mensaje: f.mensaje, enlace: f.enlace, recurso: f.recurso,
+  resultado: json(f.resultado, null), creado_en: f.creado_en, terminado_en: f.terminado_en,
+  pedido_por: f.usuario_id ? { id: f.usuario_id, nombre: f.persona ?? "", tipo: f.tipo ?? "persona" } : null,
+});
+
+export async function tareaApi(id: number): Promise<TareaApi | null> {
+  const f = await get<FilaTarea>(`${SELECT_TAREA} WHERE t.id = ?`, id);
+  return f ? aApi(f) : null;
+}
+
+/** Últimos trabajos, del más nuevo al más viejo. */
+export async function listarTareasApi(f: { brandId?: number; estado?: string; usuarioId?: number; limite?: number }): Promise<TareaApi[]> {
+  const where: string[] = [];
+  const ps: (string | number)[] = [];
+  const y = (cond: string, v: string | number) => {
+    where.push(cond);
+    ps.push(v);
+  };
+  if (f.brandId) y("t.brand_id = ?", f.brandId);
+  if (f.estado) y("t.estado = ?", f.estado);
+  if (f.usuarioId) y("t.usuario_id = ?", f.usuarioId);
+  const filas = await all<FilaTarea>(`${SELECT_TAREA}${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY t.id DESC LIMIT ?`, ...ps, Math.min(200, f.limite ?? 50));
+  return filas.map(aApi);
 }
 
 /** Trabajo que corre ahora sobre esto (clave "post:12", "ad:3"…), con quién lo pidió. Null si no hay. */

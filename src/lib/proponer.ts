@@ -6,6 +6,7 @@ import { recientes, rssDe, urlPublica } from "./fuentes";
 import { leerDoc, type Brand, type Red } from "./marca";
 import { esperarPosts, generarPosts } from "./generar";
 import type { Autor } from "./sesion";
+import { usuarioEnCurso } from "./quien";
 
 /**
  * Propone topics. Siempre busca fuera (Claude con búsqueda web) y cruza lo que encuentra con lo más
@@ -110,7 +111,7 @@ export async function proponerTopics(b: Brand, cuantos = 3, quien?: Autor): Prom
       t.en_fuentes_guardadas ? "También aparece en tus fuentes guardadas." : "",
       `Fuentes: ${urls.map((u) => `${sitio(u)} (${u})`).join("; ")}`,
     ].filter(Boolean).join("\n");
-    await run("INSERT INTO topics (brand_id, titulo, notas, tipo, pillar_id, url, guid, creado_por, creado_por_id) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, 'Propuesto por Claude', ?)", b.id, t.titulo.trim().slice(0, 200), notas.slice(0, 2000), pilar, urls[0], guid, quien?.id ?? null);
+    await run("INSERT INTO topics (brand_id, titulo, notas, tipo, pillar_id, url, guid, creado_por, creado_por_id) VALUES (?, ?, ?, 'actualidad', ?, ?, ?, 'Propuesto por Claude', ?)", b.id, t.titulo.trim().slice(0, 200), notas.slice(0, 2000), pilar, urls[0], guid, quien?.id ?? usuarioEnCurso());
     creados++;
     if (t.en_fuentes_guardadas) cruzados++;
     usadas.push(...urls);
