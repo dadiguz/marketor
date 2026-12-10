@@ -139,7 +139,7 @@ export async function proponerTopics(b: Brand, cuantos = 3, quien?: Autor): Prom
  */
 export type Plan = { redes: Red[]; fecha?: string; hora?: string };
 
-export async function proponerPosts(b: Brand, plan: Plan[], quien: Autor, propuestaId?: number, gol = false, autoAprobar = true): Promise<{ posts: number; fallidos: number; topicsNuevos: number; sinTopic: number }> {
+export async function proponerPosts(b: Brand, plan: Plan[], quien: Autor, propuestaId?: number, gol = false, retener: ReadonlySet<Red> = new Set()): Promise<{ posts: number; fallidos: number; topicsNuevos: number; sinTopic: number }> {
   const sinUsar = async () =>
     // Un topic con un post vivo ya se usó, aunque siga marcado como nuevo (pasa si su post falló y luego se recuperó).
     await all<{ id: number }>("SELECT id FROM topics t WHERE brand_id = ? AND estado = 'nuevo' AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.topic_id = t.id AND p.estado <> 'fallido') ORDER BY id DESC LIMIT ?", b.id, plan.length);
@@ -155,7 +155,7 @@ export async function proponerPosts(b: Brand, plan: Plan[], quien: Autor, propue
     topics = await sinUsar();
   }
   const ids: number[] = [];
-  for (const [i, p] of plan.slice(0, topics.length).entries()) ids.push(...(await generarPosts(b, topics[i].id, p.redes, quien, propuestaId && p.fecha ? { fecha: p.fecha, hora: p.hora ?? "10:00", propuestaId } : undefined, gol, autoAprobar)));
+  for (const [i, p] of plan.slice(0, topics.length).entries()) ids.push(...(await generarPosts(b, topics[i].id, p.redes, quien, propuestaId && p.fecha ? { fecha: p.fecha, hora: p.hora ?? "10:00", propuestaId } : undefined, gol, retener)));
   // El trabajo termina cuando los posts ya están redactados, dibujados y revisados.
   const r = await esperarPosts(ids);
   return { posts: r.listos, fallidos: r.fallidos, topicsNuevos, sinTopic: Math.max(0, plan.length - topics.length) };

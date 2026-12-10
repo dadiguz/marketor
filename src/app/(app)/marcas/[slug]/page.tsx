@@ -12,12 +12,18 @@ import { PostCard } from "@/components/post-card";
 import { cambiarEstado, publicarAhora } from "@/app/actions";
 import { conexionDe, puedePublicar } from "@/lib/meta";
 import { REDES } from "@/lib/marca";
+import { PersonaFilter } from "@/components/persona-filter";
+import { deParam, equipo } from "@/lib/responsables";
+import { quienSiHay } from "@/lib/sesion";
 
-async function Contenido({ params }: PageProps<"/marcas/[slug]">) {
+async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]">) {
   const { slug } = await params;
+  const sp = await searchParams;
   const b = await marcaDe(slug);
   if (!b) notFound();
-  const posts = await listarPosts(b.id);
+  const [miembros, yo] = await Promise.all([equipo(), quienSiHay()]);
+  const de = deParam(sp.de, miembros);
+  const posts = await listarPosts(b.id, de);
   const toca = posts.filter((p) => p.estado === "aprobado" && p.fecha && p.fecha <= hoy());
   const revisar = posts.filter((p) => p.estado === "borrador");
   const fallidos = posts.filter((p) => p.estado === "fallido");
@@ -36,13 +42,16 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]">) {
         <PageTitle info="Lo que hay que hacer hoy, en orden: publicar lo que ya toca, revisar borradores y llenar los días sin post.">Pendientes de {b.nombre}</PageTitle>
         <Link href={`${base}/calendario`} className="btn btn-primary">Proponer semana</Link>
       </div>
+      <div className="mb-6">
+        <PersonaFilter equipo={miembros} yo={yo?.id ?? null} activo={de} ruta={base} />
+      </div>
 
       {sinLlave && (
         <p className="mb-8 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
           Falta conectar Claude para generar posts. <Link href="/ajustes" className="font-medium underline underline-offset-4">Ir a Ajustes</Link>
         </p>
       )}
-      {alDia && <Empty>Todo al día: no hay posts por publicar ni por revisar, y la próxima semana está cubierta.</Empty>}
+      {alDia && <Empty>{de !== null ? "Nada pendiente de esa persona, y la próxima semana está cubierta." : "Todo al día: no hay posts por publicar ni por revisar, y la próxima semana está cubierta."}</Empty>}
 
       {generando.length > 0 && (
         <Section title={`Generando (${generando.length})`}>

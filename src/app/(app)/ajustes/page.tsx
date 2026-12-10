@@ -18,11 +18,13 @@ const ACCION: Record<string, string> = {
   marca_guardada: "editó una marca", cuenta_conectada: "conectó una cuenta", cuenta_asignada: "cambió la cuenta de una marca",
   propuesta_aplicada: "aplicó un cambio", lamina_corregida: "corrigió una lámina", posts_eliminados: "eliminó posts", post_eliminado: "eliminó un post",
   llave_creada: "creó una llave de agente", llave_revocada: "revocó una llave de agente",
+  marca_asignada: "cambió el responsable de una marca", post_asignado: "asignó un post", posts_asignados: "asignó posts", ad_asignado: "asignó un anuncio",
+  semana_asignada: "asignó una semana",
 };
 
 async function AjustesContent() {
   await io();
-  const [settings, key, blob, pexels, dailydev, xBearer, uso, actividad, llaves] = await Promise.all([
+  const [settings, key, blob, pexels, dailydev, xBearer, uso, actividad, llaves, porPersona] = await Promise.all([
     readSettings(),
     getSecret("anthropic_api_key"),
     getSecret("vercel_blob").then(Boolean),
@@ -34,6 +36,11 @@ async function AjustesContent() {
       "SELECT a.id, COALESCE(u.nombre, a.quien) AS quien, a.que, a.detalle, datetime(a.fecha, 'localtime') AS fecha, u.foto, u.tipo FROM audit_log a LEFT JOIN usuarios u ON u.id = a.usuario_id ORDER BY a.id DESC LIMIT 15",
     ),
     listarLlaves(),
+    all<{ id: number | null; nombre: string | null; foto: string | null; tipo: string | null; llamadas: number; costo: number }>(
+      `SELECT u.id, u.nombre, u.foto, u.tipo, COUNT(*) llamadas, SUM(l.costo_usd) costo
+       FROM usage_log l LEFT JOIN usuarios u ON u.id = l.usuario_id
+       WHERE l.fecha >= date('now','-30 day') GROUP BY u.id, u.nombre, u.foto, u.tipo ORDER BY costo DESC`,
+    ),
   ]);
   const aLocal = (f: string | null) => (f ? f.slice(0, 16) : null);
   const enEntorno = dondeSecreto("anthropic_api_key") === "entorno";
@@ -129,7 +136,7 @@ async function AjustesContent() {
         {uso.length === 0 ? (
           <p className="text-sm text-ink-2">Sin consumo registrado.</p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full text-sm" data-tutorial="consumo-por-modelo">
             <tbody>
               {uso.map((u) => (
                 <tr key={u.modelo} className="border-b border-line">
@@ -140,6 +147,32 @@ async function AjustesContent() {
               ))}
             </tbody>
           </table>
+        )}
+        {porPersona.length > 0 && (
+          <div className="mt-6" data-tutorial="consumo-por-persona">
+            <h3 className="mb-1 text-xs font-medium uppercase tracking-wider text-ink-2">Por persona o agente</h3>
+            <table className="w-full text-sm">
+              <tbody>
+                {porPersona.map((u) => (
+                  <tr key={u.id ?? "nadie"} className="border-b border-line">
+                    <td className="py-2">
+                      {u.id ? (
+                        <span className="inline-flex items-center gap-2">
+                          <Avatar nombre={u.nombre ?? ""} foto={u.foto} tipo={u.tipo ?? undefined} size={20} />
+                          {u.nombre}
+                          {u.tipo === "bot" && <span className="text-xs text-ink-3">agente</span>}
+                        </span>
+                      ) : (
+                        <span className="text-ink-2" title="El agendador, o consumo de antes de que se registrara quién lo pidió">Sin registrar</span>
+                      )}
+                    </td>
+                    <td className="py-2 text-ink-2">{u.llamadas} llamadas</td>
+                    <td className="py-2 text-right">US${u.costo.toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         <p className="mt-2 text-xs text-ink-3">Modelos: redacción {settings.modelos.alto} · revisión {settings.modelos.medio}</p>
       </Fold>

@@ -7,9 +7,9 @@ import {
   aceptarPropuesta, crearPropuesta, descartarPropuesta, huecosSemana, postsDePropuesta, propuestaAbierta, quitarDePropuesta, semanas, type Propuesta,
 } from "../propuestas";
 import { lanzar } from "../tareas";
-import { asignadoAl, esPersona } from "../responsables";
+import { asignadoAl, esPersona, responsableApi } from "../responsables";
 import { auditar, conOcupado, ErrorServicio, exigirClaude, type Quien } from "./comun";
-import { listarPosts, postApi, publicaSola } from "./posts";
+import { listarPosts, postApi, redesRetenidas } from "./posts";
 
 /**
  * Calendario y semana propuesta: lo que hacen la pantalla y la API. Solo hay una propuesta abierta por marca;
@@ -79,9 +79,15 @@ export async function propuestaApi(b: Brand, pr: Propuesta) {
     listos: listos.length,
     creado_por: pr.creado_por_id ? { id: pr.creado_por_id, nombre: pr.creador_nombre ?? pr.creado_por } : { id: null, nombre: pr.creado_por },
     asignado: pr.asignado_id ? { id: pr.asignado_id, nombre: asignado?.nombre ?? "" } : null,
+    responsable: responsableApi(pr),
     creado_en: pr.creado_en,
     posts: await Promise.all(posts.map((p) => postApi(p, false))),
   };
+}
+
+/** Un agente debe decir qué propuesta revisó para aceptarla o descartarla (422 si no). */
+function exigirPropuestaAgente(yo: Quien, id: number | undefined, que: string) {
+  if (yo.agente && id === undefined) throw new ErrorServicio(`propuesta: manda el id de la propuesta que revisaste para ${que}la.`, 422);
 }
 
 /** La propuesta abierta, o 404. Con `id`, 409 si la abierta ya es otra (para no aceptar algo que no se revisó). */
@@ -146,10 +152,10 @@ async function sinGenerando(pr: Propuesta, mensaje: string) {
  * que quien acepta no pueda publicar y ahí la marca publique sola: entonces quedan en borrador (y se dice cuántos).
  */
 export async function aceptarSemana(yo: Quien, b: Brand, id?: number): Promise<{ propuesta: Propuesta; calendarizados: number; aprobados: number; enBorrador: number; mensaje: string }> {
+  exigirPropuestaAgente(yo, id, "aceptar");
   const pr = await abiertaDe(b, id);
   await sinGenerando(pr, "Todavía se están generando posts. Espera a que terminen.");
-  const retener = new Set<Red>();
-  if (!yo.puedePublicar) for (const r of ["facebook", "instagram"] as Red[]) if (await publicaSola(b.id, r)) retener.add(r);
+  const retener = await redesRetenidas(yo, b.id);
   const r = await aceptarPropuesta(pr, yo, retener);
   await auditar(yo, "semana_aceptada", `${r.calendarizados} posts`);
   const mensaje =
@@ -160,6 +166,7 @@ export async function aceptarSemana(yo: Quien, b: Brand, id?: number): Promise<{
 
 /** Descarta la propuesta abierta: borra sus posts y libera sus topics. */
 export async function descartarSemana(yo: Quien, b: Brand, id?: number): Promise<{ propuesta: Propuesta; borrados: number }> {
+  exigirPropuestaAgente(yo, id, "descartar");
   const pr = await abiertaDe(b, id);
   await sinGenerando(pr, "Todavía se están generando posts. Espera a que terminen para descartarla.");
   const borrados = await descartarPropuesta(pr);

@@ -1,23 +1,30 @@
 import { all, get, run, insert } from "./db";
 import { diaIso, hoy, sumar } from "./fechas";
 import { redesDe, type Red } from "./marca";
-import { borrarPost, type Post } from "./posts";
+import { borrarPost, POSTS_CON_PERSONAS, type Post } from "./posts";
+import { COLUMNAS_RESPONSABLE, RESPONSABLE, type ConResponsable } from "./responsables";
 import type { Autor } from "./sesion";
 
 /**
  * Semana propuesta: Claude arma los posts de una semana y quedan aparte, sin tocar el calendario,
  * hasta que alguien los revisa y acepta. Solo hay una propuesta abierta por marca.
  */
-export type Propuesta = { id: number; brand_id: number; semana: string; estado: "abierta" | "aceptada" | "descartada"; creado_por: string; creado_en: string; creado_por_id?: number | null; aceptada_por_id?: number | null; aceptada_en?: string | null; creador_nombre?: string | null; creador_foto?: string | null; creador_tipo?: string | null; asignado_id?: number | null };
+export type Propuesta = { id: number; brand_id: number; semana: string; estado: "abierta" | "aceptada" | "descartada"; creado_por: string; creado_en: string; creado_por_id?: number | null; aceptada_por_id?: number | null; aceptada_en?: string | null; creador_nombre?: string | null; creador_foto?: string | null; creador_tipo?: string | null; asignado_id?: number | null } & ConResponsable;
 
 export const lunesDe = (f: string) => sumar(f, 1 - diaIso(f));
 
 /** Lunes de esta semana y de las siguientes. */
 export const semanas = (cuantas = 8) => Array.from({ length: cuantas }, (_, i) => sumar(lunesDe(hoy()), i * 7));
 
-export const propuestaAbierta = async (brandId: number) => await get<Propuesta>("SELECT pr.*, u.nombre AS creador_nombre, u.foto AS creador_foto, u.tipo AS creador_tipo FROM propuestas pr LEFT JOIN usuarios u ON u.id = pr.creado_por_id WHERE pr.brand_id = ? AND pr.estado = 'abierta' ORDER BY pr.id DESC LIMIT 1", brandId);
+export const propuestaAbierta = async (brandId: number) =>
+  await get<Propuesta>(
+    `SELECT pr.*, u.nombre AS creador_nombre, u.foto AS creador_foto, u.tipo AS creador_tipo, ${COLUMNAS_RESPONSABLE}
+     FROM propuestas pr LEFT JOIN usuarios u ON u.id = pr.creado_por_id LEFT JOIN usuarios ur ON ur.id = ${RESPONSABLE("pr")}
+     WHERE pr.brand_id = ? AND pr.estado = 'abierta' ORDER BY pr.id DESC LIMIT 1`,
+    brandId,
+  );
 
-export const postsDePropuesta = async (id: number) => await all<Post>("SELECT * FROM posts WHERE propuesta_id = ? ORDER BY fecha, hora, id", id);
+export const postsDePropuesta = async (id: number) => await all<Post>(`${POSTS_CON_PERSONAS} WHERE p.propuesta_id = ? ORDER BY p.fecha, p.hora, p.id`, id);
 
 /** Días de esa semana, de mañana en adelante, en que una red publica y todavía no tiene post. */
 export async function huecosSemana(brandId: number, lunes: string): Promise<{ fecha: string; hora: string; red: Red; }[]> {

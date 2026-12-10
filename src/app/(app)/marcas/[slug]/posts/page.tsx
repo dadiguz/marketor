@@ -10,6 +10,9 @@ import { PostCard } from "@/components/post-card";
 import { MAX_PROPUESTAS } from "@/lib/proponer";
 import { PostEnBlanco, ProponerPosts } from "./forms";
 import { Casilla, Seleccion } from "./seleccion";
+import { PersonaFilter } from "@/components/persona-filter";
+import { deParam, equipo } from "@/lib/responsables";
+import { quienSiHay } from "@/lib/sesion";
 
 const FILTROS = [
   ["todos", "Todos"],
@@ -25,7 +28,9 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
   const b = await marcaDe(slug);
   if (!b) notFound();
   const filtro = FILTROS.find(([k]) => k === sp.estado)?.[0] ?? "todos";
-  const todos = await listarPosts(b.id);
+  const [miembros, yo] = await Promise.all([equipo(), quienSiHay()]);
+  const de = deParam(sp.de, miembros);
+  const todos = await listarPosts(b.id, de);
   const clave = (p: (typeof todos)[number]) => {
     const k = estadoDe(p).clave;
     return k === "aprobado" ? "agendado" : k === "generando" ? "borrador" : k;
@@ -33,6 +38,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
   const posts = filtro === "todos" ? todos : (todos).filter((p) => clave(p) === filtro);
   const redes = (await redesDe(b.id)).filter((r) => r.activa).map((r) => ({ red: r.red, nombre: REDES[r.red] }));
   const base = `/marcas/${b.slug}/posts`;
+  const conDe = (q: string) => (de === null ? q : `${q}${q.includes("?") ? "&" : "?"}de=${de}`);
 
   return (
     <>
@@ -42,11 +48,14 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
         {redes.length > 0 && <PostEnBlanco slug={b.slug} redes={redes} />}
       </div>
       {redes.length > 0 && <ProponerPosts slug={b.slug} redes={redes} max={MAX_PROPUESTAS} />}
-      <nav className="mb-5 flex flex-wrap gap-2" aria-label="Filtrar por estado">
+      <div className="mb-3">
+        <PersonaFilter equipo={miembros} yo={yo?.id ?? null} activo={de} ruta={base} query={filtro === "todos" ? {} : { estado: filtro }} />
+      </div>
+      <nav className="mb-5 flex flex-wrap gap-2" aria-label="Filtrar por estado" data-tutorial="filtro-estado">
         {FILTROS.map(async ([k, label]) => {
           const n = k === "todos" ? (todos).length : (todos).filter((p) => clave(p) === k).length;
           return (
-            <Link key={k} href={k === "todos" ? base : `${base}?estado=${k}`} aria-current={k === filtro ? "page" : undefined} className={`btn btn-sm ${k === filtro ? "border-ink bg-ink text-white hover:bg-ink" : ""}`}>
+            <Link key={k} href={conDe(k === "todos" ? base : `${base}?estado=${k}`)} aria-current={k === filtro ? "page" : undefined} className={`btn btn-sm ${k === filtro ? "border-ink bg-ink text-white hover:bg-ink" : ""}`}>
               {label} ({n})
             </Link>
           );
@@ -54,10 +63,10 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
       </nav>
       {posts.length === 0 ? (
         <Empty>
-          {(todos).length === 0 ? "Todavía no hay posts. Ve a Topics, agrega un tema y genera sus posts." : "No hay posts con ese estado."}
+          {todos.length === 0 ? (de === "nadie" ? "No hay posts sin responsable." : de !== null ? "No hay posts de esa persona." : "Todavía no hay posts. Ve a Topics, agrega un tema y genera sus posts.") : "No hay posts con ese estado."}
         </Empty>
       ) : (
-        <Seleccion slug={b.slug} filas={posts.map((p) => ({ id: p.id, titulo: p.titulo, borrador: p.estado === "borrador" || p.estado === "fallido" }))}>
+        <Seleccion slug={b.slug} equipo={miembros} yo={yo?.id ?? null} filas={posts.map((p) => ({ id: p.id, titulo: p.titulo, borrador: p.estado === "borrador" || p.estado === "fallido" }))}>
           <div className="space-y-3">
             {posts.map((p) => (
               <div key={p.id} className="flex items-start gap-3">

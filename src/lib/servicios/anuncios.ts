@@ -6,7 +6,7 @@ import {
 } from "../ads";
 import { urlPublica } from "../fuentes";
 import { lanzar, ocupado } from "../tareas";
-import { asignadoAl, esPersona } from "../responsables";
+import { asignadoAl, esPersona, responsableApi } from "../responsables";
 import { auditar, conOcupado, ErrorServicio, exigirClaude, hace, marcaPorId, noOcupado, type Quien } from "./comun";
 
 /**
@@ -75,6 +75,7 @@ export async function adApi(ad: Ad, completo = true) {
     idioma: ad.idioma,
     creado_por: persona(ad.creado_por_id, ad.creador_nombre) ?? (ad.creado_por ? { id: null, nombre: ad.creado_por } : null),
     asignado: persona(ad.asignado_id, asignado?.nombre),
+    responsable: responsableApi(ad),
     aprobado_por: persona(ad.aprobado_por_id, ad.aprobador_nombre),
     aprobado_en: ad.aprobado_en,
     ocupado: enCurso ? { tarea: enCurso.id, titulo: enCurso.titulo, pedido_por: enCurso.persona } : null,

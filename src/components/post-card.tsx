@@ -26,13 +26,14 @@ export function PostCard({ slug, post, children }: { slug: string; post: Post; c
           <RedChip red={post.red} />
           <Badge tone={e.tone}>{e.label}</Badge>
           {rev && !rev.error && post.estado !== "publicado" && <Badge tone={graves ? "bad" : rev.calificacion >= 8 ? "ok" : "warn"}>Calidad {rev.calificacion}/10{graves ? ` · ${graves} grave(s)` : ""}</Badge>}
-          {post.aprobador_nombre ? (
+          {post.responsable_nombre ? (
+            <span className="inline-flex items-center" title={`Lo lleva ${post.responsable_nombre}${post.asignado_id ? "" : " (sin asignar)"}`} data-tutorial="post-responsable">
+              <Avatar nombre={post.responsable_nombre} foto={post.responsable_foto} size={18} className={post.asignado_id ? "" : "opacity-70"} />
+            </span>
+          ) : null}
+          {post.aprobador_nombre && post.aprobado_por_id !== post.responsable_id ? (
             <span className="inline-flex items-center gap-1 text-xs text-ink-2" title={`Aprobó ${post.aprobador_nombre}`}>
               <Avatar nombre={post.aprobador_nombre} foto={post.aprobador_foto} tipo={post.aprobador_tipo ?? undefined} size={18} />
-            </span>
-          ) : post.creador_nombre ? (
-            <span className="inline-flex items-center text-xs text-ink-2" title={`Lo pidió ${post.creador_nombre}`}>
-              <Avatar nombre={post.creador_nombre} foto={post.creador_foto} tipo={post.creador_tipo ?? undefined} size={18} className="opacity-70" />
             </span>
           ) : null}
           <span className="text-xs text-ink-2">{post.fecha ? `${fechaLarga(post.fecha)}${post.hora ? `, ${post.hora}` : ""}` : "Sin fecha"}</span>

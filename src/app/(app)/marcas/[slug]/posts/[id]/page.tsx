@@ -12,12 +12,15 @@ import { Badge, RedChip, Esqueleto } from "@/components/ui";
 import { Persona } from "@/components/persona";
 import { ActionButton, AutoRefresh, CopyButton, Visor } from "@/components/client";
 import { miniatura } from "@/components/post-card";
-import { aplicarPropuesta, cambiarEstado, meterGol, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
+import { aplicarPropuesta, asignarPostDe, cambiarEstado, meterGol, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
 import { AREAS, cambiosDe, PRIORIDADES, revisionDe } from "@/lib/revision";
 import { conexionDe, puedePublicar } from "@/lib/meta";
 import { REDES } from "@/lib/marca";
 import { Editor } from "./editor";
-import { mensajeOcupado, ocupado } from "@/lib/tareas";
+import { ocupado } from "@/lib/tareas";
+import { equipo } from "@/lib/responsables";
+import { quienSiHay } from "@/lib/sesion";
+import { AvisoTrabajo, LoLleva, ResponsableSelect } from "@/components/responsables";
 
 async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const { slug, id } = await params;
@@ -29,6 +32,8 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const pilares = await all<{ id: number; nombre: string }>("SELECT id, nombre FROM pillars WHERE brand_id = ? ORDER BY id", b.id);
   const generando = p.estado === "generando";
   const enCurso = await ocupado(`post:${p.id}`);
+  const [miembros, yo] = await Promise.all([equipo(), quienSiHay()]);
+  const responsable = p.responsable_id ? { id: p.responsable_id, nombre: p.responsable_nombre ?? "", foto: p.responsable_foto } : null;
   const conectada = puedePublicar(await conexionDe(b.id), p.red);
   const diseno = disenoDe(p.diseno_json);
   const cred = creditos();
@@ -53,8 +58,11 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             <span>{IDIOMAS[p.idioma]}</span>
             <span>· {p.fecha ? `${fechaLarga(p.fecha)}${p.hora ? `, ${p.hora}` : ""}` : "sin fecha"}</span>
           </div>
+          <div className="mt-3">
+            <ResponsableSelect equipo={miembros} asignado={p.asignado_id} heredado={responsable} action={asignarPostDe.bind(null, b.slug, p.id)} />
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" data-tutorial="post-acciones">
           {p.estado === "borrador" && <ActionButton action={cambiarEstado.bind(null, b.slug, p.id, "aprobado")} className="btn btn-primary">Aprobar</ActionButton>}
           {p.estado === "aprobado" && (
             <>
@@ -83,7 +91,8 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
         </p>
       )}
       {generando && <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">Claude está redactando este post. La página se actualiza sola; suele tardar menos de un minuto.</p>}
-      {enCurso && <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">{mensajeOcupado(enCurso)} Mientras tanto no se puede editar.</p>}
+      <AvisoTrabajo tarea={enCurso} detalle="Mientras tanto no se puede editar." />
+      {yo?.tipo === "persona" && <LoLleva responsable={responsable} yo={yo.id} heredado={!p.asignado_id} tomar={asignarPostDe.bind(null, b.slug, p.id, yo.id)} que="el post" />}
       {p.error && <p className="mb-6 rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad">{p.error}</p>}
 
       {!generando && p.imagenes > 0 && (

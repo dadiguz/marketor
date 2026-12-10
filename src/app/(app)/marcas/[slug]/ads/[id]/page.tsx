@@ -6,8 +6,12 @@ import { copyDe, revisionAdDe, CTAS_LINKEDIN, CTAS_META, disenoDe, ESTILOS, FORM
 import { Badge, Esqueleto } from "@/components/ui";
 import { Persona } from "@/components/persona";
 import { ActionButton, AutoRefresh } from "@/components/client";
-import { aprobarAd, corregirVarianteDe, eliminarAd, guardarCopyAd, regenerarAd, revisarVarianteDe } from "@/app/actions";
+import { aprobarAd, asignarAnuncioDe, corregirVarianteDe, eliminarAd, guardarCopyAd, regenerarAd, revisarVarianteDe } from "@/app/actions";
 import { CorregirForm, TextosForm } from "./forms";
+import { ocupado } from "@/lib/tareas";
+import { equipo } from "@/lib/responsables";
+import { quienSiHay } from "@/lib/sesion";
+import { AvisoTrabajo, LoLleva, ResponsableSelect } from "@/components/responsables";
 
 const ESTADO = { generando: ["Generando", "accent"], borrador: ["Borrador", "warn"], aprobado: ["Aprobado", "ok"], fallido: ["Falló", "bad"] } as const;
 
@@ -24,10 +28,12 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
   const [label, tone] = ESTADO[ad.estado];
   const base = `/marcas/${b.slug}/ads`;
   const editable = ad.estado === "borrador" || ad.estado === "fallido";
+  const [enCurso, miembros, yo] = await Promise.all([ocupado(`ad:${ad.id}`), equipo(), quienSiHay()]);
+  const responsable = ad.responsable_id ? { id: ad.responsable_id, nombre: ad.responsable_nombre ?? "", foto: ad.responsable_foto } : null;
 
   return (
     <>
-      {ad.estado === "generando" && <AutoRefresh seconds={4} />}
+      {ad.estado === "generando" ? <AutoRefresh seconds={4} /> : enCurso ? <AutoRefresh seconds={5} /> : null}
       <p className="mb-4 text-sm"><Link href={base} className="text-ink-2 underline underline-offset-4 hover:text-ink">← Todos los anuncios</Link></p>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
@@ -39,8 +45,11 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
             {ad.creador_nombre && <Persona nombre={ad.creador_nombre} foto={ad.creador_foto} accion="lo pidió" size={18} />}
             {ad.aprobador_nombre && <Persona nombre={ad.aprobador_nombre} foto={ad.aprobador_foto} accion="aprobó" size={18} />}
           </div>
+          <div className="mt-3">
+            <ResponsableSelect equipo={miembros} asignado={ad.asignado_id} heredado={responsable} action={asignarAnuncioDe.bind(null, b.slug, ad.id)} />
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" data-tutorial="anuncio-acciones">
           {ad.estado === "borrador" && <ActionButton action={aprobarAd.bind(null, b.slug, ad.id, true)} className="btn btn-primary">Aprobar</ActionButton>}
           {ad.estado === "aprobado" && <ActionButton action={aprobarAd.bind(null, b.slug, ad.id, false)} className="btn">Regresar a borrador</ActionButton>}
           {variantes.length > 0 && ad.estado !== "generando" && <a href={`/api/ads/${ad.id}/paquete`} download className="btn">Descargar paquete</a>}
@@ -48,6 +57,8 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
       </div>
 
       {ad.estado === "generando" && <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">Claude está armando las variantes. La página se actualiza sola.</p>}
+      {ad.estado !== "generando" && <AvisoTrabajo tarea={enCurso} detalle="Mientras tanto no se pueden cambiar sus textos ni aprobarlo." />}
+      {yo?.tipo === "persona" && <LoLleva responsable={responsable} yo={yo.id} heredado={!ad.asignado_id} tomar={asignarAnuncioDe.bind(null, b.slug, ad.id, yo.id)} que="el anuncio" />}
       {ad.error && <p className="mb-6 rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad">{ad.error}</p>}
 
       {v && (

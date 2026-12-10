@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { eliminarPosts } from "@/app/actions";
+import { asignarPostsDe, eliminarPosts } from "@/app/actions";
+import type { Miembro } from "@/lib/responsables";
 import { toast } from "@/components/toaster";
 
 type Fila = { id: number; titulo: string; borrador: boolean };
@@ -24,10 +25,11 @@ export function Casilla({ id, titulo }: { id: number; titulo: string }) {
 }
 
 /**
- * Selección de posts para borrarlos juntos. Los borradores (y los que fallaron) se borran sin preguntar;
+ * Selección de posts para asignarlos o borrarlos juntos. Los borradores (y los que fallaron) se borran sin preguntar;
  * si la selección incluye posts aprobados, agendados o publicados, se pide confirmación en un cuadro.
  */
-export function Seleccion({ slug, filas, children }: { slug: string; filas: Fila[]; children: ReactNode }) {
+export function Seleccion({ slug, filas, equipo, yo, children }: { slug: string; filas: Fila[]; equipo: Miembro[]; yo: number | null; children: ReactNode }) {
+  const [para, setPara] = useState<string>(yo !== null ? String(yo) : "");
   const [elegidos, setElegidos] = useState<Set<number>>(new Set());
   const [pendiente, empezar] = useTransition();
   const cuadro = useRef<HTMLDialogElement>(null);
@@ -64,9 +66,18 @@ export function Seleccion({ slug, filas, children }: { slug: string; filas: Fila
     });
   };
 
+  const asignar = () => {
+    empezar(async () => {
+      const r = await asignarPostsDe(slug, [...activos], para === "" ? null : Number(para));
+      if (r?.error) toast(r.error, "error");
+      else if (r?.message) toast(r.message);
+      setElegidos(new Set());
+    });
+  };
+
   return (
     <Contexto.Provider value={ctx}>
-      <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+      <div className="mb-3 flex flex-wrap items-center gap-3 text-sm" data-tutorial="seleccion-posts">
         <label className="flex items-center gap-2">
           <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={todos} onChange={() => setElegidos(todos ? new Set() : new Set(filas.map((f) => f.id)))} />
           Seleccionar todos ({filas.length})
@@ -74,8 +85,16 @@ export function Seleccion({ slug, filas, children }: { slug: string; filas: Fila
         {activos.size > 0 && (
           <>
             <span className="text-ink-2">{activos.size} seleccionado(s)</span>
+            <span className="flex items-center gap-1.5" data-tutorial="asignar-seleccion">
+              <label htmlFor="asignar-a" className="sr-only">Asignar a</label>
+              <select id="asignar-a" className="input w-auto py-1 pr-8 text-sm" value={para} onChange={(e) => setPara(e.target.value)} disabled={pendiente}>
+                {equipo.map((p) => <option key={p.id} value={p.id}>{p.id === yo ? `${p.nombre} (yo)` : p.nombre}</option>)}
+                <option value="">Nadie (sin asignar)</option>
+              </select>
+              <button type="button" className="btn btn-sm" disabled={pendiente} onClick={asignar}>Asignar ({activos.size})</button>
+            </span>
             <button type="button" className="btn btn-sm btn-primary" disabled={pendiente} onClick={() => (delicados.length ? cuadro.current?.showModal() : borrar())}>
-              {pendiente ? "Eliminando…" : `Eliminar seleccionados (${activos.size})`}
+              {pendiente ? "Un momento…" : `Eliminar seleccionados (${activos.size})`}
             </button>
             <button type="button" className="btn btn-sm btn-quiet" disabled={pendiente} onClick={() => setElegidos(new Set())}>Quitar selección</button>
           </>

@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
-import { get } from "@/lib/db";
 import { estadoDe } from "@/lib/posts";
 import { postsDePropuesta, propuestaAbierta } from "@/lib/propuestas";
 import { revisionDe } from "@/lib/revision";
@@ -11,8 +10,13 @@ import { PageTitle, Empty, Badge, RedChip, Esqueleto } from "@/components/ui";
 import { Persona } from "@/components/persona";
 import { ActionButton, AutoRefresh, Visor } from "@/components/client";
 import { miniatura } from "@/components/post-card";
-import { aceptarSemana, corregirLaminaDe, descartarSemana, quitarDeSemana, revisarCalidad } from "@/app/actions";
+import { aceptarSemana, asignarSemanaDe, corregirLaminaDe, descartarSemana, quitarDeSemana, revisarCalidad } from "@/app/actions";
 import { Pestanas } from "../pestanas";
+import { ocupado } from "@/lib/tareas";
+import { equipo } from "@/lib/responsables";
+import { quienSiHay } from "@/lib/sesion";
+import { Avatar } from "@/components/persona";
+import { AvisoTrabajo, LoLleva, ResponsableSelect } from "@/components/responsables";
 
 async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propuesta">) {
   const { slug } = await params;
@@ -34,7 +38,10 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
   const posts = await postsDePropuesta(pr.id);
   const generando = posts.filter((p) => p.estado === "generando").length;
   // Mientras Claude busca temas todavía no hay posts: la propuesta está en camino.
-  const armando = !!await get("SELECT 1 FROM tareas WHERE clave = ? AND estado = 'corriendo'", `proponer:${b.id}`);
+  const trabajo = await ocupado(`proponer:${b.id}`);
+  const armando = !!trabajo;
+  const [miembros, yo] = await Promise.all([equipo(), quienSiHay()]);
+  const responsable = pr.responsable_id ? { id: pr.responsable_id, nombre: pr.responsable_nombre ?? "", foto: pr.responsable_foto } : null;
   const listos = posts.filter((p) => p.estado !== "generando" && p.estado !== "fallido" && p.imagenes > 0);
   const dias = Array.from({ length: 7 }, (_, i) => sumar(pr.semana, i)).filter((f) => posts.some((p) => p.fecha === f));
 
@@ -45,7 +52,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
         <PageTitle sub={<>Así quedaría la semana; nada entra al calendario hasta que la aceptes.{pr.creador_nombre ? <> · <Persona nombre={pr.creador_nombre} foto={pr.creador_foto} tipo={pr.creador_tipo ?? undefined} accion="la pidió" size={18} /></> : null}</>}>
           Semana del {fechaLarga(pr.semana).toLowerCase()} al {fechaLarga(sumar(pr.semana, 6)).toLowerCase()}
         </PageTitle>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" data-tutorial="propuesta-acciones">
           <ActionButton action={aceptarSemana.bind(null, b.slug)} className="btn btn-primary" confirm={`¿Aceptar la propuesta? ${listos.length} post(s) entran al calendario en sus días.`} pendingLabel="Calendarizando…">
             Aceptar y calendarizar ({listos.length})
           </ActionButton>
@@ -53,12 +60,16 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
         </div>
       </div>
       <Pestanas base={base} propuesta={posts.length} actual="propuesta" />
+      <div className="mb-5">
+        <ResponsableSelect equipo={miembros} asignado={pr.asignado_id ?? null} heredado={responsable} action={asignarSemanaDe.bind(null, b.slug)} label="Responsable de la semana" />
+      </div>
+      {yo?.tipo === "persona" && <LoLleva responsable={responsable} yo={yo.id} heredado={!pr.asignado_id} tomar={asignarSemanaDe.bind(null, b.slug, yo.id)} que="la semana" />}
 
-      {(armando || generando > 0) && (
-        <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">
-          {posts.length === 0 ? "Claude está eligiendo los temas de la semana." : `Claude está generando ${generando} post(s).`} La página se actualiza sola; puedes ir a otra pantalla y volver.
-        </p>
-      )}
+      {trabajo ? (
+        <AvisoTrabajo tarea={trabajo} detalle={`${posts.length === 0 ? "Está eligiendo los temas de la semana." : generando ? `Faltan ${generando} post(s) por generar.` : ""} La página se actualiza sola; puedes ir a otra pantalla y volver.`} />
+      ) : generando > 0 ? (
+        <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">Claude está generando {generando} post(s). La página se actualiza sola; puedes ir a otra pantalla y volver.</p>
+      ) : null}
       {!armando && posts.length === 0 && <Empty>La propuesta quedó vacía. Descártala y vuelve a pedirla.</Empty>}
 
       <div className="space-y-8">
@@ -85,6 +96,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
                           {p.estado !== "borrador" && <Badge tone={e.tone}>{e.label}</Badge>}
                           {rev && !rev.error && <Badge tone={rev.calificacion >= 8 ? "ok" : rev.calificacion >= 6 ? "warn" : "bad"}>Calidad {rev.calificacion}/10</Badge>}
                           <span className="text-xs text-ink-2">{p.hora}{p.imagenes > 1 ? ` · ${p.imagenes} láminas` : ""}</span>
+                          {p.responsable_nombre && <span title={`Lo lleva ${p.responsable_nombre}`} className="inline-flex"><Avatar nombre={p.responsable_nombre} foto={p.responsable_foto} size={18} /></span>}
                         </div>
                         <p className="font-medium">{p.titulo || "Sin título"}</p>
                         {p.error ? <p className="mt-1 text-sm text-bad">{p.error}</p> : <p className="mt-1 line-clamp-2 text-sm text-ink-2">{p.copy}</p>}

@@ -6,6 +6,7 @@ import { diaIso, hoy, sumar } from "./fechas";
 import { REDES, redesDe, type Red, type Brand } from "./marca";
 import { disenoDe, generarImagenes, type Diseno } from "./plantillas";
 import { zip, type Entrada } from "./zip";
+import { COLUMNAS_RESPONSABLE, filtroDe, RESPONSABLE, type ConResponsable, type De } from "./responsables";
 
 export type Post = {
   id: number; brand_id: number; topic_id: number | null; red: Red; idioma: "es" | "en"; tipo: string; pillar_id: number | null;
@@ -27,17 +28,20 @@ export type Post = {
   creador_nombre?: string | null; creador_foto?: string | null; creador_tipo?: string | null;
   aprobador_nombre?: string | null; aprobador_foto?: string | null; aprobador_tipo?: string | null;
   publicador_nombre?: string | null; publicador_foto?: string | null; publicador_tipo?: string | null;
-};
+} & ConResponsable;
 
-/** Posts con el nombre y la foto de quien los creó, aprobó y publicó. */
-const CON_PERSONAS = `SELECT p.*,
+/** Posts con el nombre y la foto de quien los creó, aprobó y publicó, y de quien lo tiene (heredado). */
+export const POSTS_CON_PERSONAS = `SELECT p.*,
   uc.nombre AS creador_nombre, uc.foto AS creador_foto, uc.tipo AS creador_tipo,
   ua.nombre AS aprobador_nombre, ua.foto AS aprobador_foto, ua.tipo AS aprobador_tipo,
-  up.nombre AS publicador_nombre, up.foto AS publicador_foto, up.tipo AS publicador_tipo
+  up.nombre AS publicador_nombre, up.foto AS publicador_foto, up.tipo AS publicador_tipo,
+  ${COLUMNAS_RESPONSABLE}
   FROM posts p
   LEFT JOIN usuarios uc ON uc.id = p.creado_por_id
   LEFT JOIN usuarios ua ON ua.id = p.aprobado_por_id
-  LEFT JOIN usuarios up ON up.id = p.publicado_por_id`;
+  LEFT JOIN usuarios up ON up.id = p.publicado_por_id
+  LEFT JOIN usuarios ur ON ur.id = ${RESPONSABLE("p")}`;
+const CON_PERSONAS = POSTS_CON_PERSONAS;
 
 /** Estado en palabras: un post aprobado con fecha está "Agendado". */
 export function estadoDe(p: Pick<Post, "estado" | "fecha">): { clave: string; label: string; tone: "neutral" | "ok" | "bad" | "warn" | "accent" } {
@@ -49,9 +53,15 @@ export function estadoDe(p: Pick<Post, "estado" | "fecha">): { clave: string; la
 }
 
 export const getPost = async (id: number) => await get<Post>(`${CON_PERSONAS} WHERE p.id = ?`, id);
-export const listarPosts = async (brandId: number) => await all<Post>(`${CON_PERSONAS} WHERE p.brand_id = ? AND p.propuesta_id IS NULL ORDER BY (p.fecha IS NULL), p.fecha, p.hora, p.id`, brandId);
-export const postsEntre = async (brandId: number, desde: string, hasta: string) =>
-  await all<Post>(`${CON_PERSONAS} WHERE p.brand_id = ? AND p.propuesta_id IS NULL AND p.fecha BETWEEN ? AND ? ORDER BY p.fecha, p.hora, p.id`, brandId, desde, hasta);
+/** Posts de la marca (sin los de una semana propuesta). Con `de`, solo los que tiene esa persona (o nadie). */
+export const listarPosts = async (brandId: number, de: De = null) => {
+  const f = filtroDe(RESPONSABLE("p"), de);
+  return await all<Post>(`${CON_PERSONAS} WHERE p.brand_id = ? AND p.propuesta_id IS NULL${f.sql} ORDER BY (p.fecha IS NULL), p.fecha, p.hora, p.id`, brandId, ...f.params);
+};
+export const postsEntre = async (brandId: number, desde: string, hasta: string, de: De = null) => {
+  const f = filtroDe(RESPONSABLE("p"), de);
+  return await all<Post>(`${CON_PERSONAS} WHERE p.brand_id = ? AND p.propuesta_id IS NULL AND p.fecha BETWEEN ? AND ?${f.sql} ORDER BY p.fecha, p.hora, p.id`, brandId, desde, hasta, ...f.params);
+};
 
 /** Próximo día de la cadencia de esa red (a partir de mañana) que todavía no tiene post. */
 export async function siguienteHueco(brandId: number, red: Red): Promise<{ fecha: string; hora: string; }|null> {

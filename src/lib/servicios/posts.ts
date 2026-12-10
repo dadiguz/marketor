@@ -13,7 +13,7 @@ import { lanzar, ocupado } from "../tareas";
 import { publicar } from "../agenda";
 import { conexionDe, puedePublicar } from "../meta";
 import { carpetaPost } from "../paths";
-import { asignadoPara, esPersona } from "../responsables";
+import { asignadoPara, esPersona, responsableApi } from "../responsables";
 import { auditar, conOcupado, ErrorServicio, exigirClaude, hace, marcaPorId, noOcupado, SIN_PUBLICAR, type Quien } from "./comun";
 
 /**
@@ -44,6 +44,17 @@ export async function postYMarca(id: number): Promise<{ p: Post; b: Brand }> {
 export async function publicaSola(brandId: number, red: Red): Promise<boolean> {
   const c = await conexionDe(brandId);
   return (red === "facebook" || red === "instagram") && !!c?.auto[red] && puedePublicar(c, red);
+}
+
+/**
+ * Redes donde lo que genera o acepta quien no puede publicar queda en borrador: las que no piden aprobación
+ * y donde la marca publica sola. Con permiso de publicar, ninguna.
+ */
+export async function redesRetenidas(yo: Quien, brandId: number): Promise<Set<Red>> {
+  const out = new Set<Red>();
+  if (yo.puedePublicar) return out;
+  for (const r of ["facebook", "instagram"] as Red[]) if (await publicaSola(brandId, r)) out.add(r);
+  return out;
 }
 
 /** Regla de publicar: sin el permiso, nada puede terminar en una red sin que una persona intervenga. */
@@ -110,6 +121,8 @@ export async function postApi(p: Post, completo = true) {
     imagenes: Array.from({ length: p.imagenes }, (_, i) => ({ n: i + 1, url: archivo(p, `${i + 1}.jpg`), miniatura: archivo(p, `${i + 1}.jpg`, 480) })),
     creado_por: persona(p.creado_por_id, p.creador_nombre) ?? (p.creado_por ? { id: null, nombre: p.creado_por } : null),
     asignado: persona(p.asignado_id, asignado?.nombre),
+    /** Quién lo tiene: su asignado o, si no hay, el responsable de la marca, quien la creó o quien lo pidió. */
+    responsable: responsableApi(p),
     aprobado_por: persona(p.aprobado_por_id, p.aprobador_nombre) ?? (p.aprobado_por ? { id: null, nombre: p.aprobado_por } : null),
     aprobado_en: p.aprobado_en,
     publicado_por: persona(p.publicado_por_id, p.publicador_nombre) ?? (p.publicado_por ? { id: null, nombre: p.publicado_por } : null),
@@ -199,7 +212,7 @@ export async function generarDesdeTopic(yo: Quien, b: Brand, topicId: number, re
   if (redes.some((r) => !esRed(r))) throw new ErrorServicio("Red no válida.");
   await exigirClaude();
   if (!(await get("SELECT 1 FROM topics WHERE id = ? AND brand_id = ?", topicId, b.id))) throw new ErrorServicio("Topic no encontrado.", 404);
-  const ids = await generarPosts(b, topicId, redes, yo, undefined, gol, yo.puedePublicar);
+  const ids = await generarPosts(b, topicId, redes, yo, undefined, gol, await redesRetenidas(yo, b.id));
   await auditar(yo, "posts_generados", `topic ${topicId}: ${redes.join(", ")}`);
   const tarea = await lanzar({ brandId: b.id, usuarioId: yo.id, titulo: `Generar ${ids.length} post(s)`, recurso: `topic:${topicId}` }, async () => {
     const r = await esperarPosts(ids);
@@ -225,7 +238,7 @@ export async function proponerPostsDe(yo: Quien, b: Brand, cuantos: number, rede
   return await conOcupado(() =>
     lanzar({ brandId: b.id, usuarioId: yo.id, titulo: `Proponer posts: ${cuantos} tema(s) en ${redes.length} red(es)`, clave: `proponer:${b.id}`, recurso: `marca:${b.slug}` }, async () => {
       const antes = (await get<{ m: number }>("SELECT COALESCE(MAX(id), 0) AS m FROM posts"))?.m ?? 0;
-      const r = await proponerPosts(b, Array.from({ length: cuantos }, () => ({ redes })), yo, undefined, gol, yo.puedePublicar);
+      const r = await proponerPosts(b, Array.from({ length: cuantos }, () => ({ redes })), yo, undefined, gol, await redesRetenidas(yo, b.id));
       await auditar(yo, "posts_propuestos", `${r.posts} posts`);
       if (!r.posts) throw new Error(r.fallidos ? "Los posts no se pudieron generar. Ábrelos en Posts para ver el motivo." : "No se encontraron temas para proponer. Intenta de nuevo más tarde.");
       const posts = (await all<{ id: number }>("SELECT id FROM posts WHERE brand_id = ? AND id > ? AND creado_por_id IS NOT DISTINCT FROM ? AND propuesta_id IS NULL ORDER BY id", b.id, antes, yo.id)).map((x) => x.id);
@@ -311,7 +324,7 @@ export async function regenerarPost(yo: Quien, b: Brand, id: number): Promise<nu
   if (!p.topic_id) throw new ErrorServicio("Este post no viene de un topic; edítalo a mano.");
   await noOcupado(`post:${id}`);
   await exigirClaude();
-  const [nuevo] = await generarPosts(b, p.topic_id, [p.red], yo, undefined, !!p.gol, yo.puedePublicar);
+  const [nuevo] = await generarPosts(b, p.topic_id, [p.red], yo, undefined, !!p.gol, await redesRetenidas(yo, b.id));
   await run("UPDATE posts SET fecha = ?, hora = ?, asignado_id = COALESCE(?, asignado_id) WHERE id = ?", p.fecha, p.hora, p.asignado_id, nuevo);
   await borrarPost(id);
   await auditar(yo, "post_regenerado", `${id} → ${nuevo}`);
@@ -349,6 +362,19 @@ export async function asignarPost(yo: Quien, b: Brand, id: number, usuarioId: nu
   if (usuarioId !== null && !(await esPersona(usuarioId))) throw new ErrorServicio("Solo se asigna a personas.");
   await run("UPDATE posts SET asignado_id = ? WHERE id = ?", usuarioId, id);
   await auditar(yo, "post_asignado", `${id}:${usuarioId ?? "nadie"}`);
+}
+
+/** Asigna varios posts de la marca a una persona (o a nadie). Devuelve cuántos cambiaron. */
+export async function asignarPosts(yo: Quien, b: Brand, ids: number[], usuarioId: number | null): Promise<number> {
+  if (usuarioId !== null && !(await esPersona(usuarioId))) throw new ErrorServicio("Solo se asigna a personas.");
+  const validos = ids.filter((x) => Number.isInteger(x)).slice(0, 500);
+  if (!validos.length) return 0;
+  const r = await run(
+    `UPDATE posts SET asignado_id = ? WHERE brand_id = ? AND id IN (${validos.map(() => "?").join(",")}) AND asignado_id IS DISTINCT FROM ?`,
+    usuarioId, b.id, ...validos, usuarioId,
+  );
+  if (r.changes) await auditar(yo, "posts_asignados", `${r.changes}:${usuarioId ?? "nadie"}`);
+  return r.changes;
 }
 
 /* ---------- Claude sobre un post ---------- */

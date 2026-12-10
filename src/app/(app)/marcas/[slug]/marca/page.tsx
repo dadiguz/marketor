@@ -7,7 +7,10 @@ import { PageTitle, Section, Badge, Fold, Esqueleto } from "@/components/ui";
 import { conexionDe, listarCuentas } from "@/lib/meta";
 import { hayAlmacen } from "@/lib/almacen";
 import { ActionButton, Subir } from "@/components/client";
-import { borrarArchivo, eliminarMarca } from "@/app/actions";
+import { asignarMarcaDe, borrarArchivo, eliminarMarca } from "@/app/actions";
+import { get } from "@/lib/db";
+import { equipo } from "@/lib/responsables";
+import { ResponsableSelect } from "@/components/responsables";
 import { IdentidadForm, PublicacionForm, RedesForm } from "./forms";
 
 const LOGOS = [
@@ -27,6 +30,13 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
   const subir = `/api/marcas/${b.slug}/archivos`;
   const [meta, cuentas] = await Promise.all([conexionDe(b.id), listarCuentas()]);
   const almacen = await hayAlmacen();
+  const [miembros, duenos] = await Promise.all([
+    equipo(),
+    get<{ responsable_id: number | null; creador_id: number | null; creador: string | null; creador_foto: string | null }>(
+      "SELECT b.responsable_id, u.id AS creador_id, u.nombre AS creador, u.foto AS creador_foto FROM brands b LEFT JOIN usuarios u ON u.id = b.creado_por_id AND u.tipo = 'persona' WHERE b.id = ?",
+      b.id,
+    ),
+  ]);
   const archivo = (carpeta: string, f: string) => `/api/archivo/marcas/${b.slug}/${carpeta}/${encodeURIComponent(f)}`;
 
   return (
@@ -35,6 +45,20 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
         <PageTitle info="Con esto se redactan los posts y se arman sus imágenes. Se exporta e importa como un paquete .zip.">Marca y redes</PageTitle>
         <a href={`/api/marcas/${b.slug}/exportar`} download className="btn">Exportar marca (.zip)</a>
       </div>
+
+      <Section
+        title="Responsable de la marca"
+        info="Quien lleva la marca tiene sus posts, anuncios y semanas que no están asignados a otra persona. Lo que crea un agente cae aquí."
+      >
+        <ResponsableSelect
+          equipo={miembros}
+          asignado={duenos?.responsable_id ?? null}
+          heredado={duenos?.creador_id ? { id: duenos.creador_id, nombre: duenos.creador ?? "", foto: duenos.creador_foto } : null}
+          action={asignarMarcaDe.bind(null, b.slug)}
+          label="La lleva"
+          sinAsignar="Sin responsable"
+        />
+      </Section>
 
       <Section title="Identidad">
         <IdentidadForm slug={b.slug} doc={doc} />

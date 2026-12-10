@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import type { SidebarBrand } from "@/lib/queries";
 import { AppLogo } from "./logo";
 import { Avatar } from "./persona";
+import { FILTRO_PERSONAS } from "./guardado";
 import { CalendarDays, Check, Link2, LogOut, Megaphone, ChevronDown, House, Images, Lightbulb, ListChecks, Menu, Palette, Plus, Settings, SquarePen } from "lucide-react";
 
 const ic = { size: 18, strokeWidth: 1.6, "aria-hidden": true } as const;
@@ -104,6 +105,9 @@ export function Sidebar({ brands, usuario, salir }: { brands: SidebarBrand[]; us
 
   const cerrar = () => setOpen(false);
   const base = actual ? `/marcas/${actual.slug}` : "";
+  // "Míos" (o la persona elegida) se guarda en el navegador: las secciones con filtro por persona lo llevan.
+  const filtro = useSyncExternalStore(FILTRO_PERSONAS.subscribe, FILTRO_PERSONAS.read, () => null);
+  const conDe = (href: string) => (filtro ? `${href}?de=${encodeURIComponent(filtro)}` : href);
   const is = (p: string) => pathname === p;
   const starts = (p: string) => pathname.startsWith(p);
 
@@ -133,7 +137,7 @@ export function Sidebar({ brands, usuario, salir }: { brands: SidebarBrand[]; us
       </Link>
 
       {brands.length > 0 && (
-        <div ref={pickerRef} className="relative">
+        <div ref={pickerRef} className="relative" data-tutorial="selector-marca">
           <span className="mb-1 block px-3 text-[11px] font-medium uppercase tracking-wider text-ink-3">Marca</span>
           <button type="button" onClick={() => setPicker((v) => !v)} aria-expanded={picker} className="flex w-full items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-sm hover:border-line-strong">
             <span className="flex-1 truncate font-medium">{actual?.nombre}</span>
@@ -142,7 +146,7 @@ export function Sidebar({ brands, usuario, salir }: { brands: SidebarBrand[]; us
           {picker && (
             <div className="absolute inset-x-0 top-full z-50 mt-1 rounded-xl border border-line bg-surface p-1 shadow-lg">
               {brands.map((b) => (
-                <Link key={b.slug} href={`/marcas/${b.slug}`} onClick={() => { setPicker(false); cerrar(); }} className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-[#f3f1ea] ${b.slug === actual?.slug ? "font-medium" : ""}`}>
+                <Link key={b.slug} href={conDe(`/marcas/${b.slug}`)} onClick={() => { setPicker(false); cerrar(); }} className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-[#f3f1ea] ${b.slug === actual?.slug ? "font-medium" : ""}`}>
                   <span className="flex-1 truncate">{b.nombre}</span>
                   {b.slug === actual?.slug && <Check size={15} strokeWidth={2} className="text-accent" aria-hidden />}
                 </Link>
@@ -157,19 +161,19 @@ export function Sidebar({ brands, usuario, salir }: { brands: SidebarBrand[]; us
       )}
 
       {actual && (
-        <nav className="space-y-0.5" aria-label={`Secciones de ${actual.nombre}`}>
-          <Item href={base} icon={<ListChecks {...ic} />} label="Pendientes" active={is(base)} count={actual.hoy || undefined} tone={nuevo(0)} onNavigate={cerrar} />
-          <Item href={`${base}/calendario`} icon={<CalendarDays {...ic} />} label="Calendario" active={starts(`${base}/calendario`)} onNavigate={cerrar} />
-          <Item href={`${base}/posts`} icon={<SquarePen {...ic} />} label="Posts" active={starts(`${base}/posts`)} count={actual.borradores || undefined} tone={nuevo(1)} onNavigate={cerrar} />
+        <nav className="space-y-0.5" aria-label={`Secciones de ${actual.nombre}`} data-tutorial="menu-secciones">
+          <Item href={conDe(base)} icon={<ListChecks {...ic} />} label="Pendientes" active={is(base)} count={actual.hoy || undefined} tone={nuevo(0)} onNavigate={cerrar} />
+          <Item href={conDe(`${base}/calendario`)} icon={<CalendarDays {...ic} />} label="Calendario" active={starts(`${base}/calendario`)} onNavigate={cerrar} />
+          <Item href={conDe(`${base}/posts`)} icon={<SquarePen {...ic} />} label="Posts" active={starts(`${base}/posts`)} count={actual.borradores || undefined} tone={nuevo(1)} onNavigate={cerrar} />
           <Item href={`${base}/topics`} icon={<Lightbulb {...ic} />} label="Topics" active={starts(`${base}/topics`)} count={actual.topics || undefined} tone={nuevo(2)} onNavigate={cerrar} />
-          <Item href={`${base}/ads`} icon={<Megaphone {...ic} />} label="Anuncios" active={starts(`${base}/ads`)} onNavigate={cerrar} />
+          <Item href={conDe(`${base}/ads`)} icon={<Megaphone {...ic} />} label="Anuncios" active={starts(`${base}/ads`)} onNavigate={cerrar} />
           <Item href={`${base}/referencias`} icon={<Images {...ic} />} label="Referencias" active={starts(`${base}/referencias`)} onNavigate={cerrar} />
           <Item href={`${base}/marca`} icon={<Palette {...ic} />} label="Marca y redes" active={starts(`${base}/marca`)} onNavigate={cerrar} />
         </nav>
       )}
 
       <nav className="mt-auto space-y-0.5 border-t border-line pt-4" aria-label="General">
-        <Item href="/" icon={<House {...ic} />} label="Todas las marcas" active={is("/")} onNavigate={cerrar} />
+        <Item href={conDe("/")} icon={<House {...ic} />} label="Todas las marcas" active={is("/")} onNavigate={cerrar} />
         <Item href="/cuentas" icon={<Link2 {...ic} />} label="Cuentas" active={starts("/cuentas")} onNavigate={cerrar} />
         <Item href="/ajustes" icon={<Settings {...ic} />} label="Ajustes" active={starts("/ajustes")} onNavigate={cerrar} />
       </nav>

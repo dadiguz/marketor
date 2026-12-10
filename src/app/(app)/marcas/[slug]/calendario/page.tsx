@@ -11,6 +11,10 @@ import { AutoRefresh } from "@/components/client";
 import { SemanaForm } from "./forms";
 import { Pestanas } from "./pestanas";
 import { PostCard } from "@/components/post-card";
+import { Avatar } from "@/components/persona";
+import { PersonaFilter } from "@/components/persona-filter";
+import { deParam, equipo } from "@/lib/responsables";
+import { quienSiHay } from "@/lib/sesion";
 
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
@@ -27,9 +31,14 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
   const fin = sumar(ultimo, 7 - diaIso(ultimo));
   const dias: string[] = [];
   for (let f = inicio; f <= fin; f = sumar(f, 1)) dias.push(f);
-  const posts = await postsEntre(b.id,inicio,fin);
+  const [miembros, yo] = await Promise.all([equipo(), quienSiHay()]);
+  const de = deParam(sp.de, miembros);
+  // Los días que faltan se calculan con todos los posts; con filtro solo se muestran los de esa persona.
+  const todos = await postsEntre(b.id, inicio, fin);
+  const posts = de === null ? todos : await postsEntre(b.id, inicio, fin, de);
   const cadencia = (await redesDe(b.id)).filter((r) => r.activa);
-  const sinFecha = (await listarPosts(b.id)).filter((p) => !p.fecha && p.estado !== "publicado");
+  const sinFecha = (await listarPosts(b.id, de)).filter((p) => !p.fecha && p.estado !== "publicado");
+  const conDe = (q: string) => (de === null ? q : `${q}${q.includes("?") ? "&" : "?"}de=${de}`);
   const base = `/marcas/${b.slug}`;
   const abierta = await propuestaAbierta(b.id);
   const otroMes = (n: number) => iso(new Date(d.getFullYear(), d.getMonth() + n, 1)).slice(0, 7);
@@ -42,12 +51,15 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
           {nombreMes(primero)}
         </PageTitle>
         <nav className="flex gap-2" aria-label="Cambiar de mes">
-          <Link href={`${base}/calendario?mes=${otroMes(-1)}`} className="btn">← Mes anterior</Link>
-          <Link href={`${base}/calendario`} className="btn">Hoy</Link>
-          <Link href={`${base}/calendario?mes=${otroMes(1)}`} className="btn">Mes siguiente →</Link>
+          <Link href={conDe(`${base}/calendario?mes=${otroMes(-1)}`)} className="btn">← Mes anterior</Link>
+          <Link href={conDe(`${base}/calendario`)} className="btn">Hoy</Link>
+          <Link href={conDe(`${base}/calendario?mes=${otroMes(1)}`)} className="btn">Mes siguiente →</Link>
         </nav>
       </div>
       <Pestanas base={base} propuesta={abierta ? (await postsDePropuesta(abierta.id)).length : null} actual="mes" />
+      <div className="mb-5">
+        <PersonaFilter equipo={miembros} yo={yo?.id ?? null} activo={de} ruta={`${base}/calendario`} query={typeof sp.mes === "string" && sp.mes === mes ? { mes } : {}} />
+      </div>
       {abierta ? (
         <div className="card mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
           <p className="text-sm">Hay una propuesta abierta para la semana del {fechaLarga(abierta.semana).toLowerCase()}. Revísala y acéptala para que entre al calendario.</p>
@@ -58,7 +70,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
       )}
 
       <div className="-mx-4 overflow-x-auto px-4 lg:-mx-0 lg:px-0">
-        <div className="card min-w-[760px] overflow-hidden">
+        <div className="card min-w-[760px] overflow-hidden" data-tutorial="calendario-mes">
           <div className="grid grid-cols-7 border-b border-line bg-[#f5f3ec] text-xs font-medium uppercase tracking-wider text-ink-2">
             {DIAS.map((x) => <div key={x} className="px-2 py-2">{x}</div>)}
           </div>
@@ -66,7 +78,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
             {dias.map((f) => {
               const delDia = posts.filter((p) => p.fecha === f);
               const fuera = f.slice(0, 7) !== mes;
-              const faltan = f >= hoy() ? cadencia.filter((r) => r.dias.includes(diaIso(f)) && !delDia.some((p) => p.red === r.red && p.estado !== "fallido")) : [];
+              const faltan = f >= hoy() ? cadencia.filter((r) => r.dias.includes(diaIso(f)) && !todos.some((p) => p.fecha === f && p.red === r.red && p.estado !== "fallido")) : [];
               return (
                 <div key={f} className={`min-h-28 border-b border-r border-line p-1.5 [&:nth-child(7n)]:border-r-0 ${fuera ? "bg-[#faf9f5] text-ink-3" : ""}`}>
                   <div className="mb-1 flex items-center justify-between px-0.5">
@@ -79,10 +91,13 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
                       const e = estadoDe(p);
                       const c = RED_COLOR[p.red] ?? RED_COLOR.x;
                       return (
-                        <Link key={p.id} href={`${base}/posts/${p.id}`} className="block rounded-md px-1.5 py-1 text-[11px] leading-snug hover:brightness-95" style={{ background: c.bg, color: c.fg }}>
+                        <Link key={p.id} href={`${base}/posts/${p.id}`} title={p.responsable_nombre ? `Lo lleva ${p.responsable_nombre}` : undefined} className="block rounded-md px-1.5 py-1 text-[11px] leading-snug hover:brightness-95" style={{ background: c.bg, color: c.fg }}>
                           <span className="font-medium">{REDES[p.red]} {p.hora ?? ""}</span>
                           <span className="block truncate">{p.titulo || "Sin título"}</span>
-                          <span className="block opacity-80">{e.label}</span>
+                          <span className="flex items-center gap-1">
+                            <span className="min-w-0 flex-1 truncate opacity-80">{e.label}</span>
+                            {p.responsable_nombre && <Avatar nombre={p.responsable_nombre} foto={p.responsable_foto} size={14} className={p.asignado_id ? "" : "opacity-70"} />}
+                          </span>
                         </Link>
                       );
                     })}

@@ -38,6 +38,11 @@ const TIPO = { type: "string", enum: ["empresa", "actualidad", "opinion", "efeme
 const VERSION = { type: "integer", description: "La versión del post que leíste. Si cambió, 409." };
 const VERSION_VARIANTE = { type: "integer", description: "La versión de la variante que leíste. Si cambió, 409." };
 const RESPONSABLE = obj({ usuario_id: { type: ["integer", "null"], description: "Id de una persona (ver /equipo) o null" } }, ["usuario_id"]);
+const RESPONSABLE_HEREDADO = {
+  type: ["object", "null"],
+  description: "Quién lo tiene: el asignado; si no hay, el responsable de la marca, quien creó la marca o quien lo pidió. `heredado`: true si no es el asignado.",
+  properties: { id: { type: "integer" }, nombre: { type: "string" }, heredado: { type: "boolean" } },
+};
 const ASIGNAR_A = { type: ["integer", "null"], description: "Persona que lo tendrá. Si no viene: quien lo pide si es persona; si es un agente, el responsable de la marca." };
 const PLATAFORMA = { type: "string", enum: ["meta", "linkedin", "google"] };
 const OBJETIVO = { type: "string", enum: ["reconocimiento", "trafico", "contactos", "ventas"] };
@@ -71,6 +76,7 @@ export const openapi = {
       "La regla de `publicar` también cubre aceptar una semana (sin el permiso, en redes donde la marca publica sola los posts quedan en borrador),",
       "cambiar la cuenta de una marca, la publicación automática y quitar la aprobación de una red.",
       "Lo que crea un agente queda del responsable de la marca (o de quien indique `asignar_a`); solo se asigna a personas.",
+      "Posts, anuncios y semanas traen `asignado` (la persona asignada) y `responsable` (quién lo tiene: el asignado o, si no hay, el responsable de la marca, quien la creó o quien lo pidió; `heredado` true si no es el asignado). No toques lo que tiene otra persona salvo que te lo pidan.",
       "Imágenes: `GET /archivo/…` (las URLs vienen en cada post), con `?w=480` para una miniatura webp.",
     ].join(" "),
   },
@@ -103,7 +109,8 @@ export const openapi = {
         imagenes: { type: "array", items: obj({ n: { type: "integer" }, url: { type: "string" }, miniatura: { type: "string" } }) },
         diseno: { type: "object", description: "Láminas de la imagen (solo en GET /posts/{id})" },
         revision: { type: ["object", "null"], description: "Calificación, observaciones y propuestas de cambio" },
-        asignado: { type: ["object", "null"] },
+        asignado: { type: ["object", "null"], description: "Persona asignada a este post (sin herencia)" },
+        responsable: RESPONSABLE_HEREDADO,
         ocupado: { type: ["object", "null"], description: "Si Claude lo está trabajando, la tarea" },
       }),
     },
@@ -193,8 +200,8 @@ export const openapi = {
       get: op({ summary: "La propuesta de semana abierta, con sus posts (o null)", params: [SLUG] }),
       post: op({ summary: "Proponer una semana (un post por cada día vacío)", description: "Solo una propuesta abierta por marca (409). Nada entra al calendario hasta aceptarla.", permiso: "escribir", status: 202, params: [SLUG], body: obj({ semana: { type: "string", description: "Su lunes, AAAA-MM-DD" }, gol: { type: "boolean" }, asignar_a: ASIGNAR_A }, ["semana"]) }),
     },
-    "/marcas/{slug}/semana/aceptar": { post: op({ summary: "Aceptar la propuesta: sus posts entran al calendario", description: "Sin el permiso publicar, en redes donde la marca publica sola quedan en borrador (en_borrador_por_permiso). `propuesta` evita aceptar otra que no revisaste.", permiso: "escribir", params: [SLUG], body: obj({ propuesta: { type: "integer" } }) }) },
-    "/marcas/{slug}/semana/descartar": { post: op({ summary: "Descartar la propuesta (borra sus posts, libera sus topics)", permiso: "escribir", params: [SLUG], body: obj({ propuesta: { type: "integer" } }) }) },
+    "/marcas/{slug}/semana/aceptar": { post: op({ summary: "Aceptar la propuesta: sus posts entran al calendario", description: "Sin el permiso publicar, en redes donde la marca publica sola quedan en borrador (en_borrador_por_permiso). Con llave, `propuesta` es obligatorio (422 si falta): el id de la que revisaste; si la abierta ya es otra, 409.", permiso: "escribir", params: [SLUG], body: obj({ propuesta: { type: "integer", description: "Id de la propuesta que revisaste. Obligatorio con llave." } }, ["propuesta"]) }) },
+    "/marcas/{slug}/semana/descartar": { post: op({ summary: "Descartar la propuesta (borra sus posts, libera sus topics)", description: "Con llave, `propuesta` es obligatorio (422 si falta); si la abierta ya es otra, 409.", permiso: "escribir", params: [SLUG], body: obj({ propuesta: { type: "integer", description: "Id de la propuesta que revisaste. Obligatorio con llave." } }, ["propuesta"]) }) },
     "/marcas/{slug}/semana/posts/{id}": { delete: op({ summary: "Quitar un post de la propuesta", permiso: "escribir", params: [SLUG, ID] }) },
     "/marcas/{slug}/semana/responsable": { put: op({ summary: "Quién tiene la propuesta (sus posts pasan a esa persona)", permiso: "escribir", params: [SLUG], body: RESPONSABLE }) },
 

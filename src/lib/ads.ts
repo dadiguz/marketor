@@ -13,6 +13,7 @@ import { leerArticulo } from "./fuentes";
 import { esc } from "./text";
 import { zip, type Entrada } from "./zip";
 import type { Autor } from "./sesion";
+import { COLUMNAS_RESPONSABLE, filtroDe, RESPONSABLE, type ConResponsable, type De } from "./responsables";
 
 /**
  * Anuncios: assets para campañas de pago en Meta, LinkedIn y Google Display. Solo se generan aquí
@@ -78,7 +79,7 @@ export type Ad = {
   creado_por: string; creado_por_id: number | null; aprobado_por_id: number | null; aprobado_en: string | null; creado_en: string; actualizado_en: string;
   asignado_id: number | null;
   creador_nombre?: string | null; creador_foto?: string | null; aprobador_nombre?: string | null; aprobador_foto?: string | null;
-};
+} & ConResponsable;
 export type Variante = { id: number; ad_id: number; orden: number; angulo: string; diseno_json: string; copy_json: string; revision_json: string | null; actualizado_en: string; version: number };
 
 export const carpetaAd = (id: number) => path.join(dataDir(), "ads", String(id));
@@ -88,10 +89,14 @@ export const disenoDe = (v: Pick<Variante, "diseno_json">) => DisenoAd.parse(jso
 export const copyDe = (v: Pick<Variante, "copy_json">) => CopyAd.parse(json<unknown>(v.copy_json, {}));
 export const imagenAd = (adId: number, orden: number, f: Formato, v: string, w?: number) => `/api/archivo/ads/${adId}/v${orden}/${f}.jpg?v=${encodeURIComponent(v)}${w ? `&w=${w}` : ""}`;
 
-const CON_PERSONAS = `SELECT a.*, uc.nombre AS creador_nombre, uc.foto AS creador_foto, ua.nombre AS aprobador_nombre, ua.foto AS aprobador_foto
-  FROM ads a LEFT JOIN usuarios uc ON uc.id = a.creado_por_id LEFT JOIN usuarios ua ON ua.id = a.aprobado_por_id`;
+const CON_PERSONAS = `SELECT a.*, uc.nombre AS creador_nombre, uc.foto AS creador_foto, ua.nombre AS aprobador_nombre, ua.foto AS aprobador_foto, ${COLUMNAS_RESPONSABLE}
+  FROM ads a LEFT JOIN usuarios uc ON uc.id = a.creado_por_id LEFT JOIN usuarios ua ON ua.id = a.aprobado_por_id LEFT JOIN usuarios ur ON ur.id = ${RESPONSABLE("a")}`;
 export const getAd = (id: number) => get<Ad>(`${CON_PERSONAS} WHERE a.id = ?`, id);
-export const listarAds = (brandId: number) => all<Ad>(`${CON_PERSONAS} WHERE a.brand_id = ? ORDER BY a.id DESC`, brandId);
+/** Anuncios de la marca, del más nuevo al más viejo. Con `de`, solo los que tiene esa persona (o nadie). */
+export const listarAds = (brandId: number, de: De = null) => {
+  const f = filtroDe(RESPONSABLE("a"), de);
+  return all<Ad>(`${CON_PERSONAS} WHERE a.brand_id = ?${f.sql} ORDER BY a.id DESC`, brandId, ...f.params);
+};
 export const variantesDe = (adId: number) => all<Variante>("SELECT * FROM ad_variantes WHERE ad_id = ? ORDER BY orden", adId);
 
 /* ---------- Dibujo ---------- */

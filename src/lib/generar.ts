@@ -113,12 +113,12 @@ async function redactar(b: Brand, t: Topic, red: Red, idioma: "es" | "en", gol: 
   return { titulo: corta(s.titulo_interno, 80), copy: s.copy.trim(), diseno, pillarId: pilar ?? t.pillar_id };
 }
 
-/** Crea un post "Generando" por cada red y lo completa en segundo plano. Devuelve los ids. */
 /**
- * `autoAprobar` false: aunque la red no pida aprobación, los posts quedan en borrador (lo pide un agente sin
- * permiso de publicar: nada suyo puede salir en una red sin que una persona intervenga).
+ * Crea un post "Generando" por cada red y lo completa en segundo plano. Devuelve los ids.
+ * `retener`: redes donde el post queda en borrador aunque la red no pida aprobación (lo pide un agente sin permiso
+ * de publicar y ahí la marca publica sola lo aprobado: nada suyo puede salir sin que una persona intervenga).
  */
-export async function generarPosts(b: Brand, topicId: number, redes: Red[], quien: Autor, en?: { fecha: string; hora: string; propuestaId: number }, gol = false, autoAprobar = true): Promise<number[]> {
+export async function generarPosts(b: Brand, topicId: number, redes: Red[], quien: Autor, en?: { fecha: string; hora: string; propuestaId: number }, gol = false, retener: ReadonlySet<Red> = new Set()): Promise<number[]> {
   const t = await get<Topic>("SELECT id, brand_id, titulo, notas, tipo, url, pillar_id FROM topics WHERE id = ? AND brand_id = ?", topicId, b.id);
   if (!t) throw new Error("Topic no encontrado.");
   const cfg = await redesDe(b.id);
@@ -144,7 +144,7 @@ export async function generarPosts(b: Brand, topicId: number, redes: Red[], quie
         await revisar(b, id).catch(() => {});
         // Sin aprobación humana en esa red, el post queda aprobado de una vez.
         // Un post de una propuesta espera a que acepten la semana; no se aprueba solo.
-        const auto = autoAprobar && c && !c.aprobacion && !en;
+        const auto = c && !c.aprobacion && !en && !retener.has(red);
         await run("UPDATE posts SET estado = ?, aprobado_por = ?, error = NULL, actualizado_en = datetime('now') WHERE id = ? AND estado = 'generando'", auto ? "aprobado" : "borrador", auto ? "Automático (la red no pide aprobación)" : null, id);
       } catch (e) {
         await run("UPDATE posts SET estado = 'fallido', error = ?, actualizado_en = datetime('now') WHERE id = ?", `No se pudo generar: ${errorLegible(e)}`, id);

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { run } from "@/lib/db";
-import { quien as sesion } from "@/lib/sesion";
+import { quien as sesion, usuarioPorId } from "@/lib/sesion";
 import { signIn, signOut } from "@/auth";
 import { AuthError } from "next-auth";
 import { deleteSecret, setSecret } from "@/lib/secrets";
@@ -15,17 +15,17 @@ import { probarPexels } from "@/lib/stock";
 import { ErrorServicio, marcaOError, persona } from "@/lib/servicios/comun";
 import {
   aplicarPropuestasPost, cambiarEstadoPost, corregirLaminaPost, crearPostManual as crearPostManualS, descartarPropuestaPost, editarPost,
-  eliminarPost as eliminarPostS, eliminarPosts as eliminarPostsS, generarDesdeTopic, meterGolPost, proponerPostsDe as proponerPostsS, publicarPost, regenerarPost, revisarPost,
+  asignarPost, asignarPosts, eliminarPost as eliminarPostS, eliminarPosts as eliminarPostsS, generarDesdeTopic, meterGolPost, proponerPostsDe as proponerPostsS, publicarPost, regenerarPost, revisarPost,
 } from "@/lib/servicios/posts";
 import {
   agregarFuente as agregarFuenteS, crearTopic as crearTopicS, estadoTopic as estadoTopicS, leerFuentesDe, leerGratis as leerGratisS, proponerTopicsDe, quitarFuente as quitarFuenteS,
 } from "@/lib/servicios/topics";
-import { aceptarSemana as aceptarSemanaS, descartarSemana as descartarSemanaS, proponerSemana as proponerSemanaS, quitarDeSemana as quitarDeSemanaS } from "@/lib/servicios/semana";
+import { aceptarSemana as aceptarSemanaS, asignarSemana, descartarSemana as descartarSemanaS, proponerSemana as proponerSemanaS, quitarDeSemana as quitarDeSemanaS } from "@/lib/servicios/semana";
 import {
-  aprobarAnuncio, corregirVarianteAd, editarTextosAd, eliminarAnuncio, regenerarAnuncio, revisarVarianteAd,
+  aprobarAnuncio, asignarAnuncio, corregirVarianteAd, editarTextosAd, eliminarAnuncio, regenerarAnuncio, revisarVarianteAd,
 } from "@/lib/servicios/anuncios";
 import {
-  borrarArchivo as borrarArchivoS, crearMarca as crearMarcaS, editarMarca, eliminarMarca as eliminarMarcaS, guardarRedes as guardarRedesS, leerReferencias as leerReferenciasS,
+  asignarMarca, borrarArchivo as borrarArchivoS, crearMarca as crearMarcaS, editarMarca, eliminarMarca as eliminarMarcaS, guardarRedes as guardarRedesS, leerReferencias as leerReferenciasS,
   quitarReferencia as quitarReferenciaS,
 } from "@/lib/servicios/marcas";
 import { asignarCuentaDe, guardarPublicacionDe, probarCuentaDe as probarCuentaS } from "@/lib/servicios/cuentas";
@@ -753,4 +753,71 @@ export async function eliminarAd(slug: string, id: number): Promise<FormState> {
     if (!(e instanceof ErrorServicio && e.status === 404)) return fallo(e);
   }
   redirect(`/marcas/${slug}/ads`);
+}
+
+/* ---------- Responsables ---------- */
+
+/** Nombre de una persona para el aviso ("Ahora lo lleva Ana."). */
+async function nombreDe(id: number | null): Promise<string> {
+  if (id === null) return "";
+  return (await usuarioPorId(id))?.nombre ?? "esa persona";
+}
+
+const avisoAsignado = async (id: number | null, yo: number | null, que: string) =>
+  id === null ? `${que} quedó sin responsable.` : id === yo ? `Ahora ${que.toLowerCase()} es tuyo.` : `Ahora ${que.toLowerCase()} lo lleva ${await nombreDe(id)}.`;
+
+export async function asignarMarcaDe(slug: string, usuarioId: number | null): Promise<FormState> {
+  const yo = persona(await sesion());
+  try {
+    await asignarMarca(yo, await marcaOError(slug), usuarioId);
+    refresh();
+    return { ok: true, message: usuarioId === null ? "La marca quedó sin responsable." : usuarioId === yo.id ? "Ahora llevas esta marca." : `Ahora la marca la lleva ${await nombreDe(usuarioId)}.` };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function asignarPostDe(slug: string, id: number, usuarioId: number | null): Promise<FormState> {
+  const yo = persona(await sesion());
+  try {
+    await asignarPost(yo, await marcaOError(slug), id, usuarioId);
+    refresh();
+    return { ok: true, message: await avisoAsignado(usuarioId, yo.id, "El post") };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function asignarPostsDe(slug: string, ids: number[], usuarioId: number | null): Promise<FormState> {
+  const yo = persona(await sesion());
+  try {
+    const n = await asignarPosts(yo, await marcaOError(slug), ids, usuarioId);
+    refresh();
+    if (!n) return { ok: true, message: "No cambió nada: esos posts ya estaban así." };
+    return { ok: true, message: usuarioId === null ? `${n} post(s) quedaron sin asignar.` : `${n} post(s) asignados a ${usuarioId === yo.id ? "ti" : await nombreDe(usuarioId)}.` };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function asignarAnuncioDe(slug: string, id: number, usuarioId: number | null): Promise<FormState> {
+  const yo = persona(await sesion());
+  try {
+    await asignarAnuncio(yo, await marcaOError(slug), id, usuarioId);
+    refresh();
+    return { ok: true, message: await avisoAsignado(usuarioId, yo.id, "El anuncio") };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+export async function asignarSemanaDe(slug: string, usuarioId: number | null): Promise<FormState> {
+  const yo = persona(await sesion());
+  try {
+    await asignarSemana(yo, await marcaOError(slug), usuarioId);
+    refresh();
+    return { ok: true, message: usuarioId === null ? "La semana quedó sin asignar." : usuarioId === yo.id ? "Ahora la semana es tuya, con sus posts." : `Ahora la semana la lleva ${await nombreDe(usuarioId)}, con sus posts.` };
+  } catch (e) {
+    return fallo(e);
+  }
 }
