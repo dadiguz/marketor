@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { connection } from "next/server";
 import { auth } from "@/auth";
 import { get, insert, run } from "./db";
 
@@ -16,6 +17,9 @@ export class SinSesion extends Error {
 
 /** Quién está usando la app. Lanza SinSesion si no hay sesión: las acciones no dependen solo del proxy. */
 export const quien = cache(async (): Promise<Usuario> => {
+  // Siempre dentro de la petición: auth() usa valores aleatorios (puede renovar la cookie) y no
+  // puede correr al prerenderizar.
+  await connection();
   const s = await auth();
   const email = s?.user?.email?.toLowerCase();
   if (!email) throw new SinSesion();
