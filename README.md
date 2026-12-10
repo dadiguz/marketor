@@ -67,6 +67,11 @@ The repo ships with no brands. A brand is a package: a `.zip` with
 - **The Meta app must be in Live mode**, or only people with a role on the app can see the posts.
 - **LinkedIn and X**: manual for now. Download the post package (images, carousel PDF and text), post it, and mark it as published.
 
+## Agents and owners
+
+- **Agents** use the same features through a REST API at `/api/v1`, with a key created in **Ajustes → Agentes** (`Authorization: Bearer mkt_…`). Keys have three permissions: read, write and publish; without publish, nothing an agent does can reach a network without a person stepping in. Guide with examples: [API.md](API.md). Full description: `/api/v1/openapi.json`. `scripts/recorrido-api.sh` walks through the API end to end with a key.
+- **Owners**: each brand can have a person who runs it, and each post, ad and proposed week can be assigned to a person. Unassigned means nobody has it. What a person creates is assigned to them; what an agent creates goes to the brand's owner (or stays unassigned if the brand has none). The **Míos** filter shows only your work, and edits are checked against the version you read, so two people (or a person and an agent) do not overwrite each other.
+
 ## Where your data lives
 
 The database is Postgres. Files (logos, photos, references, post images, stock photos) live in `MARKETOR_HOME` (`/data` in Docker, `~/.marketor` by default). Settings and secrets are stored in the database; secrets are encrypted with `APP_SECRET`, and environment variables such as `ANTHROPIC_API_KEY` take precedence. **Ajustes → Exportar todo** downloads the data and files (never secrets) as one `.zip`, and **Importar todo** restores it; it also accepts the `.zip` exported by the old desktop version (SQLite).

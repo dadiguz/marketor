@@ -40,7 +40,15 @@ Aunque la pantalla sea interna, la app vuelve a comprobar que el correo sea del 
 4. **Ajustes → API key de Claude**: pégala de nuevo (o define `ANTHROPIC_API_KEY`). Los tokens del llavero de la Mac no viajan en el `.zip`, a propósito.
 5. **Cuentas**: conecta la cuenta de Facebook e Instagram y asígnala a cada marca en **Marca y redes**.
 
-## 4. Comprobar
+## 4. Agentes (API)
+
+Los agentes usan la API en `https://<tu-dominio>/api/v1`; no necesita variables nuevas. La llave de cada agente se crea en **Ajustes → Agentes** (se ve una sola vez) y se revoca ahí mismo. `BOT_TOKEN` es el acceso anterior del bot y se retirará cuando migre a la API. Guía para el agente, con ejemplos y reglas: [API.md](../API.md). Para comprobar el despliegue de punta a punta:
+
+```bash
+MARKETOR=https://<tu-dominio> LLAVE=mkt_... scripts/recorrido-api.sh
+```
+
+## 5. Comprobar
 
 - Sin sesión, cualquier página manda a la pantalla de entrada.
 - Un Gmail personal no puede entrar.

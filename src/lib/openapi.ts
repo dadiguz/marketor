@@ -1,6 +1,7 @@
 /**
  * Descripción de la API (/api/v1/openapi.json). Pública: solo describe, no da acceso.
- * Cubre lo general, marcas, posts, topics, calendario y semana, anuncios y cuentas.
+ * Cubre todas las rutas de src/app/api/v1: lo general, marcas, posts, topics, calendario y semana, anuncios y cuentas.
+ * Guía para agentes, con ejemplos: API.md en la raíz del repositorio.
  */
 
 type Op = { summary: string; description?: string; permiso?: "leer" | "escribir" | "publicar"; body?: object; multipart?: object; params?: object[]; status?: number; query?: object[] };
@@ -116,6 +117,7 @@ export const openapi = {
     },
   },
   paths: {
+    "/openapi.json": { get: { ...op({ summary: "Esta descripción (no pide llave)" }), security: [] } },
     "/yo": { get: op({ summary: "Quién soy y mis permisos" }) },
     "/equipo": { get: op({ summary: "Personas y agentes (ids para asignar)" }) },
     "/marcas": {
