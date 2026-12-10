@@ -26,7 +26,7 @@ Aunque la pantalla sea interna, la app vuelve a comprobar que el correo sea del 
 4. **Environment**: las variables de `.env.example`. Genera `AUTH_SECRET`, `APP_SECRET` y `BOT_TOKEN` con `openssl rand -base64 32`. Guarda `APP_SECRET` en tu gestor de contraseñas: sin él no se pueden leer los tokens guardados.
    - `AUTH_URL=https://<tu-dominio>`
    - `AUTH_TRUST_HOST=true`
-   - `ALLOWED_EMAIL_DOMAIN=dallio.io`
+   - `ALLOWED_EMAIL_DOMAIN=tu-empresa.com` (el dominio de los correos de tu equipo)
    - `TZ=America/Tijuana` (la zona de las publicaciones agendadas)
 5. **Domains**: tu dominio con HTTPS hacia el puerto **3000**.
 6. **Advanced → Replicas: 1**.

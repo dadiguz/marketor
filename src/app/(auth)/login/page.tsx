@@ -11,7 +11,7 @@ async function Formulario({ searchParams }: PageProps<"/login">) {
   const sp = await searchParams;
   const error = typeof sp.error === "string" ? (ERRORES[sp.error] ?? "No se pudo iniciar sesión. Intenta de nuevo.") : null;
   const volver = typeof sp.volver === "string" && sp.volver.startsWith("/") && !sp.volver.startsWith("//") ? sp.volver : "/";
-  const dominio = process.env.ALLOWED_EMAIL_DOMAIN || "dallio.io";
+  const dominio = process.env.ALLOWED_EMAIL_DOMAIN || "";
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
       <div className="w-full max-w-sm">
@@ -22,7 +22,7 @@ async function Formulario({ searchParams }: PageProps<"/login">) {
         <div className="card space-y-5 p-6">
           <div className="text-center">
             <h1 className="text-lg font-medium">Inicia sesión</h1>
-            <p className="mt-1 text-sm text-ink-2">Con tu cuenta de Google de @{dominio}.</p>
+            <p className="mt-1 text-sm text-ink-2">{dominio ? <>Con tu cuenta de Google de @{dominio}.</> : "Falta configurar ALLOWED_EMAIL_DOMAIN en el servidor."}</p>
           </div>
           {error && <p className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{error}</p>}
           <form action={entrarConGoogle.bind(null, volver)}>

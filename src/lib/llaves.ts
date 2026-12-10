@@ -23,7 +23,7 @@ export async function agentePorNombre(nombre: string): Promise<number> {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "")
       .slice(0, 40) || "agente";
-  const correo = `${slug}@agentes.${DOMINIO}`;
+  const correo = `${slug}@agentes.${DOMINIO || "local"}`;
   const fila = await get<{ id: number; tipo: string }>(
     `INSERT INTO usuarios (email, nombre, tipo) VALUES (?, ?, 'bot')
      ON CONFLICT (email) DO UPDATE SET nombre = excluded.nombre RETURNING id, tipo`,

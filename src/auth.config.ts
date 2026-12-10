@@ -8,7 +8,8 @@ import Credentials from "next-auth/providers/credentials";
  * Sesión con Google, solo para correos del dominio autorizado (ALLOWED_EMAIL_DOMAIN).
  * Configuración compartida y sin base de datos, para que también la use el proxy.
  */
-export const DOMINIO = (process.env.ALLOWED_EMAIL_DOMAIN || "dallio.io").toLowerCase();
+// Sin ALLOWED_EMAIL_DOMAIN nadie entra con Google: el dominio nunca va escrito en el código.
+export const DOMINIO = (process.env.ALLOWED_EMAIL_DOMAIN || "").trim().toLowerCase();
 
 const iguales = (a: string, b: string) => {
   const x = Buffer.from(a);
@@ -29,7 +30,7 @@ if (process.env.BOT_TOKEN) {
       credentials: { token: { label: "Token", type: "password" } },
       authorize: async (c) => {
         const t = typeof c?.token === "string" ? c.token : "";
-        return t && iguales(t, process.env.BOT_TOKEN!) ? { id: "bot", name: "Bot", email: `bot@${DOMINIO}` } : null;
+        return t && iguales(t, process.env.BOT_TOKEN!) ? { id: "bot", name: "Bot", email: `bot@${DOMINIO || "local"}` } : null;
       },
     }),
   );
@@ -42,7 +43,7 @@ if (process.env.ALLOW_DEV_LOGIN === "true" && process.env.NODE_ENV !== "producti
       id: "dev",
       name: "Modo de prueba",
       credentials: {},
-      authorize: async () => ({ id: "dev", name: "Usuario de prueba", email: `prueba@${DOMINIO}` }),
+      authorize: async () => ({ id: "dev", name: "Usuario de prueba", email: `prueba@${DOMINIO || "local"}` }),
     }),
   );
 }
@@ -57,7 +58,7 @@ export default {
       if (account?.provider !== "google") return true;
       // El parámetro hd solo sugiere la cuenta: se comprueba el dominio y que el correo esté verificado.
       const email = (profile?.email ?? "").toLowerCase();
-      return profile?.email_verified === true && email.endsWith(`@${DOMINIO}`) && (profile?.hd ?? "").toString().toLowerCase() === DOMINIO;
+      return DOMINIO !== "" && profile?.email_verified === true && email.endsWith(`@${DOMINIO}`) && (profile?.hd ?? "").toString().toLowerCase() === DOMINIO;
     },
   },
 } satisfies NextAuthConfig;

@@ -32,7 +32,7 @@ services:
       DATABASE_URL: "postgresql://marketor:marketor@db:5432/marketor"
       AUTH_URL: "${AUTH_URL:-http://localhost:3000}"
       AUTH_TRUST_HOST: "true"
-      ALLOWED_EMAIL_DOMAIN: "${ALLOWED_EMAIL_DOMAIN:-dallio.io}"
+      ALLOWED_EMAIL_DOMAIN: "${ALLOWED_EMAIL_DOMAIN:-}"
       TZ: "${TZ:-America/Tijuana}"
     volumes:
       - app_data:/data
