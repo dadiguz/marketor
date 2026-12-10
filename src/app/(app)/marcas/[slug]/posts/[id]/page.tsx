@@ -17,6 +17,7 @@ import { AREAS, cambiosDe, PRIORIDADES, revisionDe } from "@/lib/revision";
 import { conexionDe, puedePublicar } from "@/lib/meta";
 import { REDES } from "@/lib/marca";
 import { Editor } from "./editor";
+import { mensajeOcupado, ocupado } from "@/lib/tareas";
 
 async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const { slug, id } = await params;
@@ -27,6 +28,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const topic = p.topic_id ? await get<{ titulo: string; url: string }>("SELECT titulo, url FROM topics WHERE id = ?", p.topic_id) : undefined;
   const pilares = await all<{ id: number; nombre: string }>("SELECT id, nombre FROM pillars WHERE brand_id = ? ORDER BY id", b.id);
   const generando = p.estado === "generando";
+  const enCurso = await ocupado(`post:${p.id}`);
   const conectada = puedePublicar(await conexionDe(b.id), p.red);
   const diseno = disenoDe(p.diseno_json);
   const cred = creditos();
@@ -39,7 +41,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
 
   return (
     <>
-      {generando && <AutoRefresh seconds={3} />}
+      {generando ? <AutoRefresh seconds={3} /> : enCurso ? <AutoRefresh seconds={5} /> : null}
       <p className="mb-4 text-sm"><Link href={`${base}/posts`} className="text-ink-2 underline underline-offset-4 hover:text-ink">← Todos los posts</Link></p>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -81,6 +83,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
         </p>
       )}
       {generando && <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">Claude está redactando este post. La página se actualiza sola; suele tardar menos de un minuto.</p>}
+      {enCurso && <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">{mensajeOcupado(enCurso)} Mientras tanto no se puede editar.</p>}
       {p.error && <p className="mb-6 rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad">{p.error}</p>}
 
       {!generando && p.imagenes > 0 && (
@@ -216,7 +219,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
         <div>
           <Editor
             slug={b.slug}
-            post={{ id: p.id, titulo: p.titulo, copy: p.copy, tipo: p.tipo, pillar_id: p.pillar_id, fecha: p.fecha, hora: p.hora }}
+            post={{ id: p.id, titulo: p.titulo, copy: p.copy, tipo: p.tipo, pillar_id: p.pillar_id, fecha: p.fecha, hora: p.hora, version: p.version }}
             diseno={diseno}
             tipos={Object.entries(TIPOS)}
             tiposLamina={Object.entries(TIPOS_LAMINA)}
@@ -225,7 +228,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             maxLaminas={MAX_LAMINAS}
             pilares={pilares}
             fotos={archivosDe(b.slug, "fotos")}
-            bloqueado={generando}
+            bloqueado={generando || !!enCurso}
           />
           <div className="mt-10 flex flex-wrap gap-2 border-t border-line pt-5">
             <CopyButton text={p.copy} label="Copiar texto" />

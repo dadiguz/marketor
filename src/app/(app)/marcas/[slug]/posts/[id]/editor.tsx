@@ -7,7 +7,7 @@ import type { Diseno, Lamina } from "@/lib/plantillas";
 
 type Props = {
   slug: string;
-  post: { id: number; titulo: string; copy: string; tipo: string; pillar_id: number | null; fecha: string | null; hora: string | null };
+  post: { id: number; titulo: string; copy: string; tipo: string; pillar_id: number | null; fecha: string | null; hora: string | null; version: number };
   diseno: Diseno;
   tipos: [string, string][];
   tiposLamina: [string, string][];
@@ -48,6 +48,8 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
       {(state, pending) => (
         <fieldset disabled={bloqueado || pending} className="space-y-8">
           <input type="hidden" name="diseno" value={JSON.stringify({ etiqueta, laminas })} />
+          {/* Versión con la que se abrió: si alguien guarda antes, el servidor avisa en vez de pisar sus cambios. */}
+          <input type="hidden" name="version" value={post.version} />
           <div className="space-y-4">
             <h2 className="text-sm font-medium uppercase tracking-wider text-ink-2">Texto y fecha</h2>
             <div>
@@ -178,6 +180,9 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
           <div className="flex flex-wrap items-center gap-4">
             <button className="btn btn-primary">{pending ? "Guardando…" : "Guardar cambios"}</button>
             <FormMessage state={state} />
+            {state?.error && /recarga/i.test(state.error) && (
+              <button type="button" className="btn btn-sm" onClick={() => window.location.reload()}>Recargar</button>
+            )}
           </div>
         </fieldset>
       )}

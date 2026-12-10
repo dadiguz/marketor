@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { get, run } from "../db";
 import { getBrand, type Brand } from "../marca";
 import { getSecret } from "../secrets";
 import { mensajeOcupado, ocupado, Ocupado } from "../tareas";
@@ -26,8 +27,9 @@ export type Quien = Autor & { agente: boolean; puedePublicar: boolean };
 /** Una persona en la pantalla: siempre puede publicar. */
 export const persona = (a: Autor): Quien => ({ nombre: a.nombre, id: a.id, agente: false, puedePublicar: true });
 
-/** Mensaje del error para la pantalla (como `fallo` de las acciones). */
-export const mensajeDe = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Constancia de una acción, ligada a quien la hizo. */
+export const auditar = (u: Autor, que: string, detalle = "") =>
+  run("INSERT INTO audit_log (quien, que, detalle, usuario_id) VALUES (?, ?, ?, ?)", u.nombre, que, detalle, u.id);
 
 /** Valida con zod; el primer problema sale como 422 ("campo: mensaje"). */
 export function validar<T extends z.ZodType>(esquema: T, datos: unknown): z.output<T> {
@@ -39,6 +41,12 @@ export function validar<T extends z.ZodType>(esquema: T, datos: unknown): z.outp
 
 export async function marcaOError(slug: string): Promise<Brand> {
   const b = await getBrand(slug);
+  if (!b) throw new ErrorServicio("Marca no encontrada.", 404);
+  return b;
+}
+
+export async function marcaPorId(id: number): Promise<Brand> {
+  const b = await get<Brand>("SELECT * FROM brands WHERE id = ?", id);
   if (!b) throw new ErrorServicio("Marca no encontrada.", 404);
   return b;
 }
@@ -67,3 +75,11 @@ export async function conOcupado<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export const SIN_PUBLICAR = "La llave no tiene permiso para publicar.";
+
+/** Texto corto de cuánto hace: "hace menos de un minuto", "hace 5 min", "hace 2 h". */
+export function hace(minutos: number): string {
+  if (minutos < 1) return "hace menos de un minuto";
+  if (minutos < 60) return `hace ${minutos} min`;
+  if (minutos < 48 * 60) return `hace ${Math.round(minutos / 60)} h`;
+  return `hace ${Math.round(minutos / 1440)} días`;
+}

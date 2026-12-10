@@ -2,7 +2,7 @@ import { getActor, type Actor } from "./actor";
 import type { Permiso } from "./llaves";
 import { comoUsuario } from "./quien";
 import { ErrorServicio } from "./servicios/comun";
-import { Ocupado } from "./tareas";
+import { Ocupado, tareaApi } from "./tareas";
 
 /**
  * Envoltura de cada ruta de /api/v1: autentica (llave mkt_ o sesión), revisa el permiso, corre a nombre de
@@ -49,3 +49,8 @@ export async function cuerpo(req: Request): Promise<Record<string, unknown>> {
 }
 
 export const bool = (v: string | null) => v === "1" || v === "true" || v === "si" || v === "sí";
+
+/** Respuesta de algo que lanzó un trabajo (202): la tarea y cómo esperarla, más lo que ya se sabe. */
+export async function conTarea(id: number, extra: Record<string, unknown> = {}) {
+  return { ...extra, tarea: await tareaApi(id), esperar: `/api/v1/tareas/${id}?esperar=25` };
+}

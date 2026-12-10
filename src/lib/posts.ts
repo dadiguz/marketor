@@ -19,6 +19,10 @@ export type Post = {
   /** 1 = "mete gol": el texto conecta el tema con lo que hace la marca. */
   gol: number;
   creado_por_id: number | null; aprobado_por_id: number | null; aprobado_en: string | null; publicado_por_id: number | null;
+  /** Persona que lo tiene (migración 6). */
+  asignado_id: number | null;
+  /** Sube sola cuando cambia el contenido: quien edita con una versión vieja recibe un aviso. */
+  version: number;
   /** De la tabla usuarios (para mostrar su foto). */
   creador_nombre?: string | null; creador_foto?: string | null; creador_tipo?: string | null;
   aprobador_nombre?: string | null; aprobador_foto?: string | null; aprobador_tipo?: string | null;
