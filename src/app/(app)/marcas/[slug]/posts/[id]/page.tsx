@@ -14,7 +14,7 @@ import { ActionButton, AutoRefresh, CopyButton, Visor } from "@/components/clien
 import { miniatura } from "@/components/post-card";
 import { aplicarPropuesta, asignarPostDe, cambiarEstado, meterGol, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
 import { AREAS, cambiosDe, PRIORIDADES, revisionDe } from "@/lib/revision";
-import { conexionDe, puedePublicar } from "@/lib/meta";
+import { conexionesDe, puedePublicar } from "@/lib/cuentas";
 import { REDES } from "@/lib/marca";
 import { Editor } from "./editor";
 import { ocupado } from "@/lib/tareas";
@@ -34,7 +34,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const enCurso = await ocupado(`post:${p.id}`);
   const [miembros, yo] = await Promise.all([equipo(), quienSiHay()]);
   const responsable = p.responsable_id ? { id: p.responsable_id, nombre: p.responsable_nombre ?? "", foto: p.responsable_foto } : null;
-  const conectada = puedePublicar(await conexionDe(b.id), p.red);
+  const conectada = puedePublicar(await conexionesDe(b.id), p.red);
   const diseno = disenoDe(p.diseno_json);
   const cred = creditos();
   const rev = revisionDe(p.revision_json);

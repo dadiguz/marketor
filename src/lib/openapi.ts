@@ -147,10 +147,31 @@ export const openapi = {
     "/marcas/{slug}/referencias": { get: op({ summary: "Referencias y lo que Claude leyó de cada una", params: [SLUG] }) },
     "/marcas/{slug}/referencias/leer": { post: op({ summary: "Claude lee las referencias pendientes (en segundo plano)", permiso: "escribir", status: 202, params: [SLUG] }) },
     "/marcas/{slug}/referencias/{id}": { delete: op({ summary: "Quitar una referencia", permiso: "escribir", params: [SLUG, ID] }) },
-    "/marcas/{slug}/cuenta": { put: op({ summary: "La cuenta de redes que usa la marca (o null)", permiso: "publicar", params: [SLUG], body: obj({ cuenta_id: { type: ["integer", "null"] } }, ["cuenta_id"]) }) },
-    "/marcas/{slug}/publicacion": { put: op({ summary: "Publicación automática en Facebook e Instagram", permiso: "publicar", params: [SLUG], body: obj({ facebook: { type: "boolean" }, instagram: { type: "boolean" } }) }) },
-    "/cuentas": { get: op({ summary: "Cuentas de redes conectadas (sin tokens) y sus marcas" }) },
-    "/cuentas/{id}/probar": { post: op({ summary: "Comprobar que la cuenta responde en Meta", permiso: "escribir", params: [ID] }) },
+    "/marcas/{slug}/cuenta": {
+      put: op({
+        summary: "La cuenta de redes que usa la marca (una por proveedor), o null",
+        description: "Con `cuenta_id`, el proveedor (meta o linkedin) sale de la cuenta. Con `cuenta_id: null` se quita la de `proveedor` (meta si no viene).",
+        permiso: "publicar",
+        params: [SLUG],
+        body: obj({ cuenta_id: { type: ["integer", "null"] }, proveedor: { type: "string", enum: ["meta", "linkedin"] } }, ["cuenta_id"]),
+      }),
+    },
+    "/marcas/{slug}/publicacion": {
+      put: op({
+        summary: "Publicación automática en Facebook, Instagram y LinkedIn (solo cambia lo que mandes)",
+        description: "Cada red solo se enciende si la marca tiene cuenta para ella. Responde `publicacion_automatica` con cómo quedó.",
+        permiso: "publicar",
+        params: [SLUG],
+        body: obj({ facebook: { type: "boolean" }, instagram: { type: "boolean" }, linkedin: { type: "boolean" } }),
+      }),
+    },
+    "/cuentas": {
+      get: op({
+        summary: "Cuentas de redes conectadas (sin tokens) y sus marcas",
+        description: "`proveedor`: meta (página de Facebook con su Instagram) o linkedin (`tipo` persona u organizacion, con `urn`). LinkedIn trae `vence_en`, `dias_para_vencer` y `se_renueva`. Conectar o quitar cuentas se hace en pantalla.",
+      }),
+    },
+    "/cuentas/{id}/probar": { post: op({ summary: "Comprobar que la cuenta responde en su red (Meta o LinkedIn)", permiso: "escribir", params: [ID] }) },
     "/tareas": { get: op({ summary: "Últimos trabajos", query: [q("marca", "slug"), q("estado", "corriendo | lista | fallida"), q("mias", "1 para solo los míos"), q("limite", "máximo 200")] }) },
     "/tareas/{id}": { get: op({ summary: "Un trabajo; con ?esperar=N espera hasta N s (máximo 25) a que termine", params: [ID], query: [q("esperar", "segundos", { type: "integer" })] }) },
     "/archivo/{ruta}": { get: op({ summary: "Imagen o archivo (rutas de las URLs de cada post)", params: [p("ruta", "posts/12/1.jpg, …")], query: [q("w", "160 | 240 | 480 | 720: miniatura webp", { type: "integer" })] }) },
@@ -169,7 +190,14 @@ export const openapi = {
     "/posts/{id}/aprobar": { post: op({ summary: "Aprobar la versión que revisaste", description: "Donde la marca publica sola lo aprobado, requiere el permiso publicar.", permiso: "escribir", params: [ID], body: obj({ version: VERSION }, ["version"]) }) },
     "/posts/{id}/borrador": { post: op({ summary: "Regresar a borrador", permiso: "escribir", params: [ID] }) },
     "/posts/{id}/publicado": { post: op({ summary: "Marcar como publicado a mano", permiso: "escribir", params: [ID] }) },
-    "/posts/{id}/publicar": { post: op({ summary: "Publicar ya en la red conectada", permiso: "publicar", params: [ID] }) },
+    "/posts/{id}/publicar": {
+      post: op({
+        summary: "Publicar ya en la red conectada (Facebook, Instagram o LinkedIn)",
+        description: "En LinkedIn: si el post tiene carrusel.pdf se publica como documento; si no, con sus imágenes (una o varias); sin nada, solo texto. Responde `enlace`.",
+        permiso: "publicar",
+        params: [ID],
+      }),
+    },
     "/posts/{id}/regenerar": { post: op({ summary: "Volver a generar con Claude (el post nuevo tiene otro id)", permiso: "escribir", status: 202, params: [ID] }) },
     "/posts/{id}/revisar": { post: op({ summary: "Revisión de calidad", permiso: "escribir", status: 202, params: [ID], body: obj({ corregir: { type: "boolean" } }) }) },
     "/posts/{id}/gol": { post: op({ summary: "Meter o quitar el gol (mencionar a la marca)", permiso: "escribir", status: 202, params: [ID], body: obj({ gol: { type: "boolean" } }, ["gol"]) }) },

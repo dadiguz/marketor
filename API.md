@@ -10,7 +10,7 @@ Instrucciones para un agente (por ejemplo un bot de chat o un asistente con acce
   - `leer`: siempre.
   - `escribir` (por defecto): crear y editar marcas, topics, posts, semanas y anuncios, aprobar, lanzar trabajos de Claude, asignar.
   - `publicar` (apagado salvo que se marque al crear la llave): todo lo que puede terminar en una red sin que una persona intervenga. Publicar ahora; aprobar o editar un post aprobado donde la marca publica sola; que lo generado o una semana aceptada quede aprobado en una red sin aprobación (sin el permiso queda en borrador); cambiar la cuenta de una marca, la publicación automática o quitar la aprobación de una red.
-- Solo en pantalla: las llaves de servicios (Claude, Pexels, X…), exportar e importar todo, conectar o quitar cuentas de Meta y gestionar las llaves.
+- Solo en pantalla: las llaves de servicios (Claude, Pexels, X…), exportar e importar todo, conectar o quitar cuentas de Meta o LinkedIn y gestionar las llaves.
 - Respuestas en JSON. Errores: `{ "error": "mensaje" }` con 401 (sin llave o revocada), 403 (falta permiso), 404 (no existe), 409 (Claude lo está trabajando, cambió la versión, ya hay una propuesta abierta o falta configurar algo) o 422 (datos inválidos o regla de negocio).
 
 ```bash
@@ -98,8 +98,8 @@ mkt -X POST $MARKETOR/posts/41/gol -d '{"gol":true}'                            
 mkt -X PUT $MARKETOR/posts/41/responsable -d '{"usuario_id":3}'                 # null: sin asignar
 mkt -X POST $MARKETOR/posts/41/aprobar -d '{"version":4}'                       # queda agendado en su fecha
 mkt -X POST $MARKETOR/posts/41/borrador
-mkt -X POST $MARKETOR/posts/41/publicado                                        # se publicó a mano (LinkedIn, X)
-mkt -X POST $MARKETOR/posts/41/publicar                                         # permiso publicar
+mkt -X POST $MARKETOR/posts/41/publicado                                        # se publicó a mano (por ejemplo, en X)
+mkt -X POST $MARKETOR/posts/41/publicar                                         # permiso publicar: Facebook, Instagram o LinkedIn
 mkt -X DELETE $MARKETOR/posts/41
 ```
 
@@ -142,13 +142,16 @@ mkt -X DELETE $MARKETOR/anuncios/9
 ## Cuentas
 
 ```bash
-mkt $MARKETOR/cuentas                                     # cuentas de Facebook e Instagram (sin tokens) y sus marcas
+mkt $MARKETOR/cuentas                                     # cuentas de Meta y LinkedIn (sin tokens) y sus marcas
 mkt -X POST $MARKETOR/cuentas/2/probar
-mkt -X PUT $MARKETOR/marcas/mi-marca/cuenta -d '{"cuenta_id":2}'                   # permiso publicar
-mkt -X PUT $MARKETOR/marcas/mi-marca/publicacion -d '{"facebook":true,"instagram":false}'   # permiso publicar
+mkt -X PUT $MARKETOR/marcas/mi-marca/cuenta -d '{"cuenta_id":2}'                   # permiso publicar; el proveedor sale de la cuenta
+mkt -X PUT $MARKETOR/marcas/mi-marca/cuenta -d '{"cuenta_id":null,"proveedor":"linkedin"}'   # quitar la de LinkedIn
+mkt -X PUT $MARKETOR/marcas/mi-marca/publicacion -d '{"facebook":true,"instagram":false,"linkedin":true}'   # permiso publicar
 ```
 
-Conectar o quitar cuentas de Meta se hace en la pantalla **Cuentas**.
+Cada cuenta trae `proveedor` (`meta` o `linkedin`). Una marca usa a lo más una cuenta por proveedor. Las de LinkedIn son un perfil o una página de empresa (`tipo`: `persona` u `organizacion`) y traen `dias_para_vencer` y `se_renueva`: el token dura 60 días; si vence, la persona debe reconectar en pantalla. En LinkedIn, un post con `carrusel.pdf` se publica como documento; si no, con sus imágenes; sin imágenes, solo texto.
+
+Conectar o quitar cuentas (Meta o LinkedIn) se hace en la pantalla **Cuentas**.
 
 ## Trabajos y archivos
 

@@ -1,6 +1,7 @@
 import { all, get, run } from "./db";
 import { hoy, iso } from "./fechas";
-import { conexionDe, publicarEnMeta, puedePublicar } from "./meta";
+import { autoEn, conexionesDe, publicarEnRed, puedePublicar } from "./cuentas";
+import { renovarTokens } from "./linkedin";
 import { getPost, type Post } from "./posts";
 import { REDES } from "./marca";
 import type { Autor } from "./sesion";
@@ -30,14 +31,14 @@ export async function publicar(postId: number, quien: Autor): Promise<{ ok: true
   if (p.estado !== "aprobado") return { ok: false, error: "Solo se publican posts aprobados." };
   if (enCurso().has(p.id) || p.intento_en) return { ok: false, error: "Este post ya se está publicando." };
   const b = await get<{ slug: string }>("SELECT slug FROM brands WHERE id = ?", p.brand_id);
-  if (!b || !puedePublicar(await conexionDe(p.brand_id), p.red)) return { ok: false, error: `${REDES[p.red]} no está conectada para esta marca.` };
+  if (!b || !puedePublicar(await conexionesDe(p.brand_id), p.red)) return { ok: false, error: `${REDES[p.red]} no está conectada para esta marca.` };
 
   // Reclamo atómico: si otro proceso (un despliegue nuevo, por ejemplo) ya lo tomó, no se publica dos veces.
   const tomado = await run("UPDATE posts SET intento_en = datetime('now') WHERE id = ? AND estado = 'aprobado' AND intento_en IS NULL", p.id);
   if (tomado.changes !== 1) return { ok: false, error: "Este post ya se está publicando." };
   enCurso().add(p.id);
   try {
-    const enlace = await (g.__marketorPublicador ?? publicarEnMeta)(b.slug, p);
+    const enlace = await (g.__marketorPublicador ?? publicarEnRed)(b.slug, p);
     await run(
       "UPDATE posts SET estado = 'publicado', publicado_en = datetime('now','localtime'), publicado_por = ?, publicado_por_id = ?, enlace = ?, fecha = COALESCE(fecha, ?), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?",
       quien.nombre, quien.id, enlace || null, hoy(), p.id,
@@ -67,12 +68,11 @@ export async function vencidos(ahora = new Date()): Promise<Post[]> {
      ORDER BY fecha, hora, id`,
     f, f, h, iso(ayer), iso(ayer), h,
   );
-  const conexiones = new Map<number, Awaited<ReturnType<typeof conexionDe>>>();
+  const conexiones = new Map<number, Awaited<ReturnType<typeof conexionesDe>>>();
   const out: Post[] = [];
   for (const p of posts) {
-    if (!conexiones.has(p.brand_id)) conexiones.set(p.brand_id, await conexionDe(p.brand_id));
-    const c = conexiones.get(p.brand_id) ?? null;
-    if ((p.red === "facebook" || p.red === "instagram") && !!c?.auto[p.red] && puedePublicar(c, p.red)) out.push(p);
+    if (!conexiones.has(p.brand_id)) conexiones.set(p.brand_id, await conexionesDe(p.brand_id));
+    if (autoEn(conexiones.get(p.brand_id) ?? null, p.red)) out.push(p);
   }
   return out;
 }
@@ -85,6 +85,8 @@ const cerrarIntentosViejos = () =>
 
 export async function tick() {
   await cerrarIntentosViejos();
+  // Los tokens de LinkedIn duran 60 días: los que tienen refresh token se renuevan antes de vencer.
+  await renovarTokens().catch(() => {});
   for (const p of await vencidos()) await publicar(p.id, AGENDADOR);
 }
 

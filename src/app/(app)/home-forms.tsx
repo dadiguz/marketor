@@ -15,7 +15,7 @@ export function NuevaMarcaForm({ cuentas = [] }: { cuentas?: { id: number; nombr
           <input id="nombre" name="nombre" className="input min-w-0 flex-1" placeholder="Nombre de la marca" required />
           {cuentas.length > 0 && (
             <>
-              <label className="sr-only" htmlFor="cuenta-nueva">Cuenta de Facebook e Instagram</label>
+              <label className="sr-only" htmlFor="cuenta-nueva">Cuenta de redes</label>
               <select id="cuenta-nueva" name="cuenta" className="select w-64 max-w-full" defaultValue="">
                 <option value="">Sin cuenta de redes (o conectar después)</option>
                 {cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.ig ? ` · @${c.ig}` : ""}</option>)}

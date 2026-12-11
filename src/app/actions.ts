@@ -9,7 +9,9 @@ import { AuthError } from "next-auth";
 import { deleteSecret, setSecret } from "@/lib/secrets";
 import { validateApiKey } from "@/lib/llm";
 import { REDES, type Red } from "@/lib/marca";
-import { asignarCuenta, crearCuentas, paginasDe, quitarCuenta } from "@/lib/meta";
+import { crearCuentas, paginasDe } from "@/lib/meta";
+import { asignarCuenta, quitarCuenta, type Proveedor } from "@/lib/cuentas";
+import { borrarCredenciales, guardarCredenciales } from "@/lib/linkedin";
 import { probarAlmacen } from "@/lib/almacen";
 import { probarPexels } from "@/lib/stock";
 import { ErrorServicio, marcaOError, persona } from "@/lib/servicios/comun";
@@ -474,7 +476,6 @@ export async function publicarAhora(slug: string, id: number): Promise<FormState
   }
 }
 
-/** Paso 1: valida las credenciales y, si solo hay una página, la conecta; si hay varias, pide elegir con "pagina". */
 /** Conecta todas las páginas que administra el token (cada una queda como cuenta). Con slug, la asigna a esa marca. */
 export async function conectarCuenta(slug: string | null, _: FormState, fd: FormData): Promise<FormState> {
   await sesion();
@@ -497,12 +498,12 @@ export async function conectarCuenta(slug: string | null, _: FormState, fd: Form
   }
 }
 
-/** La marca usa esta cuenta (o ninguna). */
-export async function elegirCuenta(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+/** La marca usa esta cuenta (o ninguna de ese proveedor). */
+export async function elegirCuenta(slug: string, proveedor: Proveedor, _: FormState, fd: FormData): Promise<FormState> {
   const yo = persona(await sesion());
   const id = Number(fd.get("cuenta")) || null;
   try {
-    await asignarCuentaDe(yo, await marcaOError(slug), id);
+    await asignarCuentaDe(yo, await marcaOError(slug), id, proveedor);
   } catch (e) {
     return fallo(e);
   }
@@ -540,7 +541,41 @@ export async function guardarPublicacion(slug: string, _: FormState, fd: FormDat
   }
   refresh();
   const on = [auto.facebook && "Facebook", auto.instagram && "Instagram"].filter(Boolean);
-  return { ok: true, message: on.length ? `Publicación automática encendida en ${on.join(" e ")}.` : "Publicación automática apagada: todo se publica a mano." };
+  return { ok: true, message: on.length ? `Publicación automática encendida en ${on.join(" e ")}.` : "Publicación automática apagada en Facebook e Instagram: se publica a mano." };
+}
+
+export async function guardarPublicacionLinkedIn(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  const yo = persona(await sesion());
+  let auto: { linkedin: boolean };
+  try {
+    auto = await guardarPublicacionDe(yo, await marcaOError(slug), { linkedin: fd.get("auto_linkedin") === "on" });
+  } catch (e) {
+    return fallo(e);
+  }
+  refresh();
+  return { ok: true, message: auto.linkedin ? "Publicación automática encendida en LinkedIn." : "Publicación automática apagada en LinkedIn: se publica a mano." };
+}
+
+/* ---------- LinkedIn: la app de desarrollador ---------- */
+
+export async function guardarAppLinkedIn(_: FormState, fd: FormData): Promise<FormState> {
+  await sesion();
+  const clientId = texto(fd, "clientId");
+  const clientSecret = texto(fd, "clientSecret");
+  if (!/^[A-Za-z0-9_-]{4,64}$/.test(clientId)) return { error: "El Client ID son letras y números, sin espacios." };
+  if (clientSecret.length < 4 || /\s/.test(clientSecret)) return { error: "Pega el Client Secret (Primary Client Secret) de la app." };
+  await guardarCredenciales({ clientId, clientSecret });
+  await registrar("linkedin_app_guardada", clientId);
+  refresh();
+  return { ok: true, message: "Credenciales de LinkedIn guardadas. Ahora pulsa “Conectar LinkedIn”." };
+}
+
+export async function borrarAppLinkedIn(): Promise<FormState> {
+  await sesion();
+  await borrarCredenciales();
+  await registrar("linkedin_app_borrada");
+  refresh();
+  return { ok: true, message: "Credenciales de LinkedIn borradas. Las cuentas conectadas siguen publicando hasta que venza su token." };
 }
 
 export async function saveBlobToken(_: FormState, fd: FormData): Promise<FormState> {

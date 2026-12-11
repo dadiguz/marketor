@@ -413,4 +413,20 @@ UPDATE brands b SET creado_por_id = (
 UPDATE brands SET responsable_id = creado_por_id WHERE creado_por_id IN (SELECT id FROM usuarios WHERE tipo = 'persona');
 `,
   },
+  {
+    id: 7,
+    name: "linkedin",
+    sql: String.raw`
+-- LinkedIn: un perfil (urn:li:person) o una página de empresa (urn:li:organization) por cuenta.
+-- tipo: 'pagina' (Meta), 'persona' u 'organizacion' (LinkedIn). foto: la del perfil, si LinkedIn la da.
+-- vence_en: cuándo vence el token de acceso (UTC); renovable_hasta: hasta cuándo sirve el refresh token, si hay.
+-- Las cuentas de Meta que ya existen no cambian: sus tokens de página no vencen y quedan con estas columnas vacías.
+ALTER TABLE cuentas ADD COLUMN IF NOT EXISTS tipo TEXT;
+ALTER TABLE cuentas ADD COLUMN IF NOT EXISTS foto TEXT;
+ALTER TABLE cuentas ADD COLUMN IF NOT EXISTS vence_en TEXT;
+ALTER TABLE cuentas ADD COLUMN IF NOT EXISTS renovable_hasta TEXT;
+UPDATE cuentas SET tipo = 'pagina' WHERE proveedor = 'meta' AND tipo IS NULL;
+CREATE INDEX IF NOT EXISTS cuentas_proveedor ON cuentas(proveedor, nombre);
+`,
+  },
 ];

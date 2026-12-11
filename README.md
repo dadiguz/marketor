@@ -56,7 +56,7 @@ The repo ships with no brands. A brand is a package: a `.zip` with
 - **Photo choice**: for each slide Claude looks at up to four candidate photos and picks the one that fits what the slide says.
 - **Fix one slide**: in a draft, every slide has a comment box and a **Corregir** button. Write what you want ("I don't like it, make another one with the same information", "another photo", "shorter title") and Claude redoes only that slide.
 - **Anuncios**: assets for paid campaigns (not published from here). Describe what to promote, the goal and the platforms, optionally upload up to three base images; Claude writes variants with different angles, each drawn as square 1080×1080, vertical 1080×1350, story 1080×1920 and landscape 1200×628 as the platforms need, with its text for Meta, LinkedIn and Google Display (with character counters). Fix a variant with a comment, edit the texts, approve, and download a package with the images, a `textos.csv` and a note on where each size goes.
-- **Cuentas**: Facebook pages (with their Instagram) are connected once and each brand picks one in **Marca y redes** or when it is created.
+- **Cuentas**: Facebook pages (with their Instagram) and LinkedIn profiles or company pages are connected once, and each brand picks one per provider in **Marca y redes** (or when it is created).
 - **Calendario**: each network has its posting days. New posts take the next free day.
 - **Pendientes**: what needs doing today, in order.
 
@@ -65,7 +65,8 @@ The repo ships with no brands. A brand is a package: a `.zip` with
 - **Facebook and Instagram**: connected per brand in **Marca y redes**, with your own Meta app (the page shows the steps). You paste the App ID, the App Secret and a user token from the Graph API Explorer; Marketor keeps the page token in your keychain. Approved posts get a **Publicar ahora** button. Automatic publishing is off until you turn it on per network; then approved posts go out at their date and time while the app is running. A post more than a day late is not published on its own.
 - **Instagram needs public image hosting**: it downloads the image from a public URL. Create a public Vercel Blob store and paste its read-write token in **Ajustes**. Images are uploaded right before publishing and deleted afterwards.
 - **The Meta app must be in Live mode**, or only people with a role on the app can see the posts.
-- **LinkedIn and X**: manual for now. Download the post package (images, carousel PDF and text), post it, and mark it as published.
+- **LinkedIn**: create an app at LinkedIn Developers with the products “Sign In with LinkedIn using OpenID Connect” and “Share on LinkedIn” (add “Community Management API” to post as a company page). In **Cuentas**, paste its Client ID and Client Secret (or set `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET`), register the redirect URL shown there (`<origin>/api/linkedin/callback`) and click **Conectar LinkedIn**. Posts with a carousel PDF go out as a document post; otherwise with their images, or text only. Tokens last 60 days; the page warns a week before and offers **Reconectar** (with a refresh token they renew on their own).
+- **X**: manual for now. Download the post package (images, carousel PDF and text), post it, and mark it as published.
 
 ## Agents and owners
 

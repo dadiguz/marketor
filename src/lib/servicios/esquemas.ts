@@ -128,6 +128,9 @@ export const Redes = z.object({
     )
     .min(1, "manda al menos una red."),
 });
-export const Cuenta = z.object({ cuenta_id: z.number({ message: "el id de la cuenta (ver GET /cuentas) o null." }).int().nullable() });
-export const Publicacion = z.object({ facebook: z.boolean().optional(), instagram: z.boolean().optional() });
+export const Cuenta = z.object({
+  cuenta_id: z.number({ message: "el id de la cuenta (ver GET /cuentas) o null." }).int().nullable(),
+  proveedor: z.enum(["meta", "linkedin"], { message: "debe ser meta o linkedin." }).optional(),
+});
+export const Publicacion = z.object({ facebook: z.boolean().optional(), instagram: z.boolean().optional(), linkedin: z.boolean().optional() });
 export const Eliminar = z.object({ confirmar: z.string({ message: "para eliminar, manda confirmar con el slug de la marca." }) });

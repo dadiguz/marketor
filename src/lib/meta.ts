@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { all, get, insert, json, run } from "./db";
+import { get, insert, json, run } from "./db";
 import { carpetaPost } from "./paths";
 import { readSettings } from "./profile";
-import { deleteSecret, getSecret, setSecret } from "./secrets";
+import { getSecret, setSecret } from "./secrets";
 import { borrarTemporales, subirTemporal } from "./almacen";
 import type { Post } from "./posts";
 
@@ -59,7 +59,6 @@ type Secreto = z.infer<typeof Secreto>;
 
 export type Pagina = { id: string; nombre: string; token: string; igId: string | null; igUsuario: string | null };
 export type Conexion = { cuentaId: number; pagina: string; paginaId: string; igUsuario: string | null; auto: { facebook: boolean; instagram: boolean }; conectadoEn: string };
-export type Cuenta = { id: number; nombre: string; externo_id: string; ig_usuario: string | null; ultimo_error: string | null; conectado_en: string; marcas: string | null; creador_nombre: string | null; creador_foto: string | null };
 
 /** Cambia el token corto por uno de larga duración y lista las páginas que administra. */
 export async function paginasDe(appId: string, appSecret: string, tokenCorto: string): Promise<{ userToken: string; paginas: Pagina[] }> {
@@ -87,7 +86,7 @@ export async function crearCuentas(c: { appId: string; appSecret: string; userTo
   const ids: number[] = [];
   for (const p of paginas) {
     const id = await insert(
-      `INSERT INTO cuentas (proveedor, externo_id, nombre, ig_usuario, creado_por_id) VALUES ('meta', ?, ?, ?, ?)
+      `INSERT INTO cuentas (proveedor, externo_id, nombre, ig_usuario, tipo, creado_por_id) VALUES ('meta', ?, ?, ?, 'pagina', ?)
        ON CONFLICT (proveedor, externo_id) DO UPDATE SET nombre = excluded.nombre, ig_usuario = excluded.ig_usuario, ultimo_error = NULL, conectado_en = datetime('now')`,
       p.id, p.nombre, p.igUsuario, creadoPorId,
     );
@@ -95,26 +94,6 @@ export async function crearCuentas(c: { appId: string; appSecret: string; userTo
     ids.push(id);
   }
   return ids;
-}
-
-export const listarCuentas = () =>
-  all<Cuenta>(
-    `SELECT c.id, c.nombre, c.externo_id, c.ig_usuario, c.ultimo_error, c.conectado_en, u.nombre AS creador_nombre, u.foto AS creador_foto,
-       (SELECT group_concat(b.nombre, ', ') FROM brand_cuentas bc JOIN brands b ON b.id = bc.brand_id WHERE bc.cuenta_id = c.id) AS marcas
-     FROM cuentas c LEFT JOIN usuarios u ON u.id = c.creado_por_id WHERE c.proveedor = 'meta' ORDER BY c.nombre`,
-  );
-
-/** La marca usa esta cuenta (o ninguna, con null). La publicación automática empieza apagada. */
-export async function asignarCuenta(brandId: number, cuentaId: number | null) {
-  if (!cuentaId) {
-    await run("DELETE FROM brand_cuentas WHERE brand_id = ? AND proveedor = 'meta'", brandId);
-    return;
-  }
-  await run(
-    `INSERT INTO brand_cuentas (brand_id, proveedor, cuenta_id, auto_json) VALUES (?, 'meta', ?, '{}')
-     ON CONFLICT (brand_id, proveedor) DO UPDATE SET cuenta_id = excluded.cuenta_id, auto_json = CASE WHEN brand_cuentas.cuenta_id = excluded.cuenta_id THEN brand_cuentas.auto_json ELSE '{}' END`,
-    brandId, cuentaId,
-  );
 }
 
 export async function conexionDe(brandId: number): Promise<Conexion | null> {
@@ -131,14 +110,6 @@ export async function guardarAuto(brandId: number, auto: Conexion["auto"]) {
   await run("UPDATE brand_cuentas SET auto_json = ? WHERE brand_id = ? AND proveedor = 'meta'", JSON.stringify(auto), brandId);
 }
 
-/** Quita una cuenta y sus tokens. Solo si ninguna marca la usa. */
-export async function quitarCuenta(id: number): Promise<boolean> {
-  if (await get("SELECT 1 FROM brand_cuentas WHERE cuenta_id = ?", id)) return false;
-  await deleteSecret(`cuenta:${id}`);
-  await run("DELETE FROM cuentas WHERE id = ?", id);
-  return true;
-}
-
 async function secreto(cuentaId: number): Promise<Secreto> {
   const raw = await getSecret(`cuenta:${cuentaId}`);
   const s = raw ? Secreto.safeParse(JSON.parse(raw)) : null;
@@ -147,7 +118,7 @@ async function secreto(cuentaId: number): Promise<Secreto> {
 }
 
 /** Comprueba que el token de la página sigue sirviendo; guarda el error si no. */
-export async function probarCuenta(id: number): Promise<string | null> {
+export async function probarCuentaMeta(id: number): Promise<string | null> {
   try {
     const s = await secreto(id);
     await llamar(s.pageId, { params: { fields: "id,name", access_token: s.pageToken } });
@@ -160,8 +131,8 @@ export async function probarCuenta(id: number): Promise<string | null> {
   }
 }
 
-/** ¿Se puede publicar en esta red con lo conectado? */
-export const puedePublicar = (c: Conexion | null, red: string) => !!c && (red === "facebook" || (red === "instagram" && !!c.igUsuario));
+/** ¿Se puede publicar en Facebook o Instagram con lo conectado? */
+export const puedePublicarMeta = (c: Conexion | null, red: string) => !!c && (red === "facebook" || (red === "instagram" && !!c.igUsuario));
 
 /* ---------- Publicar ---------- */
 

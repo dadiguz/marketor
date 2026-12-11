@@ -11,7 +11,7 @@ import { esperarPosts, generarPosts } from "../generar";
 import { MAX_PROPUESTAS, proponerPosts } from "../proponer";
 import { lanzar, ocupado } from "../tareas";
 import { publicar } from "../agenda";
-import { conexionDe, puedePublicar } from "../meta";
+import { autoEn, conexionesDe } from "../cuentas";
 import { carpetaPost } from "../paths";
 import { asignadoPara, esPersona, responsableApi } from "../responsables";
 import { auditar, conOcupado, ErrorServicio, exigirClaude, hace, marcaPorId, noOcupado, SIN_PUBLICAR, type Quien } from "./comun";
@@ -42,8 +42,7 @@ export async function postYMarca(id: number): Promise<{ p: Post; b: Brand }> {
 
 /** En esa red la marca publica sola lo aprobado (publicación automática encendida y cuenta conectada). */
 export async function publicaSola(brandId: number, red: Red): Promise<boolean> {
-  const c = await conexionDe(brandId);
-  return (red === "facebook" || red === "instagram") && !!c?.auto[red] && puedePublicar(c, red);
+  return autoEn(await conexionesDe(brandId), red);
 }
 
 /**
@@ -53,7 +52,7 @@ export async function publicaSola(brandId: number, red: Red): Promise<boolean> {
 export async function redesRetenidas(yo: Quien, brandId: number): Promise<Set<Red>> {
   const out = new Set<Red>();
   if (yo.puedePublicar) return out;
-  for (const r of ["facebook", "instagram"] as Red[]) if (await publicaSola(brandId, r)) out.add(r);
+  for (const r of ["facebook", "instagram", "linkedin"] as Red[]) if (await publicaSola(brandId, r)) out.add(r);
   return out;
 }
 

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { io } from "next/cache";
 import Link from "next/link";
 import { sidebarBrands } from "@/lib/queries";
-import { listarCuentas } from "@/lib/meta";
+import { listarCuentas } from "@/lib/cuentas";
 import { PageTitle, Empty, Section, Esqueleto } from "@/components/ui";
 import { ImportarMarcaForm, NuevaMarcaForm } from "./home-forms";
 import { Avatar } from "@/components/persona";
@@ -58,7 +58,7 @@ async function HomeContent({ searchParams }: { searchParams: Promise<Record<stri
       )}
       <div id="nueva" className="mt-12 scroll-mt-6">
         <Section title="Nueva marca" tutorial="nueva-marca">
-          <NuevaMarcaForm cuentas={cuentas.map((c) => ({ id: c.id, nombre: c.nombre, ig: c.ig_usuario }))} />
+          <NuevaMarcaForm cuentas={cuentas.map((c) => ({ id: c.id, nombre: c.proveedor === "linkedin" ? `${c.nombre} · LinkedIn` : c.nombre, ig: c.ig_usuario }))} />
         </Section>
         <Section title="Importar una marca" info={<>Acepta el paquete .zip que exporta Marketor (marca.md, logos, fotos, tipografías y referencias) o solo el archivo marca.md. Importar de nuevo actualiza la marca y conserva sus posts.</>}>
                     <ImportarMarcaForm />

@@ -16,8 +16,10 @@ import { get, run } from "./db";
  */
 const SERVICE = "Marketor";
 /** cuenta:<id> guarda en JSON los tokens de una cuenta de redes conectada. */
-export type SecretName = "anthropic_api_key" | "vercel_blob" | "dailydev_token" | "x_bearer" | "pexels_key" | `meta:${string}` | `cuenta:${number}`;
-const LOCALES: SecretName[] = ["anthropic_api_key", "vercel_blob", "dailydev_token", "x_bearer", "pexels_key"];
+export type SecretName =
+  | "anthropic_api_key" | "vercel_blob" | "dailydev_token" | "x_bearer" | "pexels_key" | "linkedin_client_id" | "linkedin_client_secret"
+  | `meta:${string}` | `cuenta:${number}`;
+const LOCALES: SecretName[] = ["anthropic_api_key", "vercel_blob", "dailydev_token", "x_bearer", "pexels_key", "linkedin_client_id", "linkedin_client_secret"];
 export type DondeSecreto = "entorno" | "base_cifrada" | "llavero" | "archivo_cifrado";
 
 // Si la variable de entorno existe, manda sobre lo guardado en la base.
@@ -27,6 +29,8 @@ const ENV: Partial<Record<SecretName, string>> = {
   vercel_blob: "BLOB_READ_WRITE_TOKEN",
   dailydev_token: "DAILYDEV_TOKEN",
   x_bearer: "X_BEARER_TOKEN",
+  linkedin_client_id: "LINKEDIN_CLIENT_ID",
+  linkedin_client_secret: "LINKEDIN_CLIENT_SECRET",
 };
 
 /* ---------- Cifrado con APP_SECRET (servidor) ---------- */

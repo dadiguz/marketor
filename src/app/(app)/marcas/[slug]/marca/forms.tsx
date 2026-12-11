@@ -1,6 +1,6 @@
 "use client";
 
-import { guardarMarca, guardarPublicacion, guardarRedes } from "@/app/actions";
+import { guardarMarca, guardarPublicacion, guardarPublicacionLinkedIn, guardarRedes } from "@/app/actions";
 import { FormMessage, StatefulForm } from "@/components/client";
 import type { BrandDoc } from "@/lib/marca";
 
@@ -158,6 +158,25 @@ export function PublicacionForm({ slug, auto, conInstagram }: { slug: string; au
           <label className={`flex items-start gap-2.5 text-sm ${conInstagram ? "" : "text-ink-3"}`}>
             <input type="checkbox" name="auto_instagram" defaultChecked={auto.instagram} disabled={!conInstagram} className="mt-1 accent-[var(--accent)]" />
             <span>Publicar solo en Instagram los posts aprobados, a su fecha y hora{conInstagram ? "" : " (la página no tiene Instagram vinculado)"}</span>
+          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <button className="btn" disabled={pending}>{pending ? "Guardando…" : "Guardar publicación automática"}</button>
+            <FormMessage state={state} />
+          </div>
+        </>
+      )}
+    </StatefulForm>
+  );
+}
+
+export function PublicacionLinkedInForm({ slug, auto }: { slug: string; auto: boolean }) {
+  return (
+    <StatefulForm action={guardarPublicacionLinkedIn.bind(null, slug)} className="space-y-3">
+      {(state, pending) => (
+        <>
+          <label className="flex items-start gap-2.5 text-sm">
+            <input type="checkbox" name="auto_linkedin" defaultChecked={auto} className="mt-1 accent-[var(--accent)]" />
+            <span>Publicar solo en LinkedIn los posts aprobados, a su fecha y hora</span>
           </label>
           <div className="flex flex-wrap items-center gap-4">
             <button className="btn" disabled={pending}>{pending ? "Guardando…" : "Guardar publicación automática"}</button>

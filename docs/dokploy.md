@@ -38,7 +38,18 @@ Aunque la pantalla sea interna, la app vuelve a comprobar que el correo sea del 
 2. Entra a la app en el servidor con tu cuenta de Google.
 3. **Ajustes → Importar todo** y elige ese `.zip`. Reemplaza los datos del servidor (antes guarda un respaldo en `/data/respaldos`).
 4. **Ajustes → API key de Claude**: pégala de nuevo (o define `ANTHROPIC_API_KEY`). Los tokens del llavero de la Mac no viajan en el `.zip`, a propósito.
-5. **Cuentas**: conecta la cuenta de Facebook e Instagram y asígnala a cada marca en **Marca y redes**.
+5. **Cuentas**: conecta la cuenta de Facebook e Instagram y la de LinkedIn (sección siguiente), y asígnalas a cada marca en **Marca y redes**.
+
+## 3b. LinkedIn
+
+1. En [LinkedIn Developers](https://www.linkedin.com/developers/apps) → **Create app**. Liga la app a la página de empresa; un administrador de esa página debe verificarla (**Settings → Verify**).
+2. **Products**: agrega **Sign In with LinkedIn using OpenID Connect** y **Share on LinkedIn** (perfil personal). Para publicar como página de empresa pide además **Community Management API** (LinkedIn la revisa; puede tardar y pedir datos de la empresa).
+3. **Auth → OAuth 2.0 settings → Authorized redirect URLs**: agrega `https://<tu-dominio>/api/linkedin/callback`, exactamente igual (la misma URL aparece en **Cuentas** con botón para copiarla).
+4. De **Auth** copia el **Client ID** y el **Primary Client Secret**. Pégalos en **Cuentas → Conectar LinkedIn** (se guardan cifrados con `APP_SECRET`) o defínelos en el entorno como `LINKEDIN_CLIENT_ID` y `LINKEDIN_CLIENT_SECRET`.
+5. En **Cuentas** pulsa **Conectar LinkedIn**. Marca **También páginas de empresa** solo si la app ya tiene Community Management API; si LinkedIn rechaza esos permisos, conecta solo el perfil.
+6. En **Marca y redes** de cada marca elige la cuenta de LinkedIn y, si quieres, enciende la publicación automática.
+
+El token de LinkedIn dura 60 días. Una semana antes, **Cuentas** avisa y ofrece **Reconectar** (si la app recibe refresh token, se renueva sola). Opcional: `LINKEDIN_VERSION` (YYYYMM) fija la versión de la API REST de LinkedIn.
 
 ## 4. Agentes (API)
 

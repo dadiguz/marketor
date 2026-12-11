@@ -10,7 +10,7 @@ import { PageTitle, Section, Empty, RedChip, Esqueleto } from "@/components/ui";
 import { ActionButton, AutoRefresh } from "@/components/client";
 import { PostCard } from "@/components/post-card";
 import { cambiarEstado, publicarAhora } from "@/app/actions";
-import { conexionDe, puedePublicar } from "@/lib/meta";
+import { conexionesDe, puedePublicar, redesAuto } from "@/lib/cuentas";
 import { REDES } from "@/lib/marca";
 import { PersonaFilter } from "@/components/persona-filter";
 import { deParam, equipo } from "@/lib/responsables";
@@ -29,7 +29,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]">) 
   const fallidos = posts.filter((p) => p.estado === "fallido");
   const generando = posts.filter((p) => p.estado === "generando");
   const faltan = await huecos(b.id,7);
-  const meta = await conexionDe(b.id);
+  const meta = await conexionesDe(b.id);
   const topics = (await get<{ c: number }>("SELECT COUNT(*) c FROM topics WHERE brand_id = ? AND estado = 'nuevo'", b.id))?.c ?? 0;
   const sinLlave = !(await getSecret("anthropic_api_key"));
   const base = `/marcas/${b.slug}`;
@@ -60,7 +60,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]">) 
       )}
 
       {toca.length > 0 && (
-        <Section title={`Toca publicar (${toca.length})`} info={<>En las redes conectadas usa “Publicar ahora”{meta && (meta.auto.facebook || meta.auto.instagram) ? " (las que tienen publicación automática salen solas en menos de un minuto)" : ""}. En las demás, descarga el paquete, publícalo a mano y márcalo como publicado.</>}>
+        <Section title={`Toca publicar (${toca.length})`} info={<>En las redes conectadas usa “Publicar ahora”{redesAuto(meta).length ? " (las que tienen publicación automática salen solas en menos de un minuto)" : ""}. En las demás, descarga el paquete, publícalo a mano y márcalo como publicado.</>}>
           <div className="space-y-3">
             {toca.map((p) => (
               <PostCard key={p.id} slug={b.slug} post={p}>

@@ -1,7 +1,7 @@
 "use client";
 
-import { conectarCuenta, elegirCuenta } from "@/app/actions";
-import { FormMessage, StatefulForm } from "./client";
+import { borrarAppLinkedIn, conectarCuenta, elegirCuenta, guardarAppLinkedIn } from "@/app/actions";
+import { ActionButton, CopyButton, FormMessage, StatefulForm } from "./client";
 import { Info } from "./info";
 
 /** Pasos para sacar los tres datos de Meta. Van en un ⓘ: solo se leen la primera vez. */
@@ -51,18 +51,24 @@ export function ConectarCuentaForm({ slug = null }: { slug?: string | null }) {
   );
 }
 
-/** Qué cuenta usa la marca: una de las conectadas o ninguna. */
-export function ElegirCuentaForm({ slug, cuentas, actual }: { slug: string; cuentas: { id: number; nombre: string; ig: string | null }[]; actual: number | null }) {
+/** Qué cuenta usa la marca para un proveedor: una de las conectadas o ninguna. */
+export function ElegirCuentaForm({
+  slug, cuentas, actual, proveedor = "meta",
+}: { slug: string; cuentas: { id: number; nombre: string; ig?: string | null; detalle?: string }[]; actual: number | null; proveedor?: "meta" | "linkedin" }) {
+  const id = `cuenta-${proveedor}`;
   return (
-    <StatefulForm action={elegirCuenta.bind(null, slug)} className="flex flex-wrap items-end gap-3">
+    <StatefulForm action={elegirCuenta.bind(null, slug, proveedor)} className="flex flex-wrap items-end gap-3">
       {(state, pending) => (
         <>
           <div className="min-w-0 flex-1 basis-64">
-            <label className="label" htmlFor="cuenta">Cuenta que usa esta marca</label>
-            <select id="cuenta" name="cuenta" className="select" defaultValue={actual ?? ""}>
+            <label className="label" htmlFor={id}>{proveedor === "linkedin" ? "Cuenta de LinkedIn que usa esta marca" : "Cuenta que usa esta marca"}</label>
+            <select id={id} name="cuenta" className="select" defaultValue={actual ?? ""}>
               <option value="">Ninguna (publicar a mano)</option>
               {cuentas.map((c) => (
-                <option key={c.id} value={c.id}>{c.nombre}{c.ig ? ` · @${c.ig}` : " · sin Instagram"}</option>
+                <option key={c.id} value={c.id}>
+                  {c.nombre}
+                  {proveedor === "linkedin" ? (c.detalle ? ` · ${c.detalle}` : "") : c.ig ? ` · @${c.ig}` : " · sin Instagram"}
+                </option>
               ))}
             </select>
           </div>
@@ -71,5 +77,78 @@ export function ElegirCuentaForm({ slug, cuentas, actual }: { slug: string; cuen
         </>
       )}
     </StatefulForm>
+  );
+}
+
+/* ---------- LinkedIn ---------- */
+
+/** Pasos en LinkedIn Developers. */
+export function PasosLinkedIn({ redireccion }: { redireccion: string }) {
+  return (
+    <Info label="Cómo crear la app de LinkedIn">
+      <ol className="list-decimal space-y-1.5 pl-4">
+        <li>En linkedin.com/developers/apps crea una app ligada a una página de empresa (la verifica un administrador de esa página).</li>
+        <li>En Products agrega “Sign In with LinkedIn using OpenID Connect” y “Share on LinkedIn”. Para publicar en páginas de empresa, pide también “Community Management API”.</li>
+        <li>En Auth, en “Authorized redirect URLs”, agrega exactamente <code className="break-all font-mono">{redireccion}</code>.</li>
+        <li>Copia de Auth el Client ID y el Primary Client Secret y pégalos aquí.</li>
+      </ol>
+    </Info>
+  );
+}
+
+/** Client ID y Client Secret de la app de LinkedIn, y la URL de redirección que hay que registrar. */
+export function AppLinkedInForm({ redireccion, clientId, conSecreto, entorno }: { redireccion: string; clientId: string | null; conSecreto: boolean; entorno: boolean }) {
+  const lista = !!clientId && conSecreto;
+  return (
+    <div className="space-y-4">
+      <div>
+        <p className="label">URL de redirección <PasosLinkedIn redireccion={redireccion} /></p>
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="min-w-0 flex-1 break-all rounded-lg border border-line bg-bg px-3 py-2 font-mono text-xs" data-testid="linkedin-redirect">{redireccion}</code>
+          <CopyButton text={redireccion} label="Copiar" className="btn btn-sm" />
+        </div>
+        <p className="mt-1 text-xs text-ink-2">Regístrala tal cual en tu app de LinkedIn (pestaña Auth → Authorized redirect URLs).</p>
+      </div>
+      {entorno ? (
+        <p className="text-sm text-ink-2">Las credenciales vienen del entorno (LINKEDIN_CLIENT_ID y LINKEDIN_CLIENT_SECRET). Client ID: <code className="font-mono">{clientId ?? "falta"}</code>{conSecreto ? "" : " · falta el Client Secret"}.</p>
+      ) : (
+        <StatefulForm action={guardarAppLinkedIn} className="space-y-3">
+          {(state, pending) => (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="label" htmlFor="li-client-id">Client ID</label>
+                  <input id="li-client-id" name="clientId" className="input font-mono" autoComplete="off" defaultValue={clientId ?? ""} required />
+                </div>
+                <div>
+                  <label className="label" htmlFor="li-client-secret">Client Secret</label>
+                  <input id="li-client-secret" name="clientSecret" type="password" className="input font-mono" autoComplete="off" placeholder={conSecreto ? "Guardado: pega otro para reemplazarlo" : ""} required />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button className="btn" disabled={pending}>{pending ? "Guardando…" : lista ? "Reemplazar credenciales" : "Guardar credenciales"}</button>
+                {lista && <ActionButton action={borrarAppLinkedIn} className="btn btn-quiet" confirm="¿Borrar el Client ID y el Client Secret de LinkedIn? Las cuentas conectadas no podrán renovar su token.">Borrar credenciales</ActionButton>}
+                <FormMessage state={state} />
+              </div>
+            </>
+          )}
+        </StatefulForm>
+      )}
+    </div>
+  );
+}
+
+/** Lleva a LinkedIn para autorizar. Con la casilla, pide también las páginas de empresa. */
+export function ConectarLinkedIn({ listo, etiqueta = "Conectar LinkedIn" }: { listo: boolean; etiqueta?: string }) {
+  return (
+    <form method="get" action="/api/linkedin/conectar" className="flex flex-wrap items-center gap-4">
+      <button className="btn btn-primary" disabled={!listo}>{etiqueta}</button>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="paginas" value="1" className="accent-[var(--accent)]" disabled={!listo} />
+        <span>También páginas de empresa</span>
+        <Info>Pide permiso para publicar en las páginas que administras. Necesita que tu app tenga aprobado “Community Management API”; si no, LinkedIn rechaza la conexión y puedes conectar solo el perfil.</Info>
+      </label>
+      {!listo && <span className="text-sm text-ink-2">Primero guarda el Client ID y el Client Secret.</span>}
+    </form>
   );
 }

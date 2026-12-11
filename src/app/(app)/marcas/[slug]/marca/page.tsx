@@ -1,17 +1,20 @@
+import Link from "next/link";
 import { ElegirCuentaForm, ConectarCuentaForm } from "@/components/cuentas";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
 import { archivosDe, IDIOMAS, leerDoc, REDES } from "@/lib/marca";
 import { PageTitle, Section, Badge, Fold, Esqueleto } from "@/components/ui";
-import { conexionDe, listarCuentas } from "@/lib/meta";
+import { conexionDe } from "@/lib/meta";
+import { listarCuentas } from "@/lib/cuentas";
+import { AVISO_DIAS, conexionLinkedIn, diasRestantes, seRenueva } from "@/lib/linkedin";
 import { hayAlmacen } from "@/lib/almacen";
 import { ActionButton, Subir } from "@/components/client";
 import { asignarMarcaDe, borrarArchivo, eliminarMarca } from "@/app/actions";
 import { get } from "@/lib/db";
 import { equipo } from "@/lib/responsables";
 import { ResponsableSelect } from "@/components/responsables";
-import { IdentidadForm, PublicacionForm, RedesForm } from "./forms";
+import { IdentidadForm, PublicacionForm, PublicacionLinkedInForm, RedesForm } from "./forms";
 
 const LOGOS = [
   ["logo", "Logo para fondo oscuro", "#1f1e1d"],
@@ -28,7 +31,11 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
   const fotos = archivosDe(b.slug, "fotos");
   const fuentes = archivosDe(b.slug, "fuentes");
   const subir = `/api/marcas/${b.slug}/archivos`;
-  const [meta, cuentas] = await Promise.all([conexionDe(b.id), listarCuentas()]);
+  const [meta, linkedin, todas] = await Promise.all([conexionDe(b.id), conexionLinkedIn(b.id), listarCuentas()]);
+  const cuentas = todas.filter((c) => c.proveedor === "meta");
+  const cuentasLi = todas.filter((c) => c.proveedor === "linkedin");
+  const diasLi = linkedin ? diasRestantes(linkedin.venceEn) : null;
+  const avisoLi = linkedin && diasLi !== null && (diasLi < 0 || (diasLi <= AVISO_DIAS && !seRenueva(linkedin.renovableHasta)));
   const almacen = await hayAlmacen();
   const [miembros, duenos] = await Promise.all([
     equipo(),
@@ -138,6 +145,32 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
             <summary className="cursor-pointer text-sm text-ink-2 hover:text-ink">Conectar otra cuenta</summary>
             <div className="pt-4"><ConectarCuentaForm slug={b.slug} /></div>
           </details>
+        </div>
+      </Section>
+
+      <Section
+        title="LinkedIn"
+        info="Un perfil o una página de empresa conectada en Cuentas. Si el post tiene carrusel en PDF se publica como documento; si no, con sus imágenes."
+        aside={linkedin ? <Badge tone="ok">{linkedin.nombre}</Badge> : <Badge>Sin cuenta</Badge>}
+      >
+        <div className="card space-y-5 p-5">
+          {cuentasLi.length ? (
+            <ElegirCuentaForm
+              slug={b.slug}
+              proveedor="linkedin"
+              cuentas={cuentasLi.map((c) => ({ id: c.id, nombre: c.nombre, detalle: c.tipo === "organizacion" ? "página de empresa" : "perfil" }))}
+              actual={linkedin?.cuentaId ?? null}
+            />
+          ) : (
+            <p className="text-sm text-ink-2">Todavía no hay cuentas de LinkedIn. <Link href="/cuentas" className="text-accent underline underline-offset-4">Conecta LinkedIn en Cuentas</Link>.</p>
+          )}
+          {avisoLi && (
+            <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+              {diasLi! < 0 ? "El token de LinkedIn venció." : `El token de LinkedIn vence en ${diasLi} días.`}{" "}
+              <a href={`/api/linkedin/conectar${linkedin!.tipo === "organizacion" ? "?paginas=1" : ""}`} className="font-medium underline underline-offset-4">Reconectar</a>
+            </p>
+          )}
+          {linkedin && <PublicacionLinkedInForm slug={b.slug} auto={linkedin.auto.linkedin} />}
         </div>
       </Section>
 

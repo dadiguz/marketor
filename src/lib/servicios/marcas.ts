@@ -10,7 +10,7 @@ import { analizarPendientes, borrarRef, guardarRef, leyendoRefs, listarRefs } fr
 import { carpetaMarca } from "../paths";
 import { nombreSeguro, slugify } from "../text";
 import { getSecret } from "../secrets";
-import { asignarCuenta, conexionDe, listarCuentas } from "../meta";
+import { asignarCuenta, conexionesDe, listarCuentas, redesAuto } from "../cuentas";
 import { borrarAd } from "../ads";
 import { esPersona } from "../responsables";
 import { auditar, ErrorServicio, SIN_PUBLICAR, type Quien } from "./comun";
@@ -52,7 +52,7 @@ export async function marcaApi(b: BrandConDueno, completo = true) {
   };
   if (!completo) return base;
   const d = await leerDoc(b);
-  const c = await conexionDe(b.id);
+  const c = await conexionesDe(b.id);
   return {
     ...base,
     voz: d.voz,
@@ -65,7 +65,10 @@ export async function marcaApi(b: BrandConDueno, completo = true) {
     no: d.no,
     pilares: await all<{ id: number; nombre: string; descripcion: string }>("SELECT id, nombre, descripcion FROM pillars WHERE brand_id = ? ORDER BY id", b.id),
     redes: d.redes,
-    cuenta: c ? { id: c.cuentaId, pagina: c.pagina, instagram: c.igUsuario, publicacion_automatica: c.auto } : null,
+    cuenta: c.meta ? { id: c.meta.cuentaId, pagina: c.meta.pagina, instagram: c.meta.igUsuario, publicacion_automatica: c.meta.auto } : null,
+    cuenta_linkedin: c.linkedin
+      ? { id: c.linkedin.cuentaId, nombre: c.linkedin.nombre, tipo: c.linkedin.tipo, urn: c.linkedin.autor, vence_en: c.linkedin.venceEn, publicacion_automatica: c.linkedin.auto.linkedin }
+      : null,
     archivos: archivosApi(b),
     exportar: `/api/v1/marcas/${b.slug}/exportar`,
   };
@@ -84,7 +87,7 @@ export async function listarMarcas(responsable?: number) {
 export async function pendientesDe(b: Brand, asignado?: number) {
   const posts = (await postsDeMarca(b.id)).filter((p) => !asignado || p.asignado_id === asignado);
   const lista = (f: (p: (typeof posts)[number]) => boolean) => Promise.all(posts.filter(f).map((p) => postApi(p, false)));
-  const c = await conexionDe(b.id);
+  const auto = redesAuto(await conexionesDe(b.id));
   return {
     toca_publicar: await lista((p) => p.estado === "aprobado" && !!p.fecha && p.fecha <= hoy()),
     por_revisar: await lista((p) => p.estado === "borrador"),
@@ -92,7 +95,7 @@ export async function pendientesDe(b: Brand, asignado?: number) {
     generando: await lista((p) => p.estado === "generando"),
     dias_sin_post: await huecos(b.id, 7),
     topics_nuevos: (await get<{ c: number }>("SELECT COUNT(*) c FROM topics WHERE brand_id = ? AND estado = 'nuevo'", b.id))?.c ?? 0,
-    publicacion_automatica: c ? c.auto : { facebook: false, instagram: false },
+    publicacion_automatica: { facebook: auto.includes("facebook"), instagram: auto.includes("instagram"), linkedin: auto.includes("linkedin") },
     falta_claude: !(await getSecret("anthropic_api_key")),
   };
 }
