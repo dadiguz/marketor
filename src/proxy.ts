@@ -9,7 +9,7 @@ const { auth } = NextAuth(authConfig);
 
 export default auth((req) => {
   const { pathname } = req.nextUrl;
-  const libre = pathname === "/login" || pathname.startsWith("/api/auth") || pathname.startsWith("/publico/") || pathname === "/api/v1/openapi.json";
+  const libre = pathname === "/login" || pathname.startsWith("/api/auth") || pathname.startsWith("/publico/") || pathname === "/api/v1/openapi.json" || pathname === "/manifest.webmanifest";
   const conLlave = pathname.startsWith("/api/v1/") && !!req.headers.get("authorization")?.startsWith("Bearer ");
   if (!req.auth && !libre && !conLlave) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Inicia sesión." }, { status: 401 });
