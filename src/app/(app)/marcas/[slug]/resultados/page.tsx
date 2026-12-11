@@ -1,10 +1,11 @@
+import { EsqueletoResultados } from "@/components/skeleton";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
 import { resumenMarca } from "@/lib/resultados";
 import { cifra } from "@/lib/lectura";
-import { PageTitle, Section, Empty, RedChip, Esqueleto } from "@/components/ui";
+import { PageTitle, Section, Empty, RedChip } from "@/components/ui";
 import { miniatura } from "@/components/post-card";
 
 const COLUMNAS = [
@@ -80,7 +81,12 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/resultados">) {
                               <span>{p.publicado_en?.slice(0, 10)}</span>
                               {p.resultado?.error && <span className="text-bad" title={p.resultado.error}>No se pudo leer</span>}
                               {!p.resultado?.leido_en && !p.resultado?.error && <span>Sin leer</span>}
-                              {p.resultado?.avisos[0] && <span className="text-warn">{p.resultado.avisos[0]}</span>}
+                              {p.resultado?.avisos[0] &&
+                                (/read_insights|instagram_manage_insights/.test(p.resultado.avisos[0]) ? (
+                                  <Link href="/cuentas" className="text-warn underline underline-offset-4" title={p.resultado.avisos[0]}>Falta el permiso de estadísticas: reconecta la cuenta</Link>
+                                ) : (
+                                  <span className="text-warn">{p.resultado.avisos[0]}</span>
+                                ))}
                             </div>
                           </div>
                         </div>
@@ -103,7 +109,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/resultados">) {
 
 export default function Page(props: PageProps<"/marcas/[slug]/resultados">) {
   return (
-    <Suspense fallback={<Esqueleto />}>
+    <Suspense fallback={<EsqueletoResultados />}>
       <Contenido {...props} />
     </Suspense>
   );
