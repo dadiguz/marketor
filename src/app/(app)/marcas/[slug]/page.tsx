@@ -1,3 +1,4 @@
+import { EsqueletoPendientes } from "@/components/skeleton";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,7 +7,7 @@ import { listarPosts, huecos } from "@/lib/posts";
 import { hoy, fechaLarga } from "@/lib/fechas";
 import { getSecret } from "@/lib/secrets";
 import { get } from "@/lib/db";
-import { PageTitle, Section, Empty, RedChip, Esqueleto } from "@/components/ui";
+import { PageTitle, Section, Empty, RedChip } from "@/components/ui";
 import { ActionButton, AutoRefresh } from "@/components/client";
 import { PostCard } from "@/components/post-card";
 import { cambiarEstado, publicarAhora } from "@/app/actions";
@@ -134,7 +135,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]">) 
 
 export default function Page(props: PageProps<"/marcas/[slug]">) {
   return (
-    <Suspense fallback={<Esqueleto />}>
+    <Suspense fallback={<EsqueletoPendientes />}>
       <Contenido {...props} />
     </Suspense>
   );

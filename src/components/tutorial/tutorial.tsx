@@ -327,7 +327,8 @@ export function Tutorial({ brands, persona }: { brands: { slug: string; nombre: 
       const el = e.target as HTMLElement | null;
       const escribiendo = !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
       if (e.key === "Escape") {
-        if (document.querySelector('[role="dialog"][aria-modal="true"]')) return; // primero se cierra el cajón del menú
+        // Primero se cierra el cajón del menú (el modal «Construyendo» del post no cuenta: no se cierra con Escape).
+        if (document.querySelector('[role="dialog"][aria-modal="true"]:not([data-construyendo])')) return;
         salir();
       } else if (!escribiendo && e.key === "ArrowRight") siguiente();
       else if (!escribiendo && e.key === "ArrowLeft") anterior();

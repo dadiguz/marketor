@@ -466,4 +466,19 @@ CREATE TABLE IF NOT EXISTS post_resultados (
 );
 `,
   },
+  {
+    id: 9,
+    name: "avance_de_trabajos",
+    sql: String.raw`
+-- En qué va un trabajo de Claude (para la barra de progreso de la página del post): una frase y, si se puede medir,
+-- un porcentaje de 0 a 100 (NULL: la etapa no tiene medida y la barra se anima sin cifra).
+ALTER TABLE tareas ADD COLUMN IF NOT EXISTS etapa TEXT;
+ALTER TABLE tareas ADD COLUMN IF NOT EXISTS progreso INTEGER;
+-- Qué se pidió (JSON), para poder reintentarlo igual si falla.
+ALTER TABLE tareas ADD COLUMN IF NOT EXISTS accion TEXT;
+-- Lo mismo para un post que se está generando (la generación no es una tarea: el post queda "generando").
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS etapa TEXT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS progreso INTEGER;
+`,
+  },
 ];

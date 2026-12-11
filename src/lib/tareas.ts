@@ -1,6 +1,7 @@
 import { all, get, run, insert, json } from "./db";
 import { comoUsuario } from "./quien";
 import { errorLegible } from "./llm";
+import { conAvance } from "./avance";
 
 /**
  * Trabajos largos en segundo plano. La acción que los pide responde de inmediato y el trabajo sigue
@@ -10,6 +11,13 @@ export type Tarea = { id: number; titulo: string; estado: "corriendo" | "lista" 
 
 export class Ocupado extends Error {}
 
+/** Qué se pidió sobre un post, para nombrar el trabajo en pantalla y reintentarlo igual si falla. */
+export type AccionTarea =
+  | { tipo: "revisar"; corregir: boolean }
+  | { tipo: "segunda_revision" }
+  | { tipo: "lamina"; n: number; comentario: string }
+  | { tipo: "gol"; gol: boolean };
+
 /**
  * Empieza un trabajo. `clave` impide dos trabajos sobre lo mismo a la vez (por ejemplo, el mismo post).
  * `recurso` dice qué toca ("post:12", "marca:3"…) para la API. La función devuelve el mensaje final, si quiere
@@ -17,26 +25,29 @@ export class Ocupado extends Error {}
  * Corre a nombre de quien lo pidió: el consumo de Claude y lo que se crea quedan suyos.
  */
 export async function lanzar(
-  o: { brandId: number; titulo: string; clave?: string; usuarioId?: number | null; recurso?: string },
+  o: { brandId: number; titulo: string; clave?: string; usuarioId?: number | null; recurso?: string; accion?: AccionTarea },
   fn: () => Promise<{ mensaje: string; enlace?: string; resultado?: unknown }>,
 ): Promise<number> {
   if (o.clave && await get("SELECT 1 FROM tareas WHERE clave = ? AND estado = 'corriendo'", o.clave)) throw new Ocupado("Ya hay un trabajo en curso sobre esto. Espera a que termine.");
   let id: number;
   try {
-    id = await insert("INSERT INTO tareas (brand_id, clave, titulo, usuario_id, recurso) VALUES (?, ?, ?, ?, ?)", o.brandId, o.clave ?? "", o.titulo, o.usuarioId ?? null, o.recurso ?? o.clave ?? "");
+    id = await insert(
+      "INSERT INTO tareas (brand_id, clave, titulo, usuario_id, recurso, accion) VALUES (?, ?, ?, ?, ?, ?)",
+      o.brandId, o.clave ?? "", o.titulo, o.usuarioId ?? null, o.recurso ?? o.clave ?? "", o.accion ? JSON.stringify(o.accion) : null,
+    );
   } catch (e) {
     // Dos clics a la vez: el índice único de la base detiene el segundo.
     if ((e as { code?: string }).code === "23505") throw new Ocupado("Ya hay un trabajo en curso sobre esto. Espera a que termine.");
     throw e;
   }
-  void comoUsuario(o.usuarioId, async () => {
+  void comoUsuario(o.usuarioId, () => conAvance({ tarea: id }, async () => {
     try {
       const r = await fn();
       await run("UPDATE tareas SET estado = 'lista', mensaje = ?, enlace = ?, resultado = ?, terminado_en = datetime('now') WHERE id = ?", r.mensaje, r.enlace ?? "", r.resultado === undefined ? null : JSON.stringify(r.resultado), id);
     } catch (e) {
       await run("UPDATE tareas SET estado = 'fallida', mensaje = ?, terminado_en = datetime('now') WHERE id = ?", errorLegible(e), id);
     }
-  });
+  }));
   return id;
 }
 

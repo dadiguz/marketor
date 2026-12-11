@@ -199,6 +199,7 @@ export const PASOS: Paso[] = [
     espera: "Claude está escribiendo tu post",
     texto: () => [
       "Este aviso flotante muestra lo que Claude está haciendo y te avisa cuando termina. Puedes ir a otra pantalla mientras tanto; el aviso te sigue.",
+      "Si abres el post mientras Claude trabaja, verás en qué va con una barra de avance; el post se puede editar cuando termine.",
       "Suele tardar uno o dos minutos. Cuando termine, seguimos solos.",
     ],
     agente: (c) => ({ frase: "Avísame cuando el post esté listo", api: [{ m: "GET", ruta: "/tareas/{id}?esperar=25", nota: "repite hasta que no esté corriendo" }, { m: "GET", ruta: `/posts/${pid(c)}` }] }),
@@ -222,7 +223,8 @@ export const PASOS: Paso[] = [
     pantalla: "El post",
     titulo: () => "Revisión de calidad",
     ruta: rutaPost,
-    objetivo: () => t("revision-calidad", "vista-previa"),
+    // Mientras Claude revisa, se resalta el modal con el avance (la sección queda detrás).
+    objetivo: () => t("construyendo", "revision-calidad", "vista-previa"),
     opcional: true,
     hecho: (c) => !!post(c)?.revisado,
     espera: "Opcional: pulsa «Revisar calidad»",
@@ -243,7 +245,7 @@ export const PASOS: Paso[] = [
     pantalla: "El post",
     titulo: () => "Corrige una lámina",
     ruta: rutaPost,
-    objetivo: () => t("corregir-lamina", "visor", "vista-previa"),
+    objetivo: () => t("construyendo", "corregir-lamina", "visor", "vista-previa"),
     texto: () => [
       "Si una lámina no te convence, escribe qué le cambiarías («título más corto», «otra foto») y pulsa «Corregir lámina». Solo se rehace esa; las demás no cambian.",
       "Aparece debajo de la lámina cuando el post tiene imágenes y está en borrador.",
@@ -255,7 +257,7 @@ export const PASOS: Paso[] = [
     pantalla: "El post",
     titulo: () => "Meter gol",
     ruta: rutaPost,
-    objetivo: () => t("meter-gol", "post-herramientas"),
+    objetivo: () => t("construyendo", "meter-gol", "post-herramientas"),
     opcional: true,
     texto: (c) => [
       `«Meter gol» reescribe el cierre del texto para conectar el tema con lo que hace ${nombre(c)}. Solo cambia el texto del post, no las láminas.`,

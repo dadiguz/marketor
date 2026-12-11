@@ -8,12 +8,12 @@ import { archivosDe, IDIOMAS, TIPOS } from "@/lib/marca";
 import { CON_FOTO, disenoDe, FONDOS, MAX_LAMINAS, TIPOS_LAMINA } from "@/lib/plantillas";
 import { creditos } from "@/lib/stock";
 import { fechaLarga } from "@/lib/fechas";
-import { Badge, RedChip, Esqueleto } from "@/components/ui";
+import { Badge, RedChip } from "@/components/ui";
 import { Persona } from "@/components/persona";
-import { ActionButton, AutoRefresh, CopyButton, Visor } from "@/components/client";
+import { ActionButton, CopyButton, Visor } from "@/components/client";
 import { AvisoNoSale, miniatura } from "@/components/post-card";
 import {
-  actualizarResultados, aplicarPropuesta, asignarPostDe, borrarDeRed, cambiarEstado, meterGol, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad,
+  actualizarResultados, aplicarPropuesta, reintentarTrabajo, asignarPostDe, borrarDeRed, cambiarEstado, meterGol, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad,
 } from "@/app/actions";
 import { AREAS, cambiosDe, PRIORIDADES, revisionDe } from "@/lib/revision";
 import { avisoDePost, conexionesDe, conGestion, cuentaPara, publicable } from "@/lib/cuentas";
@@ -24,6 +24,9 @@ import { leible, resultadoDe } from "@/lib/resultados";
 import { REDES } from "@/lib/marca";
 import { Editor } from "./editor";
 import { ocupado } from "@/lib/tareas";
+import { trabajoDePost } from "@/lib/trabajo";
+import { ZonaTrabajo } from "@/components/construyendo";
+import { EsqueletoPost } from "@/components/skeleton";
 import { equipo } from "@/lib/responsables";
 import { quienSiHay } from "@/lib/sesion";
 import { AvisoTrabajo, LoLleva, ResponsableSelect } from "@/components/responsables";
@@ -37,7 +40,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const topic = p.topic_id ? await get<{ titulo: string; url: string }>("SELECT titulo, url FROM topics WHERE id = ?", p.topic_id) : undefined;
   const pilares = await all<{ id: number; nombre: string }>("SELECT id, nombre FROM pillars WHERE brand_id = ? ORDER BY id", b.id);
   const generando = p.estado === "generando";
-  const enCurso = await ocupado(`post:${p.id}`);
+  const [enCurso, trabajo] = await Promise.all([ocupado(`post:${p.id}`), trabajoDePost(p.id)]);
   const [miembros, yo] = await Promise.all([equipo(), quienSiHay()]);
   const responsable = p.responsable_id ? { id: p.responsable_id, nombre: p.responsable_nombre ?? "", foto: p.responsable_foto } : null;
   const conexiones = await conexionesDe(b.id);
@@ -57,8 +60,8 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const borrable = p.estado === "publicado" && conGestion(p.red) && !!(p.externo_id || p.enlace) && !!cuenta;
 
   return (
-    <>
-      {generando ? <AutoRefresh seconds={3} /> : enCurso ? <AutoRefresh seconds={5} /> : null}
+    // Mientras Claude trabaja en el post, la página queda detrás de un modal con el avance (y se refresca al terminar).
+    <ZonaTrabajo postId={p.id} inicial={trabajo} volver={`${base}/posts`} reintentar={reintentarTrabajo.bind(null, b.slug, p.id)}>
       <p className="mb-4 text-sm"><Link href={`${base}/posts`} className="text-ink-2 underline underline-offset-4 hover:text-ink">← Todos los posts</Link></p>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -122,6 +125,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
         <TarjetaResultados
           resultado={resultado}
           red={REDES[p.red]}
+          clave={p.red}
           actualizar={actualizarResultados.bind(null, b.slug, p.id, "siempre")}
           alAbrir={actualizarResultados.bind(null, b.slug, p.id, "si_vieja")}
         />
@@ -285,13 +289,13 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
           </div>
         </div>
       </div>
-    </>
+    </ZonaTrabajo>
   );
 }
 
 export default function Page(props: PageProps<"/marcas/[slug]/posts/[id]">) {
   return (
-    <Suspense fallback={<Esqueleto />}>
+    <Suspense fallback={<EsqueletoPost />}>
       <Contenido {...props} />
     </Suspense>
   );

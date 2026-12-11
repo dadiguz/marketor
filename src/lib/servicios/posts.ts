@@ -10,6 +10,7 @@ import { aplicarPropuestas, cambiarGol, corregirLamina, descartarPropuesta, revi
 import { esperarPosts, generarPosts } from "../generar";
 import { MAX_PROPUESTAS, proponerPosts } from "../proponer";
 import { lanzar, ocupado } from "../tareas";
+import { tramo } from "../avance";
 import { publicar } from "../agenda";
 import { autoEn, avisoDePost, avisoPublicacion, borrarEnRed, conexionesDe, conGestion, cuentaPara, estadoPublicacion, type AvisoPublicacion } from "../cuentas";
 import { actualizarResultado, hayQueLeer, leible, olvidarResultado, resultadoDe, resumenMarca, type Resultado } from "../resultados";
@@ -454,7 +455,7 @@ export async function revisarPost(yo: Quien, b: Brand, id: number, corregir: boo
   await exigirClaude();
   const arreglar = corregir && (p.estado === "borrador" || p.estado === "fallido");
   return await conOcupado(() =>
-    lanzar({ brandId: b.id, usuarioId: yo.id, titulo: `Revisar calidad: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
+    lanzar({ brandId: b.id, usuarioId: yo.id, titulo: `Revisar calidad: ${p.titulo || "post"}`, clave: `post:${id}`, accion: { tipo: "revisar", corregir } }, async () => {
       const r = await revisar(b, id, arreglar);
       if (r.error) throw new Error(r.error);
       return {
@@ -480,7 +481,7 @@ export async function aplicarPropuestasPost(yo: Quien, b: Brand, id: number, cua
   if (!r.aplicadas) throw new ErrorServicio("Esa propuesta ya no se puede aplicar. Revisa de nuevo para obtener propuestas al día.", 409);
   await auditar(yo, "propuesta_aplicada", `${id}:${cuales === "todas" ? "todas" : cuales.join(",")}`);
   // Segunda revisión con el post ya cambiado: la calificación y las propuestas quedan al día solas.
-  const tarea = await lanzar({ brandId: b.id, usuarioId: yo.id, titulo: `Segunda revisión: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
+  const tarea = await lanzar({ brandId: b.id, usuarioId: yo.id, titulo: `Segunda revisión: ${p.titulo || "post"}`, clave: `post:${id}`, accion: { tipo: "segunda_revision" } }, async () => {
     const rev = await revisar(b, id, false);
     if (rev.error) throw new Error(rev.error);
     return { mensaje: nuevaNota(rev).trim(), enlace: `/marcas/${b.slug}/posts/${id}`, resultado: { post: id, calificacion: rev.calificacion } };
@@ -503,11 +504,11 @@ export async function corregirLaminaPost(yo: Quien, b: Brand, id: number, n: num
   if (c.length < 3) throw new ErrorServicio("Escribe qué quieres que cambie en esta lámina.");
   await exigirClaude();
   return await conOcupado(() =>
-    lanzar({ brandId: b.id, usuarioId: yo.id, titulo: `Corregir lámina ${n}: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
-      const r = await corregirLamina(b, id, n, c);
+    lanzar({ brandId: b.id, usuarioId: yo.id, titulo: `Corregir lámina ${n}: ${p.titulo || "post"}`, clave: `post:${id}`, accion: { tipo: "lamina", n, comentario: c } }, async () => {
+      const r = await tramo(0, 75, () => corregirLamina(b, id, n, c));
       await auditar(yo, "lamina_corregida", `${id}:${n}`);
       // Segunda revisión: la calificación se pone al día con la lámina nueva (solo propone, no cambia nada).
-      const rev = await revisar(b, id, false);
+      const rev = await tramo(75, 100, () => revisar(b, id, false));
       return { mensaje: `${r.queCambio}${r.sinFoto ? " No se encontró foto; prueba pidiendo otra." : ""}${nuevaNota(rev)}`, enlace: `/marcas/${b.slug}/posts/${id}`, resultado: { post: id, lamina: n, calificacion: rev.error ? null : rev.calificacion } };
     }),
   );
@@ -520,10 +521,10 @@ export async function meterGolPost(yo: Quien, b: Brand, id: number, gol: boolean
   if (!p.copy.trim()) throw new ErrorServicio("El post todavía no tiene texto.");
   await exigirClaude();
   return await conOcupado(() =>
-    lanzar({ brandId: b.id, usuarioId: yo.id, titulo: `${gol ? "Meter gol" : "Quitar el gol"}: ${p.titulo || "post"}`, clave: `post:${id}` }, async () => {
-      const que = await cambiarGol(b, id, gol);
+    lanzar({ brandId: b.id, usuarioId: yo.id, titulo: `${gol ? "Meter gol" : "Quitar el gol"}: ${p.titulo || "post"}`, clave: `post:${id}`, accion: { tipo: "gol", gol } }, async () => {
+      const que = await tramo(0, 40, () => cambiarGol(b, id, gol));
       await auditar(yo, gol ? "gol_metido" : "gol_quitado", String(id));
-      const rev = await revisar(b, id, false);
+      const rev = await tramo(40, 100, () => revisar(b, id, false));
       return { mensaje: `${que}${nuevaNota(rev)}`, enlace: `/marcas/${b.slug}/posts/${id}`, resultado: { post: id, gol } };
     }),
   );

@@ -1,3 +1,4 @@
+import { avance } from "./avance";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -564,6 +565,7 @@ async function dibujar(postId: number, b: Brand, d: Diseno): Promise<number> {
     if (process.platform === "linux") base.push("--no-sandbox", "--disable-dev-shm-usage", "--font-render-hinting=none", "--no-zygote");
     const n = cuantas(d);
     for (let i = 1; i <= n; i++) {
+      await avance(n > 1 ? `Dibujando la lámina ${i} de ${n}` : "Dibujando la imagen", ((i - 1) / n) * 100);
       const png = path.join(tmp, `${i}.png`);
       await conChrome(bin, [...base, "--force-device-scale-factor=1", `--window-size=${ANCHO},${ALTO}`, `--screenshot=${png}`, `${url}?p=${i}`], png, 60_000);
       await sharp(png).resize(ANCHO, ALTO, { fit: "cover", position: "top" }).jpeg({ quality: 90, chromaSubsampling: "4:4:4" }).toFile(path.join(tmp, `${i}.jpg`));
@@ -579,6 +581,7 @@ async function dibujar(postId: number, b: Brand, d: Diseno): Promise<number> {
     }
     fs.writeFileSync(path.join(tmp, "medidas.json"), JSON.stringify({ desbordes }));
     if (n > 1) {
+      await avance("Armando el PDF del carrusel", 95);
       const pdf = path.join(tmp, "carrusel.pdf");
       // El PDF es un extra del carrusel: si no sale, el post sigue con sus imágenes.
       await conChrome(bin, [...base, "--no-pdf-header-footer", `--print-to-pdf=${pdf}`, url], pdf, 90_000).catch(() => {});

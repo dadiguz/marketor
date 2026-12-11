@@ -1,3 +1,4 @@
+import { EsqueletoPropuesta } from "@/components/skeleton";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,7 +7,7 @@ import { estadoDe } from "@/lib/posts";
 import { postsDePropuesta, propuestaAbierta } from "@/lib/propuestas";
 import { revisionDe } from "@/lib/revision";
 import { fechaLarga, sumar } from "@/lib/fechas";
-import { PageTitle, Empty, Badge, RedChip, Esqueleto } from "@/components/ui";
+import { PageTitle, Empty, Badge, RedChip } from "@/components/ui";
 import { Persona } from "@/components/persona";
 import { ActionButton, AutoRefresh, Visor } from "@/components/client";
 import { miniatura } from "@/components/post-card";
@@ -138,7 +139,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/calendario/propue
 
 export default function Page(props: PageProps<"/marcas/[slug]/calendario/propuesta">) {
   return (
-    <Suspense fallback={<Esqueleto />}>
+    <Suspense fallback={<EsqueletoPropuesta />}>
       <Contenido {...props} />
     </Suspense>
   );

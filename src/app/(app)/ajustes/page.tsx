@@ -1,10 +1,11 @@
+import { EsqueletoAjustes } from "@/components/skeleton";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { readSettings } from "@/lib/profile";
 import { dondeSecreto, getSecret, mask } from "@/lib/secrets";
 import { all } from "@/lib/db";
 import { dominioPublico } from "@/lib/almacen";
-import { PageTitle, Section, Badge, Fold, Esqueleto } from "@/components/ui";
+import { PageTitle, Section, Badge, Fold } from "@/components/ui";
 import { Info } from "@/components/info";
 import { Avatar } from "@/components/persona";
 import { PexelsForm, ApiKeyForm, BlobForm, DatosButtons, SourceTokenForm } from "./forms";
@@ -185,7 +186,7 @@ async function AjustesContent() {
 
 export default function Ajustes() {
   return (
-    <Suspense fallback={<Esqueleto />}>
+    <Suspense fallback={<EsqueletoAjustes />}>
       <AjustesContent />
     </Suspense>
   );

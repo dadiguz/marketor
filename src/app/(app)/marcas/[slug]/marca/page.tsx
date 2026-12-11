@@ -1,10 +1,11 @@
+import { EsqueletoAjustes } from "@/components/skeleton";
 import Link from "next/link";
 import { ElegirCuentaForm, ConectarCuentaForm } from "@/components/cuentas";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
 import { archivosDe, IDIOMAS, leerDoc, REDES } from "@/lib/marca";
-import { PageTitle, Section, Badge, Fold, Esqueleto } from "@/components/ui";
+import { PageTitle, Section, Badge, Fold } from "@/components/ui";
 import { conexionDe } from "@/lib/meta";
 import { listarCuentas } from "@/lib/cuentas";
 import { AVISO_DIAS, conexionLinkedIn, diasRestantes, seRenueva } from "@/lib/linkedin";
@@ -187,7 +188,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
 
 export default function Page(props: PageProps<"/marcas/[slug]/marca">) {
   return (
-    <Suspense fallback={<Esqueleto />}>
+    <Suspense fallback={<EsqueletoAjustes secciones={4} />}>
       <Contenido {...props} />
     </Suspense>
   );

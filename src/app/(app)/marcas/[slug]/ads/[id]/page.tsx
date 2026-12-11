@@ -1,9 +1,10 @@
+import { EsqueletoPost } from "@/components/skeleton";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
 import { copyDe, revisionAdDe, CTAS_LINKEDIN, CTAS_META, disenoDe, ESTILOS, FORMATOS, formatosPara, getAd, imagenAd, LIMITES, OBJETIVOS, PLATAFORMAS, plataformasDe, variantesDe } from "@/lib/ads";
-import { Badge, Esqueleto } from "@/components/ui";
+import { Badge } from "@/components/ui";
 import { Persona } from "@/components/persona";
 import { ActionButton, AutoRefresh } from "@/components/client";
 import { aprobarAd, asignarAnuncioDe, corregirVarianteDe, eliminarAd, guardarCopyAd, regenerarAd, revisarVarianteDe } from "@/app/actions";
@@ -150,7 +151,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/ads
 
 export default function Page(props: PageProps<"/marcas/[slug]/ads/[id]">) {
   return (
-    <Suspense fallback={<Esqueleto />}>
+    <Suspense fallback={<EsqueletoPost />}>
       <Contenido {...props} />
     </Suspense>
   );

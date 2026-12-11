@@ -1,9 +1,10 @@
+import { EsqueletoCuentas } from "@/components/skeleton";
 import { Suspense } from "react";
 import { headers } from "next/headers";
 import { io } from "next/cache";
 import { listarCuentas, marcasYSusCuentas, PROVEEDORES, type Cuenta } from "@/lib/cuentas";
 import { AVISO_DIAS, diasRestantes, estadoCredenciales, redireccionDe, seRenueva } from "@/lib/linkedin";
-import { PageTitle, Section, Empty, Badge, Esqueleto } from "@/components/ui";
+import { PageTitle, Section, Empty, Badge } from "@/components/ui";
 import { ActionButton } from "@/components/client";
 import { Avatar, Persona } from "@/components/persona";
 import { AppLinkedInForm, ConectarCuentaForm, ConectarLinkedIn, UsarEnMarca } from "@/components/cuentas";
@@ -156,7 +157,7 @@ async function Contenido({ searchParams }: PageProps<"/cuentas">) {
 
 export default function Page(props: PageProps<"/cuentas">) {
   return (
-    <Suspense fallback={<Esqueleto />}>
+    <Suspense fallback={<EsqueletoCuentas />}>
       <Contenido {...props} />
     </Suspense>
   );

@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
-import { run } from "@/lib/db";
+import { get, json, run } from "@/lib/db";
+import type { AccionTarea } from "@/lib/tareas";
 import { quien as sesion, usuarioPorId } from "@/lib/sesion";
 import { signIn, signOut } from "@/auth";
 import { AuthError } from "next-auth";
@@ -708,6 +709,28 @@ export async function revisarCalidad(slug: string, id: number, corregir: boolean
   }
 }
 
+
+/**
+ * «Reintentar» del modal de la página del post: vuelve a pedir lo mismo que falló. Una generación (`tarea` null) se
+ * pide de nuevo como «Volver a generar» y lleva al post nuevo; una tarea se relanza con lo que se pidió.
+ */
+export async function reintentarTrabajo(slug: string, id: number, tarea: number | null): Promise<FormState> {
+  const yo = persona(await sesion());
+  if (tarea === null) return await regenerar(slug, id);
+  try {
+    const b = await marcaOError(slug);
+    const t = await get<{ accion: string | null }>("SELECT accion FROM tareas WHERE id = ? AND clave = ? AND estado = 'fallida'", tarea, `post:${id}`);
+    const a = json<AccionTarea | null>(t?.accion, null);
+    if (!a) return { error: "Este trabajo no se puede repetir desde aquí. Pídelo de nuevo con su botón." };
+    if (a.tipo === "revisar") await revisarPost(yo, b, id, a.corregir);
+    else if (a.tipo === "segunda_revision") await revisarPost(yo, b, id, false);
+    else if (a.tipo === "lamina") await corregirLaminaPost(yo, b, id, a.n, a.comentario);
+    else await meterGolPost(yo, b, id, a.gol);
+    return { ok: true };
+  } catch (e) {
+    return fallo(e);
+  }
+}
 
 /** Aplica una propuesta de la revisión (o todas las pendientes con "todas"). */
 export async function aplicarPropuesta(slug: string, id: number, cual: string): Promise<FormState> {

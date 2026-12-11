@@ -1,10 +1,11 @@
+import { EsqueletoPosts } from "@/components/skeleton";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { marcaDe } from "@/lib/queries";
 import { estadoDe, listarPosts } from "@/lib/posts";
 import { REDES, redesDe } from "@/lib/marca";
-import { PageTitle, Empty, Esqueleto } from "@/components/ui";
+import { PageTitle, Empty } from "@/components/ui";
 import { AutoRefresh } from "@/components/client";
 import { PostCard } from "@/components/post-card";
 import { MAX_PROPUESTAS } from "@/lib/proponer";
@@ -109,7 +110,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
 
 export default function Page(props: PageProps<"/marcas/[slug]/posts">) {
   return (
-    <Suspense fallback={<Esqueleto />}>
+    <Suspense fallback={<EsqueletoPosts />}>
       <Contenido {...props} />
     </Suspense>
   );

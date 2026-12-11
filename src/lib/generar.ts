@@ -12,6 +12,7 @@ import { comoUsuario } from "./quien";
 import { asignadoPara } from "./responsables";
 import { CRITERIOS, golDe, GUIA, GUIA_LAMINAS } from "./guias";
 import { renderizar, siguienteHueco } from "./posts";
+import { avance, conAvance, tramo } from "./avance";
 
 /**
  * De un topic a un post por red: Claude redacta el texto y el contenido de la imagen con la voz de la marca,
@@ -134,14 +135,16 @@ export async function generarPosts(b: Brand, topicId: number, redes: Red[], quie
         b.id, t.id, red, idioma, t.tipo, t.pillar_id, t.titulo.slice(0, 80), hueco?.fecha ?? null, hueco?.hora ?? null, `Claude (pedido por ${quien.nombre})`, en?.propuestaId ?? null, gol ? 1 : 0, quien.id, asignado);
     ids.push(id);
     // A nombre de quien lo pidió: el consumo de Claude queda suyo aunque la generación siga sola.
-    void comoUsuario(quien.id, async () => {
+    // El avance (etapa y %) queda en el post, para la barra de su página.
+    void comoUsuario(quien.id, () => conAvance({ post: id }, async () => {
       try {
+        await avance("Redactando el texto y las láminas");
         const r = await redactar(b, t, red, idioma, gol);
-        const { diseno } = await ponerFotos(r.diseno, id);
+        const { diseno } = await tramo(35, 50, () => ponerFotos(r.diseno, id));
         await run("UPDATE posts SET titulo = ?, copy = ?, diseno_json = ?, pillar_id = ?, actualizado_en = datetime('now') WHERE id = ?", r.titulo, r.copy, JSON.stringify(diseno), r.pillarId ?? null, id);
-        await renderizar(id, b, diseno);
+        await tramo(50, 75, () => renderizar(id, b, diseno));
         // Revisión de calidad: corrige lo que tiene arreglo y deja anotado lo demás. Si falla, el post sigue.
-        await revisar(b, id).catch(() => {});
+        await tramo(75, 100, () => revisar(b, id)).catch(() => {});
         // Sin aprobación humana en esa red, el post queda aprobado de una vez.
         // Un post de una propuesta espera a que acepten la semana; no se aprueba solo.
         const auto = c && !c.aprobacion && !en && !retener.has(red);
@@ -151,7 +154,7 @@ export async function generarPosts(b: Brand, topicId: number, redes: Red[], quie
         // Si ningún post de este topic salió, el topic vuelve a quedar disponible.
         await run("UPDATE topics SET estado = 'nuevo' WHERE id = ? AND estado = 'usado' AND NOT EXISTS (SELECT 1 FROM posts WHERE topic_id = ? AND estado <> 'fallido')", t.id, t.id);
       }
-    });
+    }));
   }
   await run("UPDATE topics SET estado = 'usado' WHERE id = ?", t.id);
   return ids;

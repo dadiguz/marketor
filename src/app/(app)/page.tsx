@@ -1,9 +1,10 @@
+import { EsqueletoInicio } from "@/components/skeleton";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import Link from "next/link";
 import { sidebarBrands } from "@/lib/queries";
 import { listarCuentas } from "@/lib/cuentas";
-import { PageTitle, Empty, Section, Esqueleto } from "@/components/ui";
+import { PageTitle, Empty, Section } from "@/components/ui";
 import { ImportarMarcaForm, NuevaMarcaForm } from "./home-forms";
 import { Avatar } from "@/components/persona";
 import { PersonaFilter } from "@/components/persona-filter";
@@ -70,7 +71,7 @@ async function HomeContent({ searchParams }: { searchParams: Promise<Record<stri
 
 export default function Home(props: PageProps<"/">) {
   return (
-    <Suspense fallback={<Esqueleto />}>
+    <Suspense fallback={<EsqueletoInicio />}>
       <HomeContent searchParams={props.searchParams} />
     </Suspense>
   );

@@ -1,3 +1,4 @@
+import { avance } from "./avance";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -138,6 +139,8 @@ export async function ponerFotos(d: Diseno, semilla: number): Promise<{ diseno: 
   const usadas = new Set(d.laminas.map((l) => l.foto).filter((f) => f.startsWith("stock:")));
   let sinFoto = 0;
   const laminas = [];
+  const total = d.laminas.filter((l) => l.foto === "buscar" && l.busqueda && CON_FOTO.includes(l.tipo)).length;
+  let hechas = 0;
   for (const [i, l] of d.laminas.entries()) {
     if (l.foto !== "buscar") {
       laminas.push(l);
@@ -145,6 +148,8 @@ export async function ponerFotos(d: Diseno, semilla: number): Promise<{ diseno: 
     }
     let foto = "";
     if (l.busqueda && CON_FOTO.includes(l.tipo)) {
+      await avance(total > 1 ? `Buscando fotos (${hechas + 1} de ${total})` : "Buscando una foto", (hechas / total) * 100);
+      hechas++;
       // La semilla cambia con el post y la lámina para no repetir siempre la primera foto de una búsqueda.
       const n = crypto.createHash("sha1").update(`${semilla}:${i}:${l.busqueda}`).digest().readUInt16BE(0);
       foto = (await buscarFoto(key, l.busqueda, n, usadas, [l.titulo.replace(/\*/g, ""), l.texto, l.puntos.join(". ")].filter(Boolean).join(" — ")).catch(() => null)) ?? "";

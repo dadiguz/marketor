@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Sidebar } from "@/components/sidebar";
 import { Tareas } from "@/components/tareas";
+import { EsqueletoSidebar } from "@/components/skeleton";
 import { Tutorial } from "@/components/tutorial/tutorial";
 import { sidebarBrands } from "@/lib/queries";
 import { quienSiHay } from "@/lib/sesion";
@@ -20,7 +21,7 @@ async function SidebarData() {
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
-      <Suspense fallback={<aside className="fixed inset-y-0 left-0 hidden w-60 border-r border-line bg-[#f5f3ec] lg:block" />}>
+      <Suspense fallback={<EsqueletoSidebar />}>
         <SidebarData />
       </Suspense>
       <div className="lg:pl-60">

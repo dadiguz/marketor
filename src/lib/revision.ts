@@ -10,6 +10,7 @@ import { CON_FOTO, disenoDe, grafoDe, LaminaSchema, MAX_LAMINAS, TIPOS_LAMINA, t
 import { getPost, renderizar } from "./posts";
 import { refsPara } from "./referencias";
 import { ponerFotos } from "./stock";
+import { avance, tramo } from "./avance";
 import { CRITERIOS, golDe, GUIA, GUIA_LAMINAS } from "./guias";
 
 /**
@@ -296,24 +297,30 @@ export async function revisar(b: Brand, postId: number, corregir = true): Promis
   let corregidas = 0;
   try {
     let copy = p.copy;
+    await avance("Claude revisa las láminas y el texto");
     let x = await dictaminar(b, postId, p.red, d, copy, !!p.gol);
     if (corregir) {
       // Dos rondas: primero todo lo necesario y lo recomendado; después, solo lo que siga siendo necesario.
       // Así el post llega a la persona ya corregido y las propuestas que ve son detalles opcionales.
-      for (const prioridades of [["necesaria", "recomendada"], ["necesaria"]]) {
+      for (const [ronda, prioridades] of [["necesaria", "recomendada"], ["necesaria"]].entries()) {
         const props = aPropuestas(x, d, copy);
         const r = aplicar(d, copy, props, new Set(props.filter((y) => prioridades.includes(y.prioridad)).map((y) => y.id)), true);
         const cambioDiseno = JSON.stringify(r.diseno) !== JSON.stringify(d);
         if (!r.aplicadas || (!cambioDiseno && r.copy === copy)) break;
         corregidas += r.aplicadas;
         copy = r.copy;
+        const [desde, hasta] = ronda === 0 ? [30, 60] : [70, 90];
+        await avance(`Aplicando ${r.aplicadas} corrección(es)`, 0);
         if (cambioDiseno) {
-          d = (await ponerFotos(r.diseno, postId + 7 + corregidas)).diseno;
+          const con = r.diseno;
+          d = (await tramo(desde, desde + 10, () => ponerFotos(con, postId + 7 + corregidas))).diseno;
           await run("UPDATE posts SET diseno_json = ?, copy = ?, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(d), copy, postId);
-          await renderizar(postId, b, d);
+          const listo = d;
+          await tramo(desde + 10, hasta, () => renderizar(postId, b, listo));
         } else {
           await run("UPDATE posts SET copy = ?, actualizado_en = datetime('now') WHERE id = ?", copy, postId);
         }
+        await avance("Claude revisa de nuevo con las correcciones");
         x = await dictaminar(b, postId, p.red, d, copy, !!p.gol);
       }
     }
@@ -409,6 +416,7 @@ export async function corregirLamina(b: Brand, postId: number, n: number, coment
   const l = d.laminas[n - 1];
   if (!l) throw new Error("Esa lámina ya no existe.");
   const doc = await leerDoc(b);
+  await avance(`Claude rehace la lámina ${n} con tu comentario`);
   const f = path.join(carpetaPost(postId), `${n}.jpg`);
   const img: Imagen[] = fs.existsSync(f) ? [{ tipo: "image/jpeg", base64: (await sharp(f).resize({ width: 864 }).jpeg({ quality: 82 }).toBuffer()).toString("base64") }] : [];
   const linea = (x: Lamina) => `[${x.tipo}, fondo ${x.fondo}] título: ${x.titulo || "—"} | texto: ${x.texto || "—"} | puntos: ${x.puntos.join(" / ") || "—"} ${x.tipo === "diagrama" ? ` | forma: ${x.forma}${x.nodos.length ? ` | nodos: ${JSON.stringify(x.nodos)} | flechas: ${JSON.stringify(x.flechas)}` : ""}` : ""} | foto: ${x.foto ? (x.foto.startsWith("stock:") ? `de banco, búsqueda "${x.busqueda}"` : "de la marca") : "sin foto"}`;
@@ -442,10 +450,10 @@ export async function corregirLamina(b: Brand, postId: number, n: number, coment
   const puntos = x.puntos.map((s) => s.trim()).filter(Boolean).slice(0, 7).map((s) => s.slice(0, 170));
   const nueva = conDatos(l, { ...(x.tipo === "diagrama" && x.forma === "sistema" ? grafoDe(x) : {}), forma: x.tipo === "diagrama" ? x.forma : undefined, tipo: x.tipo, fondo: x.fondo, titulo: x.titulo.trim().slice(0, 180), texto: x.texto.trim().slice(0, 420), puntos, foto: x.foto === "igual" ? undefined : x.foto === "buscar" && !x.busqueda.trim() ? undefined : x.foto, busqueda: x.busqueda.trim().slice(0, 80) || undefined }, false);
   const laminas = d.laminas.map((y, i) => (i === n - 1 ? nueva : y));
-  const r = await ponerFotos({ ...d, laminas }, postId + (Date.now() % 1000));
+  const r = await tramo(50, 65, () => ponerFotos({ ...d, laminas }, postId + (Date.now() % 1000)));
   // La revisión anterior y sus propuestas ya no corresponden a esta imagen.
   await run("UPDATE posts SET diseno_json = ?, revision_json = NULL, actualizado_en = datetime('now') WHERE id = ?", JSON.stringify(r.diseno), postId);
-  await renderizar(postId, b, r.diseno);
+  await tramo(65, 100, () => renderizar(postId, b, r.diseno));
   return { queCambio: x.que_cambio.trim(), sinFoto: r.sinFoto };
 }
 
@@ -456,6 +464,7 @@ export async function cambiarGol(b: Brand, postId: number, gol: boolean): Promis
   const p = await getPost(postId);
   if (!p) throw new Error("Post no encontrado.");
   const doc = await leerDoc(b);
+  await avance(gol ? "Claude reescribe el cierre para mencionar a la marca" : "Claude quita la mención a la marca");
   const x = await extract({
     tier: "alto",
     paso: "meter_gol",

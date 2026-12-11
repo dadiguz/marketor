@@ -78,23 +78,3 @@ export function RedChip({ red }: { red: string }) {
   );
 }
 
-/** Esqueleto de una pantalla mientras llegan los datos: el título y unas tarjetas grises que laten. */
-export function Esqueleto({ filas = 4 }: { filas?: number }) {
-  return (
-    <div aria-busy="true" aria-label="Cargando" className="animate-pulse">
-      <div className="mb-8 h-10 w-64 rounded-lg bg-[#ebe8df]" />
-      <div className="space-y-3">
-        {Array.from({ length: filas }, (_, i) => (
-          <div key={i} className="flex gap-4 rounded-2xl border border-line bg-surface p-4">
-            <div className="h-[72px] w-14 shrink-0 rounded-lg bg-[#efece4]" />
-            <div className="flex-1 space-y-2.5 py-1">
-              <div className="h-3 w-1/3 rounded bg-[#efece4]" />
-              <div className="h-4 w-2/3 rounded bg-[#ebe8df]" />
-              <div className="h-3 w-1/2 rounded bg-[#efece4]" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
