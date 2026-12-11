@@ -191,12 +191,13 @@ export async function importarMarcaDe(yo: Quien, datos: Buffer) {
  * Sube archivos a una carpeta de la marca. En logos, `como` fija el nombre (logo, logo-claro, isotipo).
  * Las referencias se guardan para que Claude las lea. Devuelve cuántos se guardaron y cuáles no.
  */
-export async function subirArchivos(yo: Quien, b: Brand, carpeta: string, archivos: { nombre: string; datos: Buffer }[], como = ""): Promise<{ guardados: number; rechazados: string[] }> {
+export async function subirArchivos(yo: Quien, b: Brand, carpeta: string, archivos: { nombre: string; datos: Buffer }[], como = ""): Promise<{ guardados: number; rechazados: string[]; nombres: string[] }> {
   const c = CARPETAS.find((x) => x === carpeta);
   const validos = archivos.filter((f) => f.datos.length > 0);
   if (!c || !validos.length) throw new ErrorServicio("Elige al menos un archivo.");
   let guardados = 0;
   const rechazados: string[] = [];
+  const nombres: string[] = [];
   for (const f of validos) {
     if (c === "referencias") {
       if (await guardarRef(b.id, b.slug, f.nombre, f.datos)) guardados++;
@@ -213,12 +214,21 @@ export async function subirArchivos(yo: Quien, b: Brand, carpeta: string, archiv
       // Un solo archivo por papel: se quita el anterior aunque tenga otra extensión.
       for (const x of fs.readdirSync(dir)) if (x.replace(/\.[a-z0-9]+$/i, "") === como) fs.rmSync(path.join(dir, x));
       nombre = como + nombre.slice(nombre.lastIndexOf("."));
+    } else if (fs.existsSync(path.join(dir, nombre))) {
+      // No pisar otra foto con el mismo nombre: se numera (foto-2.jpg, foto-3.jpg…).
+      const punto = nombre.lastIndexOf(".");
+      const base = punto > 0 ? nombre.slice(0, punto) : nombre;
+      const ext = punto > 0 ? nombre.slice(punto) : "";
+      let n = 2;
+      while (fs.existsSync(path.join(dir, `${base}-${n}${ext}`))) n++;
+      nombre = `${base}-${n}${ext}`;
     }
     fs.writeFileSync(path.join(dir, nombre), f.datos);
+    nombres.push(nombre);
     guardados++;
   }
   if (guardados) await auditar(yo, "archivos_subidos", `${b.slug}/${c}: ${guardados}`);
-  return { guardados, rechazados };
+  return { guardados, rechazados, nombres };
 }
 
 /** Quita un logo, foto o tipografía. Devuelve false si no existía. */

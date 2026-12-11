@@ -30,7 +30,31 @@ const AYUDA: Record<string, string> = {
   diagrama: "Esquema que dibuja la plantilla. Cada punto es un elemento (de 3 a 5): “Nombre | detalle”. En el ciclo, el texto va al centro.",
 };
 
-export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto, maxLaminas, pilares, fotos, bloqueado }: Props) {
+export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto, maxLaminas, pilares, fotos: fotosMarca, bloqueado }: Props) {
+  // Fotos subidas desde aquí se agregan a la lista sin recargar la página.
+  const [fotos, setFotos] = useState(fotosMarca);
+  const [subiendo, setSubiendo] = useState<number | null>(null);
+  const [errorFoto, setErrorFoto] = useState<{ i: number; texto: string } | null>(null);
+  const subirFoto = async (i: number, archivo: File | undefined) => {
+    if (!archivo) return;
+    setSubiendo(i);
+    setErrorFoto(null);
+    try {
+      const fd = new FormData();
+      fd.append("carpeta", "fotos");
+      fd.append("archivos", archivo);
+      const r = await fetch(`/api/marcas/${slug}/archivos`, { method: "POST", body: fd });
+      const d = (await r.json().catch(() => ({}))) as { nombres?: string[]; error?: string };
+      const nombre = d.nombres?.[0];
+      if (!r.ok || !nombre) throw new Error(d.error || "No se pudo subir la foto. Usa JPG, PNG o WebP de hasta 25 MB.");
+      setFotos((xs) => (xs.includes(nombre) ? xs : [...xs, nombre].sort()));
+      setLaminas((xs) => xs.map((l, k) => (k === i ? { ...l, foto: nombre } : l)));
+    } catch (e) {
+      setErrorFoto({ i, texto: e instanceof Error ? e.message : "No se pudo subir la foto." });
+    } finally {
+      setSubiendo(null);
+    }
+  };
   const [copy, setCopy] = useState(post.copy);
   const [etiqueta, setEtiqueta] = useState(diseno.etiqueta);
   const [laminas, setLaminas] = useState<Lamina[]>(diseno.laminas);
@@ -163,6 +187,21 @@ export function Editor({ slug, post, diseno, tipos, tiposLamina, fondos, conFoto
                           <option value="buscar">Buscar otra en el banco de fotos</option>
                           {fotos.map((f) => <option key={f} value={f}>Marca: {f}</option>)}
                         </select>
+                        <label className={`btn mt-2 cursor-pointer ${subiendo === i ? "pointer-events-none opacity-60" : ""}`}>
+                          {subiendo === i ? "Subiendo…" : "Subir foto"}
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            className="sr-only"
+                            disabled={bloqueado || subiendo !== null}
+                            onChange={(e) => {
+                              void subirFoto(i, e.target.files?.[0]);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                        {errorFoto?.i === i && <p className="mt-1 text-xs text-red-700" role="alert">{errorFoto.texto}</p>}
+                        {fotos.includes(l.foto) && <p className="mt-1 text-xs text-ink-3">Se guarda en las fotos de la marca. Pulsa “Guardar cambios” para ver la lámina con ella.</p>}
                       </div>
                       <div>
                         <label className="label" htmlFor={id("busqueda")}>Qué buscar en el banco (en inglés)</label>
