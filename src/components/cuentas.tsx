@@ -5,6 +5,10 @@ import { borrarAppLinkedIn, conectarCuenta, elegirCuenta, guardarAppLinkedIn, us
 import { ActionButton, CopyButton, FormMessage, StatefulForm } from "./client";
 import { Info } from "./info";
 
+/** Permisos del token de usuario de Meta: para publicar y, aparte, para leer las estadísticas. */
+export const PERMISOS_PUBLICAR_META = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish"];
+export const PERMISOS_ESTADISTICAS_META = ["read_insights", "instagram_manage_insights"];
+
 /** Pasos para sacar los tres datos de Meta. Van en un ⓘ: solo se leen la primera vez. */
 export function PasosMeta() {
   return (
@@ -13,12 +17,29 @@ export function PasosMeta() {
         <li>En developers.facebook.com/apps crea una app de tipo Negocio; en Configuración → Básica copia el App ID y el App Secret.</li>
         <li>Pon la app en modo Live: en modo desarrollo los posts solo los ven quienes tienen un rol en la app.</li>
         <li>
-          En el Explorador de la Graph API genera un token de usuario con <code className="font-mono">pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish</code>
-          {" "}(y <code className="font-mono">business_management</code> si la página es de un portafolio comercial).
+          En el Explorador de la Graph API (developers.facebook.com/tools/explorer) elige tu app en “Meta App”, en “User or Page” elige “Get User Access Token” y, en “Permissions”, agrega uno por uno:{" "}
+          <code className="font-mono">{[...PERMISOS_PUBLICAR_META, ...PERMISOS_ESTADISTICAS_META].join(", ")}</code>
+          {" "}(y <code className="font-mono">business_management</code> si la página es de un portafolio comercial). Pulsa “Generate Access Token”.
         </li>
         <li>Elige las páginas y sus cuentas de Instagram (profesionales, vinculadas a la página).</li>
       </ol>
     </Info>
+  );
+}
+
+/** Qué permisos pide el token, a la vista (no solo en el ⓘ): los de publicar y los de estadísticas. */
+export function PermisosMeta() {
+  return (
+    <div className="rounded-lg bg-bg px-3 py-2.5 text-xs text-ink-2" data-permisos-meta>
+      <p>
+        <span className="font-medium text-ink">Permisos del token de usuario.</span> Para publicar:{" "}
+        <code className="font-mono">{PERMISOS_PUBLICAR_META.join(", ")}</code>. Para las estadísticas (alcance, vistas y clics):{" "}
+        <code className="font-mono">read_insights</code> (Facebook) e <code className="font-mono">instagram_manage_insights</code> (Instagram).
+      </p>
+      <p className="mt-1">
+        Se piden en el Explorador de la Graph API: “Get User Access Token” → “Permissions” → agrega cada uno → “Generate Access Token”. Si la cuenta ya estaba conectada sin ellos, genera un token nuevo con todos y vuelve a conectarla aquí (se actualiza la misma cuenta). “Probar” dice si el token tiene <code className="font-mono">read_insights</code>.
+      </p>
+    </div>
   );
 }
 
@@ -42,6 +63,7 @@ export function ConectarCuentaForm({ slug = null }: { slug?: string | null }) {
             <label className="label" htmlFor="token">Token de usuario</label>
             <input id="token" name="token" type="password" className="input font-mono" autoComplete="off" required />
           </div>
+          <PermisosMeta />
           <div className="flex flex-wrap items-center gap-4">
             <button className="btn btn-primary" disabled={pending}>{pending ? "Conectando…" : "Conectar"}</button>
             <FormMessage state={state} />

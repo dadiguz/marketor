@@ -6,6 +6,7 @@ import { all, get, insert, json, run } from "./db";
 import { carpetaPost } from "./paths";
 import { deleteSecret, dondeSecreto, getSecret, setSecret } from "./secrets";
 import type { Post } from "./posts";
+import { lectura, type Lectura, type Publicado } from "./lectura";
 
 /**
  * LinkedIn con la app de desarrollador de cada quien: OAuth de tres pasos (Conectar LinkedIn → LinkedIn →
@@ -29,7 +30,12 @@ const DIA = 86_400_000;
 /** Con 7 días o menos, la cuenta avisa (o se renueva sola si hay refresh token). */
 export const AVISO_DIAS = 7;
 
-export class LinkedInError extends Error {}
+/** Error de LinkedIn con el estado HTTP (404: ya no existe). */
+export class LinkedInError extends Error {
+  constructor(message: string, public status?: number) {
+    super(message);
+  }
+}
 
 const RECONECTA = "Reconecta LinkedIn en Cuentas.";
 
@@ -46,7 +52,7 @@ function explicar(status: number, e: ErrorLinkedIn | null): string {
   return `${base} (HTTP ${status})`;
 }
 
-type Opciones = { metodo?: "GET" | "POST" | "PUT"; token?: string; cuerpo?: unknown; rest?: boolean; datos?: Uint8Array; tipo?: string; form?: Record<string, string> };
+type Opciones = { metodo?: "GET" | "POST" | "PUT" | "DELETE"; token?: string; cuerpo?: unknown; rest?: boolean; datos?: Uint8Array; tipo?: string; form?: Record<string, string> };
 
 /** Llama a LinkedIn. Devuelve el JSON (o null si no hay cuerpo) y los encabezados. */
 async function llamar<T>(url: string, o: Opciones = {}): Promise<{ json: T; headers: Headers }> {
@@ -55,6 +61,7 @@ async function llamar<T>(url: string, o: Opciones = {}): Promise<{ json: T; head
   if (o.rest) {
     headers["LinkedIn-Version"] = VERSION();
     headers["X-Restli-Protocol-Version"] = "2.0.0";
+    if (o.metodo === "DELETE") headers["X-RestLi-Method"] = "DELETE";
   }
   let body: BodyInit | undefined;
   if (o.form) {
@@ -80,7 +87,7 @@ async function llamar<T>(url: string, o: Opciones = {}): Promise<{ json: T; head
   } catch {
     datos = null;
   }
-  if (!res.ok) throw new LinkedInError(explicar(res.status, datos as ErrorLinkedIn | null));
+  if (!res.ok) throw new LinkedInError(explicar(res.status, datos as ErrorLinkedIn | null), res.status);
   return { json: datos as T, headers: res.headers };
 }
 
@@ -447,7 +454,7 @@ export function contenidoDe(p: Post): ContenidoLinkedIn {
  * Publica con la Posts API y devuelve el enlace. Con PDF: documento con título (se ve como carrusel). Con
  * imágenes: una sola o MultiImage (2 a 20). Sin nada: solo texto.
  */
-export async function publicarContenido(s: Pick<SecretoLinkedIn, "autor" | "accessToken">, c: ContenidoLinkedIn): Promise<string> {
+export async function publicarContenido(s: Pick<SecretoLinkedIn, "autor" | "accessToken">, c: ContenidoLinkedIn): Promise<Publicado> {
   const commentary = textoLinkedIn(c.texto.trim());
   if (commentary.length > 3000) throw new LinkedInError("El texto pasa de 3,000 caracteres, el máximo de LinkedIn.");
   const alt = (c.titulo || "Imagen del post").slice(0, 120);
@@ -475,13 +482,63 @@ export async function publicarContenido(s: Pick<SecretoLinkedIn, "autor" | "acce
     },
   });
   const urn = headers.get("x-restli-id") || headers.get("x-linkedin-id") || r?.id;
-  return urn ? `https://www.linkedin.com/feed/update/${urn}` : "";
+  return urn ? { enlace: `https://www.linkedin.com/feed/update/${urn}`, externoId: urn } : { enlace: "", externoId: null };
 }
 
-/** Publica el post en la cuenta de LinkedIn de su marca y devuelve el enlace. */
-export async function publicarEnLinkedIn(_slug: string, p: Post): Promise<string> {
+/** Publica el post en la cuenta de LinkedIn de su marca y devuelve el enlace y el urn del post. */
+export async function publicarEnLinkedIn(_slug: string, p: Post): Promise<Publicado> {
   const c = await conexionLinkedIn(p.brand_id);
   if (!c) throw new LinkedInError("Esta marca no tiene una cuenta de LinkedIn asignada.");
   const s = await tokenVigente(c.cuentaId);
   return await publicarContenido(s, contenidoDe(p));
+}
+
+/* ---------- Lo publicado: borrarlo y sus estadísticas ---------- */
+
+/** El urn del post a partir del enlace (…/feed/update/urn:li:share:123). */
+export const urnDeEnlace = (enlace: string | null) => enlace?.match(/urn:li:(?:share|ugcPost|activity):\d+/)?.[0] ?? null;
+
+async function tokenDeMarca(brandId: number): Promise<SecretoLinkedIn> {
+  const c = await conexionLinkedIn(brandId);
+  if (!c) throw new LinkedInError("Esta marca no tiene una cuenta de LinkedIn asignada.");
+  return tokenVigente(c.cuentaId);
+}
+
+/** Borra el post con la Posts API. "no_existia" si LinkedIn dice que ya no está (404). */
+export async function borrarEnLinkedIn(p: Pick<Post, "brand_id">, urn: string): Promise<"borrado" | "no_existia"> {
+  const s = await tokenDeMarca(p.brand_id);
+  try {
+    await llamar(rest(`posts/${encodeURIComponent(urn)}`), { metodo: "DELETE", token: s.accessToken, rest: true });
+    return "borrado";
+  } catch (e) {
+    if (e instanceof LinkedInError && (e.status === 404 || e.status === 410)) return "no_existia";
+    throw e;
+  }
+}
+
+export const SIN_ESTADISTICAS_PERFIL = "LinkedIn no da estadísticas de perfiles personales.";
+
+type EstadisticasShare = { uniqueImpressionsCount?: number; impressionCount?: number; clickCount?: number; likeCount?: number; commentCount?: number; shareCount?: number };
+
+/**
+ * Estadísticas del post. Solo en páginas de empresa (organizationalEntityShareStatistics, con r_organization_admin);
+ * de un perfil personal LinkedIn no da estadísticas.
+ */
+export async function resultadosLinkedIn(p: Pick<Post, "brand_id">, urn: string): Promise<Lectura> {
+  const c = await conexionLinkedIn(p.brand_id);
+  if (!c) throw new LinkedInError("Esta marca no tiene una cuenta de LinkedIn asignada.");
+  if (c.tipo !== "organizacion") return lectura({}, { avisos: [SIN_ESTADISTICAS_PERFIL] });
+  const s = await tokenVigente(c.cuentaId);
+  const lista = urn.startsWith("urn:li:ugcPost:") ? "ugcPosts" : "shares";
+  const { json: r } = await llamar<{ elements?: { totalShareStatistics?: EstadisticasShare }[] }>(
+    rest(`organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=${encodeURIComponent(c.autor)}&${lista}=List(${encodeURIComponent(urn)})`),
+    { token: s.accessToken, rest: true },
+  );
+  const t = r?.elements?.[0]?.totalShareStatistics;
+  if (!t) return lectura({}, { avisos: ["LinkedIn todavía no tiene estadísticas de este post."] });
+  const metricas = Object.fromEntries(Object.entries(t).filter(([, v]) => typeof v === "number")) as Record<string, number>;
+  return lectura(
+    { reacciones: t.likeCount, comentarios: t.commentCount, compartidos: t.shareCount, alcance: t.uniqueImpressionsCount, vistas: t.impressionCount, clics: t.clickCount },
+    { metricas },
+  );
 }

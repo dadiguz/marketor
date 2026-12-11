@@ -7,6 +7,7 @@ import { readSettings } from "./profile";
 import { getSecret, setSecret } from "./secrets";
 import { borrarTemporales, subirTemporal } from "./almacen";
 import type { Post } from "./posts";
+import { lectura, type Lectura, type Publicado } from "./lectura";
 
 /**
  * Facebook e Instagram por la Graph API de Meta, con la app de Meta de cada quien.
@@ -14,9 +15,21 @@ import type { Post } from "./posts";
  * cambia por uno de larga duración y de ahí sale el token de la página, que es el que publica.
  * Los tokens viven en el llavero; en la base solo queda el nombre de la página y de la cuenta.
  */
-const graph = async (ruta: string) => `https://graph.facebook.com/${(await readSettings()).metaVersion}/${ruta.replace(/^\//, "")}`;
+/** Solo para pruebas con un servidor falso: fuera de producción, META_GRAPH_BASE cambia la dirección de la Graph API. */
+const baseGraph = () => (process.env.NODE_ENV !== "production" && process.env.META_GRAPH_BASE ? process.env.META_GRAPH_BASE.replace(/\/$/, "") : "https://graph.facebook.com");
+const graph = async (ruta: string) => `${baseGraph()}/${(await readSettings()).metaVersion}/${ruta.replace(/^\//, "")}`;
 
-export class MetaError extends Error {}
+/** Error de Meta con su código (190 token, 10 y 200–299 permisos, 100 parámetro u objeto…) y el estado HTTP. */
+export class MetaError extends Error {
+  constructor(message: string, public code?: number, public subcode?: number, public status?: number) {
+    super(message);
+  }
+}
+
+/** Falta un permiso (read_insights, instagram_manage_insights…). */
+const esPermiso = (e: unknown) => e instanceof MetaError && (e.code === 10 || (e.code !== undefined && e.code >= 200 && e.code < 300));
+/** El objeto no existe (o no se puede cargar): 404, o el código 100 con subcódigo 33. */
+const noExiste = (e: unknown) => e instanceof MetaError && (e.status === 404 || (e.code === 100 && e.subcode === 33) || e.code === 803);
 
 type ErrorMeta = { message?: string; code?: number; error_subcode?: number; error_user_title?: string; error_user_msg?: string };
 
@@ -30,7 +43,7 @@ function explicar(e: ErrorMeta): string {
   return `${base}${e.code ? ` (código ${e.code})` : ""}`;
 }
 
-async function llamar<T>(ruta: string, opts: { metodo?: "GET" | "POST"; params?: Record<string, string>; form?: FormData } = {}): Promise<T> {
+async function llamar<T>(ruta: string, opts: { metodo?: "GET" | "POST" | "DELETE"; params?: Record<string, string>; form?: FormData } = {}): Promise<T> {
   const url = new URL(await graph(ruta));
   let body: BodyInit | undefined;
   if (opts.form) {
@@ -48,7 +61,10 @@ async function llamar<T>(ruta: string, opts: { metodo?: "GET" | "POST"; params?:
     throw new MetaError("No hubo conexión con Meta.");
   }
   const json = (await res.json().catch(() => null)) as { error?: ErrorMeta } | null;
-  if (!res.ok || !json || json.error) throw new MetaError(explicar(json?.error ?? { message: `Meta respondió ${res.status}` }));
+  if (!res.ok || !json || json.error) {
+    const e = json?.error ?? { message: `Meta respondió ${res.status}` };
+    throw new MetaError(explicar(e), e.code, e.error_subcode, res.status);
+  }
   return json as T;
 }
 
@@ -143,7 +159,7 @@ function imagenes(p: Post): string[] {
   return fs_;
 }
 
-async function publicarFacebook(s: Secreto, p: Post): Promise<string> {
+async function publicarFacebook(s: Secreto, p: Post): Promise<Publicado> {
   const fotos = imagenes(p);
   const foto = async (archivo: string, extra: Record<string, string>) => {
     const form = new FormData();
@@ -163,9 +179,10 @@ async function publicarFacebook(s: Secreto, p: Post): Promise<string> {
     postId = (await llamar<{ id: string }>(`${s.pageId}/feed`, { metodo: "POST", params })).id;
   }
   try {
-    return (await llamar<{ permalink_url?: string }>(postId, { params: { fields: "permalink_url", access_token: s.pageToken } })).permalink_url ?? `https://www.facebook.com/${postId}`;
+    const enlace = (await llamar<{ permalink_url?: string }>(postId, { params: { fields: "permalink_url", access_token: s.pageToken } })).permalink_url ?? `https://www.facebook.com/${postId}`;
+    return { enlace, externoId: postId };
   } catch {
-    return `https://www.facebook.com/${postId}`;
+    return { enlace: `https://www.facebook.com/${postId}`, externoId: postId };
   }
 }
 
@@ -182,7 +199,7 @@ async function listo(id: string, token: string) {
   throw new MetaError("Instagram tardó demasiado en procesar la imagen.");
 }
 
-async function publicarInstagram(s: Secreto, p: Post): Promise<string> {
+async function publicarInstagram(s: Secreto, p: Post): Promise<Publicado> {
   if (!s.igId) throw new MetaError("La página conectada no tiene una cuenta de Instagram vinculada.");
   if (p.copy.length > 2200) throw new MetaError("El texto pasa de 2,200 caracteres, el máximo de Instagram.");
   const fotos = imagenes(p).slice(0, 20);
@@ -204,21 +221,218 @@ async function publicarInstagram(s: Secreto, p: Post): Promise<string> {
     await listo(contenedor, s.pageToken);
     const media = (await llamar<{ id: string }>(`${s.igId}/media_publish`, { metodo: "POST", params: { creation_id: contenedor, access_token: s.pageToken } })).id;
     try {
-      return (await llamar<{ permalink?: string }>(media, { params: { fields: "permalink", access_token: s.pageToken } })).permalink ?? "";
+      return { enlace: (await llamar<{ permalink?: string }>(media, { params: { fields: "permalink", access_token: s.pageToken } })).permalink ?? "", externoId: media };
     } catch {
-      return "";
+      return { enlace: "", externoId: media };
     }
   } finally {
     await borrarTemporales(urls);
   }
 }
 
-/** Publica el post en su red y devuelve el enlace a la publicación. */
-export async function publicarEnMeta(_slug: string, p: Post): Promise<string> {
+/** Publica el post en su red y devuelve el enlace a la publicación y el id del objeto publicado. */
+export async function publicarEnMeta(_slug: string, p: Post): Promise<Publicado> {
   const c = await conexionDe(p.brand_id);
   if (!c) throw new MetaError("Esta marca no tiene una cuenta de Facebook e Instagram asignada.");
   const s = await secreto(c.cuentaId);
   if (p.red === "facebook") return await publicarFacebook(s, p);
   if (p.red === "instagram") return await publicarInstagram(s, p);
   throw new MetaError("Esta red todavía no tiene publicación automática.");
+}
+
+/* ---------- Lo publicado: su id, borrarlo y sus estadísticas ---------- */
+
+async function secretoDeMarca(brandId: number): Promise<Secreto> {
+  const c = await conexionDe(brandId);
+  if (!c) throw new MetaError("Esta marca no tiene una cuenta de Facebook e Instagram asignada.");
+  return secreto(c.cuentaId);
+}
+
+/** El enlace sin protocolo, www, consulta ni diagonal final, para comparar enlaces. */
+const normal = (u: string) => u.split(/[?#]/)[0].replace(/^https?:\/\/(www\.|m\.|web\.)?/i, "").replace(/\/+$/, "").toLowerCase();
+
+/** Recorre hasta 300 publicaciones recientes de la página o de la cuenta de Instagram buscando la del enlace. */
+async function buscarEnLista(ruta: string, campo: "permalink_url" | "permalink", token: string, enlace: string): Promise<string | null> {
+  const objetivo = normal(enlace);
+  let after: string | undefined;
+  for (let i = 0; i < 3; i++) {
+    const r = await llamar<{ data?: { id: string; permalink_url?: string; permalink?: string }[]; paging?: { cursors?: { after?: string }; next?: string } }>(ruta, {
+      params: { fields: `id,${campo}`, limit: "100", access_token: token, ...(after ? { after } : {}) },
+    });
+    const hallado = (r.data ?? []).find((x) => x[campo] && normal(x[campo]!) === objetivo);
+    if (hallado) return hallado.id;
+    after = r.paging?.next ? r.paging.cursors?.after : undefined;
+    if (!after) return null;
+  }
+  return null;
+}
+
+/**
+ * El id del objeto publicado a partir del enlace, para lo que se publicó antes de guardar el id. En Facebook sale del
+ * enlace cuando lo trae (o de la foto, su publicación); si no (enlaces pfbid), y en Instagram siempre, se busca el
+ * enlace entre lo publicado recientemente. Null si no aparece.
+ */
+export async function buscarExternoMeta(p: Pick<Post, "brand_id" | "red" | "enlace">): Promise<string | null> {
+  if (!p.enlace) return null;
+  const s = await secretoDeMarca(p.brand_id);
+  if (p.red === "instagram") return s.igId ? buscarEnLista(`${s.igId}/media`, "permalink", s.pageToken, p.enlace) : null;
+  if (p.red !== "facebook") return null;
+  const e = p.enlace;
+  const directo = e.match(/facebook\.com\/(\d+_\d+)/)?.[1];
+  if (directo) return directo;
+  const story = e.match(/story_fbid=(\d+)/)?.[1];
+  if (story) return `${e.match(/[?&]id=(\d+)/)?.[1] ?? s.pageId}_${story}`;
+  const post = e.match(/\/posts\/(\d+)/)?.[1];
+  if (post) return `${s.pageId}_${post}`;
+  const foto = e.match(/[?&]fbid=(\d+)/)?.[1] ?? e.match(/\/photos\/(?:[^/?#]+\/)*(\d+)\/?(?:[?#]|$)/)?.[1];
+  if (foto) {
+    try {
+      return (await llamar<{ page_story_id?: string }>(foto, { params: { fields: "page_story_id", access_token: s.pageToken } })).page_story_id ?? foto;
+    } catch {
+      return foto;
+    }
+  }
+  return buscarEnLista(`${s.pageId}/published_posts`, "permalink_url", s.pageToken, e);
+}
+
+/**
+ * Borra la publicación con el token de la página. "no_existia" si la red dice que ya no está. Si Meta no lo deja
+ * borrar y la publicación sigue ahí, lanza el error (en Instagram, con el aviso de borrarlo en la app).
+ */
+export async function borrarEnMeta(p: Pick<Post, "brand_id" | "red">, externoId: string): Promise<"borrado" | "no_existia"> {
+  const s = await secretoDeMarca(p.brand_id);
+  try {
+    await llamar<{ success?: boolean }>(externoId, { metodo: "DELETE", params: { access_token: s.pageToken } });
+    return "borrado";
+  } catch (e) {
+    if (e instanceof MetaError && e.status === 404) return "no_existia";
+    // ¿Sigue ahí? Si ya no existe, quedó borrada (por ejemplo, alguien la borró en la red).
+    try {
+      await llamar(externoId, { params: { fields: "id", access_token: s.pageToken } });
+    } catch (e2) {
+      if (noExiste(e2)) return "no_existia";
+      throw e;
+    }
+    if (p.red === "instagram" && !esPermiso(e) && !(e instanceof MetaError && e.code === 190)) {
+      throw new MetaError(`Instagram no permite borrarlo desde fuera: bórralo en la app.${e instanceof Error ? ` (${e.message})` : ""}`, (e as MetaError).code, (e as MetaError).subcode, (e as MetaError).status);
+    }
+    throw e;
+  }
+}
+
+type Insight = { name: string; values?: { value?: unknown }[]; total_value?: { value?: unknown } };
+
+/**
+ * Métricas de /insights. Pide todas juntas; si Meta rechaza alguna (deprecada o que no aplica a ese tipo de
+ * publicación), las pide una por una y omite las que fallan. Sin el permiso de insights no falla: lo avisa.
+ */
+async function insights(id: string, token: string, metricas: string[]): Promise<{ valores: Record<string, number>; sinPermiso: boolean; omitidas: string[] }> {
+  const valores: Record<string, number> = {};
+  const omitidas: string[] = [];
+  const leer = async (ms: string[]) => {
+    const r = await llamar<{ data?: Insight[] }>(`${id}/insights`, { params: { metric: ms.join(","), access_token: token } });
+    for (const d of r.data ?? []) {
+      const v = d.total_value?.value ?? d.values?.[0]?.value;
+      if (typeof v === "number") valores[d.name] = v;
+    }
+  };
+  try {
+    await leer(metricas);
+  } catch (e) {
+    if (esPermiso(e)) return { valores, sinPermiso: true, omitidas: metricas };
+    if (!(e instanceof MetaError) || e.code !== 100 || noExiste(e)) throw e;
+    for (const m of metricas) {
+      try {
+        await leer([m]);
+      } catch (e2) {
+        if (esPermiso(e2)) return { valores, sinPermiso: true, omitidas: metricas.filter((x) => !(x in valores)) };
+        if (!(e2 instanceof MetaError) || e2.code !== 100) throw e2;
+        omitidas.push(m);
+      }
+    }
+  }
+  for (const m of metricas) if (!(m in valores) && !omitidas.includes(m)) omitidas.push(m);
+  return { valores, sinPermiso: false, omitidas };
+}
+
+export const AVISO_READ_INSIGHTS = "Alcance: requiere el permiso read_insights; reconecta la cuenta pidiéndolo.";
+export const AVISO_IG_INSIGHTS = "Alcance: requiere el permiso instagram_manage_insights; reconecta la cuenta pidiéndolo.";
+
+async function resultadosFacebook(s: Secreto, id: string): Promise<Lectura> {
+  type Base = { reactions?: { summary?: { total_count?: number } }; comments?: { summary?: { total_count?: number } }; shares?: { count?: number } };
+  const conteos = "reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)";
+  let base: Base;
+  let conShares = true;
+  try {
+    base = await llamar<Base>(id, { params: { fields: `${conteos},shares`, access_token: s.pageToken } });
+  } catch (e) {
+    // Una foto no tiene "shares": se lee sin ese campo.
+    if (!(e instanceof MetaError) || e.code !== 100 || noExiste(e)) throw e;
+    base = await llamar<Base>(id, { params: { fields: conteos, access_token: s.pageToken } });
+    conShares = false;
+  }
+  // Métricas vigentes (desde 2025 Meta cambió impresiones por vistas); si no están, las anteriores.
+  const ins = await insights(id, s.pageToken, ["post_total_media_view_unique", "post_media_view", "post_clicks"]);
+  const omitidas = [...ins.omitidas];
+  if (!ins.sinPermiso && (ins.valores.post_total_media_view_unique === undefined || ins.valores.post_media_view === undefined)) {
+    const viejas = await insights(id, s.pageToken, ["post_impressions_unique", "post_impressions"]).catch(() => null);
+    if (viejas) {
+      Object.assign(ins.valores, viejas.valores);
+      omitidas.push(...viejas.omitidas);
+    }
+  }
+  const v = ins.valores;
+  return lectura(
+    {
+      reacciones: base.reactions?.summary?.total_count,
+      comentarios: base.comments?.summary?.total_count,
+      // Sin compartidos, Meta no manda el campo "shares".
+      compartidos: base.shares?.count ?? (conShares ? 0 : null),
+      alcance: v.post_total_media_view_unique ?? v.post_impressions_unique,
+      vistas: v.post_media_view ?? v.post_impressions,
+      clics: v.post_clicks,
+    },
+    { avisos: ins.sinPermiso ? [AVISO_READ_INSIGHTS] : [], metricas: v, omitidas: [...new Set(omitidas)].filter((m) => !(m in v)) },
+  );
+}
+
+async function resultadosInstagram(s: Secreto, id: string): Promise<Lectura> {
+  const base = await llamar<{ like_count?: number; comments_count?: number }>(id, { params: { fields: "like_count,comments_count,permalink", access_token: s.pageToken } });
+  const ins = await insights(id, s.pageToken, ["reach", "views", "saved", "shares", "total_interactions"]);
+  const v = ins.valores;
+  return lectura(
+    { reacciones: base.like_count, comentarios: base.comments_count, compartidos: v.shares, guardados: v.saved, alcance: v.reach, vistas: v.views, interacciones: v.total_interactions },
+    { avisos: ins.sinPermiso ? [AVISO_IG_INSIGHTS] : [], metricas: v, omitidas: ins.omitidas },
+  );
+}
+
+/** Lee las estadísticas de la publicación. */
+export async function resultadosMeta(p: Pick<Post, "brand_id" | "red">, externoId: string): Promise<Lectura> {
+  const s = await secretoDeMarca(p.brand_id);
+  try {
+    return p.red === "instagram" ? await resultadosInstagram(s, externoId) : await resultadosFacebook(s, externoId);
+  } catch (e) {
+    if (noExiste(e)) throw new MetaError(`La publicación ya no existe en ${p.red === "instagram" ? "Instagram" : "Facebook"} (o el token no la puede leer).`, 100, 33, 404);
+    throw e;
+  }
+}
+
+/**
+ * Permisos que tiene el token de la cuenta: con debug_token sobre el token de la página (los mismos que dio la
+ * persona) y, si no se puede, con /me/permissions del token de usuario. Null si no se pudo saber.
+ */
+export async function permisosMeta(cuentaId: number): Promise<string[] | null> {
+  const s = await secreto(cuentaId);
+  try {
+    const r = await llamar<{ data?: { scopes?: string[] } }>("debug_token", { params: { input_token: s.pageToken, access_token: `${s.appId}|${s.appSecret}` } });
+    if (Array.isArray(r.data?.scopes)) return r.data.scopes;
+  } catch {
+    /* se intenta con el token de usuario */
+  }
+  try {
+    const r = await llamar<{ data?: { permission: string; status: string }[] }>("me/permissions", { params: { access_token: s.userToken } });
+    return (r.data ?? []).filter((x) => x.status === "granted").map((x) => x.permission);
+  } catch {
+    return null;
+  }
 }

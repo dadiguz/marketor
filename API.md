@@ -9,7 +9,7 @@ Instrucciones para un agente (por ejemplo un bot de chat o un asistente con acce
 - Permisos de la llave:
   - `leer`: siempre.
   - `escribir` (por defecto): crear y editar marcas, topics, posts, semanas y anuncios, aprobar, lanzar trabajos de Claude, asignar.
-  - `publicar` (apagado salvo que se marque al crear la llave): todo lo que puede terminar en una red sin que una persona intervenga. Publicar ahora; aprobar o editar un post aprobado donde la marca publica sola; que lo generado o una semana aceptada quede aprobado en una red sin aprobación (sin el permiso queda en borrador); cambiar la cuenta de una marca, la publicación automática o quitar la aprobación de una red.
+  - `publicar` (apagado salvo que se marque al crear la llave): todo lo que puede terminar en una red sin que una persona intervenga, o quitar algo de ella. Publicar ahora; borrar de la red un post publicado; aprobar o editar un post aprobado donde la marca publica sola; que lo generado o una semana aceptada quede aprobado en una red sin aprobación (sin el permiso queda en borrador); cambiar la cuenta de una marca, la publicación automática o quitar la aprobación de una red.
 - Solo en pantalla: las llaves de servicios (Claude, Pexels, X…), exportar e importar todo, conectar o quitar cuentas de Meta o LinkedIn y gestionar las llaves.
 - Respuestas en JSON. Errores: `{ "error": "mensaje" }` con 401 (sin llave o revocada), 403 (falta permiso), 404 (no existe), 409 (Claude lo está trabajando, cambió la versión, ya hay una propuesta abierta o falta configurar algo) o 422 (datos inválidos o regla de negocio).
 
@@ -100,13 +100,25 @@ mkt -X POST $MARKETOR/posts/41/aprobar -d '{"version":4}'                       
 mkt -X POST $MARKETOR/posts/41/borrador
 mkt -X POST $MARKETOR/posts/41/publicado                                        # se publicó a mano (por ejemplo, en X)
 mkt -X POST $MARKETOR/posts/41/publicar                                         # permiso publicar: Facebook, Instagram o LinkedIn
+mkt -X POST $MARKETOR/posts/41/borrar-de-red                                    # permiso publicar: lo quita de la red y vuelve a borrador
 mkt -X DELETE $MARKETOR/posts/41
 ```
 
 - Cambiar el diseño vuelve a dibujar la imagen y borra la revisión anterior. `PATCH` responde el post con la versión nueva.
 - `GET /posts/{id}` trae `publicacion: { "automatica": bool, "motivo": string|null, "aviso": string|null }`: si al llegar su fecha y hora sale solo. Si no, `motivo` dice por qué: `sin_cuenta` (la marca no tiene cuenta de esa red asignada), `sin_ig` (la cuenta de Meta no tiene Instagram ligado), `auto_apagado` (la publicación automática de esa red está apagada), `vencida` (el token de LinkedIn venció) o `sin_soporte` (Marketor no publica en esa red). Al aprobar uno con fecha que no saldrá solo, `mensaje` lo avisa. Un post aprobado que no sale solo hay que publicarlo con `/publicar` o a mano.
+- `POST /posts/{id}/borrar-de-red` borra la publicación en Facebook, Instagram o LinkedIn con la cuenta de la marca y el post vuelve a borrador (sin enlace ni `externo_id`). No se deshace: se pierden sus reacciones y comentarios. Responde `resultado`: `borrado`, o `no_existia` si la red dijo que ya no estaba (cuenta como borrado). Si la red no deja borrarlo (Instagram puede negarse: hay que borrarlo en la app), responde 409 con el motivo y el post no cambia. No lo hagas sin que una persona lo pida.
 - `POST /posts/{id}/regenerar` crea un post nuevo con otro id: responde `{ "post": nuevo, "anterior": id, "tarea": … }`.
 - Si `version` no coincide: 409 "Este post cambió mientras lo tenías abierto". Vuelve a leer el post, revisa qué cambió y repite con la versión nueva; no sobrescribas sin mirar.
+
+## Resultados
+
+```bash
+mkt $MARKETOR/posts/41/resultados                  # la última lectura guardada
+mkt "$MARKETOR/posts/41/resultados?actualizar=1"   # la lee de nuevo en la red
+mkt "$MARKETOR/marcas/mi-marca/resultados?dias=30" # publicados por interacción y totales por red
+```
+
+`resultados` trae `reacciones`, `comentarios`, `compartidos`, `guardados` (Instagram), `alcance`, `vistas`, `clics` e `interacciones`; lo que la red no da viene en `null`. `avisos` explica lo que falta: en Facebook el alcance, las vistas y los clics piden el permiso `read_insights` (en Instagram, `instagram_manage_insights`); de un perfil personal de LinkedIn no hay estadísticas (de una página de empresa, sí). `leido_en` es la última lectura buena; si el último intento falló, `error` dice por qué y las cifras son las anteriores. Marketor relee al abrir el post en pantalla (si la lectura tiene más de una hora) y cada 6 horas lo publicado en los últimos 30 días: no hace falta pedir `actualizar=1` seguido.
 
 ## Semana y calendario
 
@@ -144,7 +156,7 @@ mkt -X DELETE $MARKETOR/anuncios/9
 
 ```bash
 mkt $MARKETOR/cuentas                                     # cuentas de Meta y LinkedIn (sin tokens) y sus marcas
-mkt -X POST $MARKETOR/cuentas/2/probar
+mkt -X POST $MARKETOR/cuentas/2/probar                    # { ok, error, permisos: { read_insights, instagram_manage_insights }, aviso_permisos }
 mkt -X PUT $MARKETOR/marcas/mi-marca/cuenta -d '{"cuenta_id":2}'                   # permiso publicar; el proveedor sale de la cuenta
 mkt -X PUT $MARKETOR/marcas/mi-marca/cuenta -d '{"cuenta_id":null,"proveedor":"linkedin"}'   # quitar la de LinkedIn
 mkt -X PUT $MARKETOR/marcas/mi-marca/publicacion -d '{"facebook":true,"instagram":false,"linkedin":true}'   # permiso publicar

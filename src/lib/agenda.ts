@@ -2,6 +2,8 @@ import { all, get, run } from "./db";
 import { hoy, iso } from "./fechas";
 import { autoEn, conexionesDe, publicarEnRed, puedePublicar } from "./cuentas";
 import { renovarTokens } from "./linkedin";
+import { refrescarRecientes } from "./resultados";
+import type { Publicado } from "./lectura";
 import { getPost, type Post } from "./posts";
 import { REDES } from "./marca";
 import type { Autor } from "./sesion";
@@ -12,7 +14,7 @@ import type { Autor } from "./sesion";
  * Un post nunca se publica dos veces: antes de llamar a la red se marca el intento, y si la app se cae
  * a medias el post queda como "Falló" para que una persona revise la red antes de reintentar.
  */
-type Publicador = (slug: string, p: Post) => Promise<string>;
+type Publicador = (slug: string, p: Post) => Promise<Publicado>;
 const g = globalThis as unknown as { __marketorPublicando?: Set<number>; __marketorAgenda?: ReturnType<typeof setInterval>; __marketorPublicador?: Publicador };
 const enCurso = () => (g.__marketorPublicando ??= new Set<number>());
 
@@ -38,10 +40,10 @@ export async function publicar(postId: number, quien: Autor): Promise<{ ok: true
   if (tomado.changes !== 1) return { ok: false, error: "Este post ya se está publicando." };
   enCurso().add(p.id);
   try {
-    const enlace = await (g.__marketorPublicador ?? publicarEnRed)(b.slug, p);
+    const { enlace, externoId } = await (g.__marketorPublicador ?? publicarEnRed)(b.slug, p);
     await run(
-      "UPDATE posts SET estado = 'publicado', publicado_en = datetime('now','localtime'), publicado_por = ?, publicado_por_id = ?, enlace = ?, fecha = COALESCE(fecha, ?), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?",
-      quien.nombre, quien.id, enlace || null, hoy(), p.id,
+      "UPDATE posts SET estado = 'publicado', publicado_en = datetime('now','localtime'), publicado_por = ?, publicado_por_id = ?, enlace = ?, externo_id = ?, fecha = COALESCE(fecha, ?), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?",
+      quien.nombre, quien.id, enlace || null, externoId || null, hoy(), p.id,
     );
     await auditar(quien, "post_publicado", `${p.id} en ${p.red}`);
     return { ok: true, enlace };
@@ -88,6 +90,8 @@ export async function tick() {
   // Los tokens de LinkedIn duran 60 días: los que tienen refresh token se renuevan antes de vencer.
   await renovarTokens().catch(() => {});
   for (const p of await vencidos()) await publicar(p.id, AGENDADOR);
+  // Cada 6 horas, las estadísticas de lo publicado en los últimos 30 días (en segundo plano, espaciado).
+  refrescarRecientes();
 }
 
 /** Al arrancar: cierra los intentos que quedaron a medias y enciende el reloj. */

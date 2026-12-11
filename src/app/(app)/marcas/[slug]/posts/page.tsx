@@ -13,10 +13,12 @@ import { Casilla, Seleccion } from "./seleccion";
 import { PersonaFilter } from "@/components/persona-filter";
 import { deParam, equipo } from "@/lib/responsables";
 import { quienSiHay } from "@/lib/sesion";
-import { avisoDePost, conexionesDe, cuentaPara, publicable } from "@/lib/cuentas";
+import { avisoDePost, conexionesDe, conGestion, cuentaPara, publicable } from "@/lib/cuentas";
 import { fechaLarga } from "@/lib/fechas";
-import { publicarAhora } from "@/app/actions";
+import { borrarDeRed, publicarAhora } from "@/app/actions";
 import { PublicarAhora } from "@/components/publicar";
+import { BorrarDeRed } from "@/components/borrar-de-red";
+import { resultadosDe } from "@/lib/resultados";
 
 const FILTROS = [
   ["todos", "Todos"],
@@ -41,6 +43,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
   };
   const posts = filtro === "todos" ? todos : (todos).filter((p) => clave(p) === filtro);
   const conexiones = await conexionesDe(b.id);
+  const resultados = await resultadosDe(posts.filter((p) => p.estado === "publicado").map((p) => p.id));
   const redes = (await redesDe(b.id)).filter((r) => r.activa).map((r) => ({ red: r.red, nombre: REDES[r.red] }));
   const base = `/marcas/${b.slug}/posts`;
   const conDe = (q: string) => (de === null ? q : `${q}${q.includes("?") ? "&" : "?"}de=${de}`);
@@ -77,7 +80,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
               <div key={p.id} className="flex items-start gap-3">
                 <Casilla id={p.id} titulo={p.titulo} />
                 <div className="min-w-0 flex-1">
-                  <PostCard slug={b.slug} post={p} aviso={avisoDePost(p, conexiones, b)}>
+                  <PostCard slug={b.slug} post={p} aviso={avisoDePost(p, conexiones, b)} resultado={resultados.get(p.id)}>
                     {p.estado === "aprobado" && publicable(conexiones, p.red) && (
                       <PublicarAhora
                         id={p.id}
@@ -89,6 +92,9 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
                         lleva={p.responsable_id && p.responsable_id !== yo?.id ? (p.responsable_nombre ?? null) : null}
                         className="btn btn-sm btn-primary"
                       />
+                    )}
+                    {p.estado === "publicado" && conGestion(p.red) && (p.externo_id || p.enlace) && cuentaPara(conexiones, p.red) && (
+                      <BorrarDeRed id={p.id} action={borrarDeRed.bind(null, b.slug, p.id)} red={REDES[p.red]} cuenta={cuentaPara(conexiones, p.red)} titulo={p.titulo} className="btn btn-sm" />
                     )}
                   </PostCard>
                 </div>

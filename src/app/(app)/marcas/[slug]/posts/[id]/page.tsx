@@ -12,10 +12,15 @@ import { Badge, RedChip, Esqueleto } from "@/components/ui";
 import { Persona } from "@/components/persona";
 import { ActionButton, AutoRefresh, CopyButton, Visor } from "@/components/client";
 import { AvisoNoSale, miniatura } from "@/components/post-card";
-import { aplicarPropuesta, asignarPostDe, cambiarEstado, meterGol, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
+import {
+  actualizarResultados, aplicarPropuesta, asignarPostDe, borrarDeRed, cambiarEstado, meterGol, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad,
+} from "@/app/actions";
 import { AREAS, cambiosDe, PRIORIDADES, revisionDe } from "@/lib/revision";
-import { avisoDePost, conexionesDe, cuentaPara, publicable } from "@/lib/cuentas";
+import { avisoDePost, conexionesDe, conGestion, cuentaPara, publicable } from "@/lib/cuentas";
 import { PublicarAhora } from "@/components/publicar";
+import { BorrarDeRed } from "@/components/borrar-de-red";
+import { TarjetaResultados } from "@/components/resultados";
+import { leible, resultadoDe } from "@/lib/resultados";
 import { REDES } from "@/lib/marca";
 import { Editor } from "./editor";
 import { ocupado } from "@/lib/tareas";
@@ -46,6 +51,10 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const pendientes = propuestas.filter((x) => x.estado === "pendiente");
   const deBanco = [...new Set(diseno.laminas.map((l) => l.foto.match(/^stock:(.+)$/)?.[1]).filter((x): x is string => !!x))].map((f) => cred[f]).filter(Boolean);
   const base = `/marcas/${b.slug}`;
+  const conResultados = leible(p);
+  const resultado = conResultados ? await resultadoDe(p.id) : null;
+  const cuenta = cuentaPara(conexiones, p.red);
+  const borrable = p.estado === "publicado" && conGestion(p.red) && !!(p.externo_id || p.enlace) && !!cuenta;
 
   return (
     <>
@@ -92,6 +101,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
             </>
           )}
           {p.estado === "publicado" && p.enlace && <a href={p.enlace} target="_blank" rel="noreferrer noopener" className="btn btn-primary">Ver publicación</a>}
+          {borrable && <BorrarDeRed id={p.id} action={borrarDeRed.bind(null, b.slug, p.id)} red={REDES[p.red]} cuenta={cuenta} titulo={p.titulo} />}
           {p.estado === "publicado" && <ActionButton action={cambiarEstado.bind(null, b.slug, p.id, "borrador")} className="btn">Regresar a borrador</ActionButton>}
           {p.imagenes > 0 && !generando && <a href={`/api/posts/${p.id}/paquete`} download className="btn">Descargar paquete</a>}
         </div>
@@ -107,6 +117,15 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
       {yo?.tipo === "persona" && <LoLleva responsable={responsable} yo={yo.id} tomar={asignarPostDe.bind(null, b.slug, p.id, yo.id)} que="el post" />}
       <AvisoNoSale aviso={aviso} className="mb-6" grande />
       {p.error && <p className="mb-6 rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad">{p.error}</p>}
+
+      {conResultados && (
+        <TarjetaResultados
+          resultado={resultado}
+          red={REDES[p.red]}
+          actualizar={actualizarResultados.bind(null, b.slug, p.id, "siempre")}
+          alAbrir={actualizarResultados.bind(null, b.slug, p.id, "si_vieja")}
+        />
+      )}
 
       {!generando && p.imagenes > 0 && (
         <section className="card mb-8 p-5" aria-label="Revisión de calidad" data-tutorial="revision-calidad">

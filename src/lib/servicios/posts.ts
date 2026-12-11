@@ -11,7 +11,8 @@ import { esperarPosts, generarPosts } from "../generar";
 import { MAX_PROPUESTAS, proponerPosts } from "../proponer";
 import { lanzar, ocupado } from "../tareas";
 import { publicar } from "../agenda";
-import { autoEn, avisoDePost, avisoPublicacion, conexionesDe, estadoPublicacion, type AvisoPublicacion } from "../cuentas";
+import { autoEn, avisoDePost, avisoPublicacion, borrarEnRed, conexionesDe, conGestion, cuentaPara, estadoPublicacion, type AvisoPublicacion } from "../cuentas";
+import { actualizarResultado, hayQueLeer, leible, olvidarResultado, resultadoDe, resumenMarca, type Resultado } from "../resultados";
 import { carpetaPost } from "../paths";
 import { asignadoPara, esPersona, responsableApi } from "../responsables";
 import { auditar, conOcupado, ErrorServicio, exigirClaude, hace, marcaPorId, noOcupado, SIN_PUBLICAR, type Quien } from "./comun";
@@ -121,6 +122,8 @@ export async function postApi(p: Post, completo = true) {
     propuesta_id: p.propuesta_id,
     error: p.error,
     enlace: p.enlace,
+    /** Id de lo publicado en la red (post de la página, medio de Instagram o urn de LinkedIn). */
+    externo_id: p.externo_id,
     calificacion: rev && !rev.error ? rev.calificacion : null,
     imagenes: Array.from({ length: p.imagenes }, (_, i) => ({ n: i + 1, url: archivo(p, `${i + 1}.jpg`), miniatura: archivo(p, `${i + 1}.jpg`, 480) })),
     creado_por: persona(p.creado_por_id, p.creador_nombre) ?? (p.creado_por ? { id: null, nombre: p.creado_por } : null),
@@ -314,7 +317,8 @@ export async function cambiarEstadoPost(yo: Quien, b: Brand, id: number, a: "apr
   } else if (a === "publicado") {
     await run("UPDATE posts SET estado = 'publicado', publicado_en = datetime('now','localtime'), publicado_por = ?, publicado_por_id = ?, fecha = COALESCE(fecha, ?), error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", `${yo.nombre} (a mano)`, yo.id, hoy(), id);
   } else {
-    await run("UPDATE posts SET estado = 'borrador', aprobado_por = NULL, aprobado_por_id = NULL, aprobado_en = NULL, publicado_por_id = NULL, publicado_en = NULL, publicado_por = NULL, enlace = NULL, error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", id);
+    await run("UPDATE posts SET estado = 'borrador', aprobado_por = NULL, aprobado_por_id = NULL, aprobado_en = NULL, publicado_por_id = NULL, publicado_en = NULL, publicado_por = NULL, enlace = NULL, externo_id = NULL, error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?", id);
+    await olvidarResultado(id);
   }
   await auditar(yo, `post_${a}`, String(id));
   const fresco = (await getPost(id))!;
@@ -331,6 +335,52 @@ export async function publicarPost(yo: Quien, b: Brand, id: number): Promise<{ e
   if (!r.ok) throw new ErrorServicio(r.error, 409);
   return { enlace: r.enlace };
 }
+
+/**
+ * Borra de la red lo publicado (solo con permiso de publicar) y el post vuelve a borrador para reusarlo. Si la red dice
+ * que ya no existía, cuenta como borrado. Si la red no deja borrarlo, el post no cambia y sale el error.
+ */
+export async function borrarDeRedPost(yo: Quien, b: Brand, id: number): Promise<{ resultado: "borrado" | "no_existia"; red: Red; cuenta: string | null }> {
+  if (!yo.puedePublicar) throw new ErrorServicio(SIN_PUBLICAR, 403);
+  const p = await postDe(b, id);
+  if (p.estado !== "publicado") throw new ErrorServicio("Solo se puede borrar de la red un post publicado.", 409);
+  if (!conGestion(p.red)) throw new ErrorServicio(`Marketor no borra en ${REDES[p.red]}: bórralo en la red y regrésalo a borrador.`, 409);
+  if (!p.externo_id && !p.enlace) throw new ErrorServicio("Este post se marcó como publicado a mano: no se sabe cuál es en la red. Bórralo en la red y regrésalo a borrador.", 409);
+  await noOcupado(`post:${id}`);
+  const conexiones = await conexionesDe(b.id);
+  const cuenta = cuentaPara(conexiones, p.red);
+  if (!cuenta) throw new ErrorServicio(`${b.nombre} no tiene cuenta de ${REDES[p.red]} asignada: no se puede borrar desde Marketor.`, 409);
+  let resultado: "borrado" | "no_existia";
+  try {
+    resultado = await borrarEnRed(p);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await auditar(yo, "borrar_de_red_fallido", `${id} en ${p.red}: ${msg}`);
+    throw new ErrorServicio(`No se pudo borrar de ${REDES[p.red]}: ${msg}`, 409);
+  }
+  await run(
+    "UPDATE posts SET estado = 'borrador', aprobado_por = NULL, aprobado_por_id = NULL, aprobado_en = NULL, publicado_por_id = NULL, publicado_en = NULL, publicado_por = NULL, enlace = NULL, externo_id = NULL, error = NULL, intento_en = NULL, actualizado_en = datetime('now') WHERE id = ?",
+    id,
+  );
+  await olvidarResultado(id);
+  await auditar(yo, "post_borrado_de_red", `${id} en ${p.red} (${cuenta})${resultado === "no_existia" ? ": ya no existía en la red" : ""}`);
+  return { resultado, red: p.red, cuenta };
+}
+
+/**
+ * La última lectura de las estadísticas del post. Con `actualizar` la lee de nuevo en la red; con "si_vieja", solo si
+ * nunca se leyó o tiene más de una hora.
+ */
+export async function resultadosPost(b: Brand, id: number, actualizar: boolean | "si_vieja" = false): Promise<Resultado | null> {
+  const p = await postDe(b, id);
+  if (!leible(p)) return null;
+  const r = await resultadoDe(id);
+  if (actualizar === true || (actualizar === "si_vieja" && hayQueLeer(r))) return actualizarResultado(id);
+  return r;
+}
+
+/** Resumen de la marca: lo publicado en los últimos 30 días por interacción y los totales por red. */
+export const resultadosMarca = (b: Brand, dias = 30) => resumenMarca(b.id, dias);
 
 /** Vuelve a pedirle el post a Claude con el mismo topic, red y fecha. El post nuevo tiene otro id. */
 export async function regenerarPost(yo: Quien, b: Brand, id: number): Promise<number> {

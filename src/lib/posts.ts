@@ -14,7 +14,9 @@ export type Post = {
   estado: "generando" | "borrador" | "aprobado" | "publicado" | "fallido";
   fecha: string | null; hora: string | null; publicado_en: string | null; error: string | null;
   creado_por: string; aprobado_por: string | null; creado_en: string; actualizado_en: string;
-  enlace: string | null; publicado_por: string | null; intento_en: string | null; revision_json: string | null;
+  enlace: string | null; publicado_por: string | null;
+  /** Id del objeto publicado en la red (post de la página, medio de Instagram o urn de LinkedIn). Migración 8. */
+  externo_id: string | null; intento_en: string | null; revision_json: string | null;
   /** Con valor, el post es parte de una semana propuesta que nadie ha aceptado: no sale en listas ni calendario. */
   propuesta_id: number | null;
   /** 1 = "mete gol": el texto conecta el tema con lo que hace la marca. */

@@ -93,6 +93,15 @@ body {
 .btn-primary:hover {
   background: #b9583a;
 }
+/* Acción que no se deshace (borrar de una red). */
+.btn-danger {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #ffffff;
+}
+.btn-danger:hover {
+  background: #8d463f;
+}
 .btn-quiet {
   border-color: transparent;
   background: transparent;

@@ -429,4 +429,41 @@ UPDATE cuentas SET tipo = 'pagina' WHERE proveedor = 'meta' AND tipo IS NULL;
 CREATE INDEX IF NOT EXISTS cuentas_proveedor ON cuentas(proveedor, nombre);
 `,
   },
+  {
+    id: 8,
+    name: "externo_y_resultados",
+    sql: String.raw`
+-- Id del objeto publicado en la red, para borrarlo o leer sus estadísticas: el id del post de la página en Facebook
+-- (<pagina>_<post>), el id del medio en Instagram o el urn del post en LinkedIn (urn:li:share:… o urn:li:ugcPost:…).
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS externo_id TEXT;
+-- Los ya publicados: se saca del enlace cuando el enlace lo trae tal cual. Los demás (Instagram, enlaces pfbid de
+-- Facebook) se buscan en la red la primera vez que hacen falta.
+UPDATE posts SET externo_id = substring(enlace from 'feed/update/(urn:li:(?:share|ugcPost|activity):[0-9]+)')
+  WHERE red = 'linkedin' AND externo_id IS NULL AND enlace ~ 'feed/update/urn:li:(share|ugcPost|activity):[0-9]+';
+UPDATE posts SET externo_id = substring(enlace from 'facebook\.com/([0-9]+_[0-9]+)')
+  WHERE red = 'facebook' AND externo_id IS NULL AND enlace ~ 'facebook\.com/[0-9]+_[0-9]+';
+UPDATE posts SET externo_id = regexp_replace(enlace, '^.*facebook\.com/([0-9]+)/posts/([0-9]+).*$', '\1_\2')
+  WHERE red = 'facebook' AND externo_id IS NULL AND enlace ~ 'facebook\.com/[0-9]+/posts/[0-9]+';
+
+-- Última lectura de las estadísticas de cada post publicado. Las cifras que la red no da quedan en NULL.
+-- leido_en: la última lectura buena; intentado_en: el último intento (bueno o no), para no insistir. Ambas en UTC.
+CREATE TABLE IF NOT EXISTS post_resultados (
+  post_id INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
+  red TEXT NOT NULL,
+  reacciones INTEGER,
+  comentarios INTEGER,
+  compartidos INTEGER,
+  guardados INTEGER,
+  alcance INTEGER,
+  vistas INTEGER,
+  clics INTEGER,
+  interacciones INTEGER,
+  metricas_json TEXT NOT NULL DEFAULT '{}',
+  avisos_json TEXT NOT NULL DEFAULT '[]',
+  error TEXT,
+  leido_en TEXT,
+  intentado_en TEXT NOT NULL DEFAULT datetime('now')
+);
+`,
+  },
 ];

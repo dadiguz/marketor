@@ -6,6 +6,7 @@ import { revisionDe } from "@/lib/revision";
 import { Badge, RedChip } from "./ui";
 import { Avatar } from "./persona";
 import type { AvisoPublicacion } from "@/lib/cuentas";
+import { lineaCorta, type Cifras } from "@/lib/lectura";
 
 export const miniatura = (p: Pick<Post, "id" | "actualizado_en">, n = 1, w?: 160 | 240 | 480 | 720) => `/api/archivo/posts/${p.id}/${n}.jpg?v=${encodeURIComponent(p.actualizado_en)}${w ? `&w=${w}` : ""}`;
 
@@ -20,8 +21,12 @@ export function AvisoNoSale({ aviso, className = "", grande }: { aviso: AvisoPub
   );
 }
 
-/** Fila de un post: miniatura, red, estado, fecha y acciones. Con `aviso`, por qué no saldrá solo. */
-export function PostCard({ slug, post, children, aviso }: { slug: string; post: Post; children?: ReactNode; aviso?: AvisoPublicacion | null }) {
+/**
+ * Fila de un post: miniatura, red, estado, fecha y acciones. Con `aviso`, por qué no saldrá solo; con `resultado`
+ * (publicados), la línea corta de reacciones, comentarios y alcance.
+ */
+export function PostCard({ slug, post, children, aviso, resultado }: { slug: string; post: Post; children?: ReactNode; aviso?: AvisoPublicacion | null; resultado?: Cifras | null }) {
+  const linea = post.estado === "publicado" && resultado ? lineaCorta(resultado) : "";
   const e = estadoDe(post);
   const rev = revisionDe(post.revision_json);
   const graves = rev?.observaciones.filter((o) => o.gravedad === "grave").length ?? 0;
@@ -52,6 +57,7 @@ export function PostCard({ slug, post, children, aviso }: { slug: string; post: 
         </div>
         <Link href={`/marcas/${slug}/posts/${post.id}`} className="font-medium hover:underline">{post.titulo || "Sin título"}</Link>
         {post.error ? <p className="mt-1 text-sm text-bad">{post.error}</p> : <p className="mt-1 line-clamp-2 text-sm text-ink-2">{post.copy}</p>}
+        {linea && <p className="mt-1 text-xs text-ink-2" data-resultado-corto>{linea}</p>}
         <AvisoNoSale aviso={aviso} className="mt-2" />
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}

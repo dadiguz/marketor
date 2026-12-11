@@ -18,7 +18,8 @@ import { probarPexels } from "@/lib/stock";
 import { ErrorServicio, marcaOError, persona } from "@/lib/servicios/comun";
 import {
   aplicarPropuestasPost, avisoPublicacionDe, cambiarEstadoPost, corregirLaminaPost, crearPostManual as crearPostManualS, descartarPropuestaPost, editarPost,
-  asignarPost, asignarPosts, eliminarPost as eliminarPostS, eliminarPosts as eliminarPostsS, generarDesdeTopic, meterGolPost, proponerPostsDe as proponerPostsS, publicarPost, regenerarPost, revisarPost,
+  asignarPost, asignarPosts, borrarDeRedPost, eliminarPost as eliminarPostS, eliminarPosts as eliminarPostsS, generarDesdeTopic, meterGolPost, proponerPostsDe as proponerPostsS, publicarPost,
+  regenerarPost, resultadosPost, revisarPost,
 } from "@/lib/servicios/posts";
 import {
   agregarFuente as agregarFuenteS, crearTopic as crearTopicS, estadoTopic as estadoTopicS, leerFuentesDe, leerGratis as leerGratisS, proponerTopicsDe, quitarFuente as quitarFuenteS,
@@ -31,7 +32,7 @@ import {
   asignarMarca, borrarArchivo as borrarArchivoS, crearMarca as crearMarcaS, editarMarca, eliminarMarca as eliminarMarcaS, guardarRedes as guardarRedesS, leerReferencias as leerReferenciasS,
   quitarReferencia as quitarReferenciaS,
 } from "@/lib/servicios/marcas";
-import { asignarCuentaDe, guardarPublicacionDe, probarCuentaDe as probarCuentaS } from "@/lib/servicios/cuentas";
+import { asignarCuentaDe, avisoPermisos, guardarPublicacionDe, probarCuentaDe as probarCuentaS } from "@/lib/servicios/cuentas";
 import { agentePorNombre, crearLlave, revocarLlave, type Permiso } from "@/lib/llaves";
 
 export type FormState = { ok?: boolean; error?: string; message?: string; enlace?: { href: string; label: string } } | null;
@@ -481,6 +482,32 @@ export async function publicarAhora(slug: string, id: number): Promise<FormState
   }
 }
 
+/**
+ * Borra de la red lo publicado; el post vuelve a borrador. Como "Publicar ahora", no refresca: el cuadro muestra el
+ * resultado y refresca al cerrarse.
+ */
+export async function borrarDeRed(slug: string, id: number): Promise<FormState> {
+  const yo = persona(await sesion());
+  try {
+    const r = await borrarDeRedPost(yo, await marcaOError(slug), id);
+    return { ok: true, message: r.resultado === "no_existia" ? `Ya no estaba en ${REDES[r.red]}: el post volvió a borrador.` : `Borrado de ${REDES[r.red]}. El post volvió a borrador.` };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/** Lee de nuevo las estadísticas del post en su red (con "si_vieja", solo si la lectura tiene más de una hora). */
+export async function actualizarResultados(slug: string, id: number, cuando: "siempre" | "si_vieja" = "siempre"): Promise<FormState> {
+  await sesion();
+  try {
+    const r = await resultadosPost(await marcaOError(slug), id, cuando === "siempre" ? true : "si_vieja");
+    if (cuando === "siempre") refresh();
+    return r?.error ? { error: r.error } : { ok: true, message: "Resultados actualizados." };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
 /** Conecta todas las páginas que administra el token (cada una queda como cuenta). Con slug, la asigna a esa marca. */
 export async function conectarCuenta(slug: string | null, _: FormState, fd: FormData): Promise<FormState> {
   await sesion();
@@ -545,14 +572,17 @@ export async function quitarCuentaDe(id: number): Promise<FormState> {
 
 export async function probarCuentaDe(id: number): Promise<FormState> {
   const yo = persona(await sesion());
-  let error: string | null;
+  let r: Awaited<ReturnType<typeof probarCuentaS>>;
   try {
-    error = await probarCuentaS(yo, id);
+    r = await probarCuentaS(yo, id);
   } catch (e) {
     return fallo(e);
   }
   refresh();
-  return error ? { error: `La cuenta no responde: ${error}` } : { ok: true, message: "La cuenta funciona." };
+  if (r.error) return { error: `La cuenta no responde: ${r.error}` };
+  if (!r.permisos) return { ok: true, message: "La cuenta funciona." };
+  const aviso = avisoPermisos(r.permisos);
+  return aviso ? { ok: true, message: `La cuenta funciona para publicar. ${aviso}` } : { ok: true, message: "La cuenta funciona y su token tiene read_insights: se pueden leer las estadísticas." };
 }
 
 export async function guardarPublicacion(slug: string, _: FormState, fd: FormData): Promise<FormState> {

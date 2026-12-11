@@ -1,7 +1,10 @@
 import { all, get, run } from "./db";
 import { deleteSecret } from "./secrets";
-import { conexionDe, MetaError, probarCuentaMeta, publicarEnMeta, puedePublicarMeta, type Conexion } from "./meta";
-import { conexionLinkedIn, diasRestantes, probarCuentaLinkedIn, publicarEnLinkedIn, seRenueva, type ConexionLinkedIn } from "./linkedin";
+import { borrarEnMeta, buscarExternoMeta, conexionDe, MetaError, permisosMeta, probarCuentaMeta, publicarEnMeta, puedePublicarMeta, resultadosMeta, type Conexion } from "./meta";
+import {
+  borrarEnLinkedIn, conexionLinkedIn, diasRestantes, probarCuentaLinkedIn, publicarEnLinkedIn, resultadosLinkedIn, seRenueva, urnDeEnlace, type ConexionLinkedIn,
+} from "./linkedin";
+import type { Lectura, Publicado } from "./lectura";
 import type { Post } from "./posts";
 import { REDES, type Red } from "./marca";
 
@@ -161,9 +164,55 @@ export function avisoDePost(p: Pick<Post, "estado" | "fecha" | "red">, c: Conexi
 /** Redes con publicación automática encendida. */
 export const redesAuto = (c: Conexiones | null): Red[] => (["facebook", "instagram", "linkedin"] as Red[]).filter((r) => autoEn(c, r));
 
-/** Publica el post en la red que le toca y devuelve el enlace a la publicación. */
-export async function publicarEnRed(slug: string, p: Post): Promise<string> {
+/** Publica el post en la red que le toca y devuelve el enlace a la publicación y el id del objeto publicado. */
+export async function publicarEnRed(slug: string, p: Post): Promise<Publicado> {
   if (p.red === "linkedin") return publicarEnLinkedIn(slug, p);
   if (p.red === "facebook" || p.red === "instagram") return publicarEnMeta(slug, p);
   throw new MetaError("Esta red todavía no tiene publicación automática.");
+}
+
+/* ---------- Lo publicado ---------- */
+
+/** Redes donde Marketor puede borrar lo publicado y leer sus estadísticas. */
+export const conGestion = (red: Red | string) => red === "facebook" || red === "instagram" || red === "linkedin";
+
+type Publicacion = Pick<Post, "id" | "brand_id" | "red" | "enlace"> & { externo_id?: string | null };
+
+/**
+ * El id del objeto en la red: el guardado al publicar o, para lo publicado antes, el que se saca del enlace (en
+ * Instagram y en algunos enlaces de Facebook hay que buscarlo en la red). Si se encuentra, queda guardado.
+ */
+export async function externoDe(p: Publicacion): Promise<string | null> {
+  if (p.externo_id) return p.externo_id;
+  if (!p.enlace) return null;
+  const id = p.red === "linkedin" ? urnDeEnlace(p.enlace) : p.red === "facebook" || p.red === "instagram" ? await buscarExternoMeta(p) : null;
+  if (id) await run("UPDATE posts SET externo_id = ? WHERE id = ? AND externo_id IS NULL", id, p.id);
+  return id;
+}
+
+const SIN_ID = "No se sabe qué publicación es en la red: el post no guardó su id y no se pudo sacar del enlace.";
+
+/** Borra la publicación de su red. "no_existia" si la red dice que ya no estaba. */
+export async function borrarEnRed(p: Publicacion): Promise<"borrado" | "no_existia"> {
+  if (!conGestion(p.red)) throw new MetaError("Marketor no puede borrar en esta red.");
+  const id = await externoDe(p);
+  if (!id) throw new MetaError(SIN_ID);
+  return p.red === "linkedin" ? borrarEnLinkedIn(p, id) : borrarEnMeta(p, id);
+}
+
+/** Lee las estadísticas de la publicación en su red. */
+export async function leerEnRed(p: Publicacion): Promise<Lectura> {
+  if (!conGestion(p.red)) throw new MetaError("Marketor no lee estadísticas de esta red.");
+  const id = await externoDe(p);
+  if (!id) throw new MetaError(SIN_ID);
+  return p.red === "linkedin" ? resultadosLinkedIn(p, id) : resultadosMeta(p, id);
+}
+
+/** Permisos que importan para las estadísticas de una cuenta de Meta: si el token los tiene (null: no se pudo saber). */
+export type PermisosEstadisticas = { read_insights: boolean | null; instagram_manage_insights: boolean | null };
+
+export async function permisosEstadisticas(id: number): Promise<PermisosEstadisticas | null> {
+  if ((await proveedorDe(id)) !== "meta") return null;
+  const scopes = await permisosMeta(id).catch(() => null);
+  return { read_insights: scopes ? scopes.includes("read_insights") : null, instagram_manage_insights: scopes ? scopes.includes("instagram_manage_insights") : null };
 }

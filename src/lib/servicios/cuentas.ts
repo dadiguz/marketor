@@ -1,7 +1,7 @@
 import { all, get } from "../db";
 import type { Brand } from "../marca";
 import { hayAlmacen } from "../almacen";
-import { asignarCuenta, conexionesDe, listarCuentas, probarCuenta, puedePublicar, type Proveedor } from "../cuentas";
+import { asignarCuenta, conexionesDe, listarCuentas, permisosEstadisticas, probarCuenta, puedePublicar, type PermisosEstadisticas, type Proveedor } from "../cuentas";
 import { guardarAuto } from "../meta";
 import { diasRestantes, guardarAutoLinkedIn, seRenueva } from "../linkedin";
 import { auditar, ErrorServicio, SIN_PUBLICAR, type Quien } from "./comun";
@@ -40,12 +40,25 @@ export async function listarCuentasApi() {
 
 const existe = async (id: number) => !!(await get("SELECT 1 FROM cuentas WHERE id = ?", id));
 
-/** Comprueba que la cuenta sigue respondiendo (guarda el error si no). Null si funciona. */
-export async function probarCuentaDe(yo: Quien, id: number): Promise<string | null> {
+/**
+ * Comprueba que la cuenta sigue respondiendo (guarda el error si no): `error` es null si funciona. En Meta dice además
+ * si el token tiene los permisos de estadísticas (read_insights e instagram_manage_insights).
+ */
+export async function probarCuentaDe(yo: Quien, id: number): Promise<{ error: string | null; permisos: PermisosEstadisticas | null }> {
   if (!(await existe(id))) throw new ErrorServicio("Cuenta no encontrada.", 404);
   const error = await probarCuenta(id);
-  await auditar(yo, "cuenta_probada", `${id}: ${error ? "falla" : "ok"}`);
-  return error;
+  const permisos = error ? null : await permisosEstadisticas(id);
+  await auditar(yo, "cuenta_probada", `${id}: ${error ? "falla" : "ok"}${permisos ? `, read_insights ${permisos.read_insights === null ? "?" : permisos.read_insights ? "sí" : "no"}` : ""}`);
+  return { error, permisos };
+}
+
+/** El aviso de permisos de estadísticas para la persona, o null si los tiene todos (o no aplica). */
+export function avisoPermisos(p: PermisosEstadisticas | null): string | null {
+  if (!p) return null;
+  if (p.read_insights === null) return "No se pudo saber si el token tiene read_insights.";
+  const faltan = [p.read_insights ? null : "read_insights", p.instagram_manage_insights === false ? "instagram_manage_insights" : null].filter(Boolean);
+  if (!faltan.length) return null;
+  return `El token no tiene ${faltan.join(" ni ")}: sin ${faltan.length > 1 ? "ellos" : "él"} no se leen el alcance, las vistas ni los clics. Reconecta la cuenta pidiéndolo${faltan.length > 1 ? "s" : ""} en el Explorador de la Graph API.`;
 }
 
 const exigirPublicar = (yo: Quien, que: string) => {
