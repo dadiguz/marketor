@@ -35,7 +35,7 @@ export function ActionButton({
             const r = (await action()) ?? null;
             avisarTarea();
             // Todo va a un aviso que se puede cerrar.
-            if (r?.message) toast(r.message);
+            if (r?.message) toast(r.message, "ok", r.enlace);
             if (r?.error) toast(r.error, "error");
           });
         }}

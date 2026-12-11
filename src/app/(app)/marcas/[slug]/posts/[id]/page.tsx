@@ -11,10 +11,11 @@ import { fechaLarga } from "@/lib/fechas";
 import { Badge, RedChip, Esqueleto } from "@/components/ui";
 import { Persona } from "@/components/persona";
 import { ActionButton, AutoRefresh, CopyButton, Visor } from "@/components/client";
-import { miniatura } from "@/components/post-card";
+import { AvisoNoSale, miniatura } from "@/components/post-card";
 import { aplicarPropuesta, asignarPostDe, cambiarEstado, meterGol, corregirLaminaDe, descartarPropuestaDe, eliminarPost, publicarAhora, regenerar, revisarCalidad } from "@/app/actions";
 import { AREAS, cambiosDe, PRIORIDADES, revisionDe } from "@/lib/revision";
-import { conexionesDe, puedePublicar } from "@/lib/cuentas";
+import { avisoDePost, conexionesDe, cuentaPara, publicable } from "@/lib/cuentas";
+import { PublicarAhora } from "@/components/publicar";
 import { REDES } from "@/lib/marca";
 import { Editor } from "./editor";
 import { ocupado } from "@/lib/tareas";
@@ -34,7 +35,9 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
   const enCurso = await ocupado(`post:${p.id}`);
   const [miembros, yo] = await Promise.all([equipo(), quienSiHay()]);
   const responsable = p.responsable_id ? { id: p.responsable_id, nombre: p.responsable_nombre ?? "", foto: p.responsable_foto } : null;
-  const conectada = puedePublicar(await conexionesDe(b.id), p.red);
+  const conexiones = await conexionesDe(b.id);
+  const conectada = publicable(conexiones, p.red);
+  const aviso = avisoDePost(p, conexiones, b);
   const diseno = disenoDe(p.diseno_json);
   const cred = creditos();
   const rev = revisionDe(p.revision_json);
@@ -67,7 +70,16 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
           {p.estado === "aprobado" && (
             <>
               {conectada ? (
-                <ActionButton action={publicarAhora.bind(null, b.slug, p.id)} className="btn btn-primary" confirm={`¿Publicar este post ahora en ${REDES[p.red]}? Queda público de inmediato.`} pendingLabel="Publicando…">Publicar ahora en {REDES[p.red]}</ActionButton>
+                <PublicarAhora
+                  id={p.id}
+                  action={publicarAhora.bind(null, b.slug, p.id)}
+                  red={REDES[p.red]}
+                  cuenta={cuentaPara(conexiones, p.red)}
+                  titulo={p.titulo}
+                  agendado={p.fecha ? `${fechaLarga(p.fecha)}${p.hora ? `, ${p.hora}` : ""}` : null}
+                  lleva={yo?.tipo === "persona" && responsable && responsable.id !== yo.id ? responsable.nombre : null}
+                  label={`Publicar ahora en ${REDES[p.red]}`}
+                />
               ) : null}
               <ActionButton action={cambiarEstado.bind(null, b.slug, p.id, "publicado")} className={conectada ? "btn" : "btn btn-primary"}>Marcar publicado</ActionButton>
               <ActionButton action={cambiarEstado.bind(null, b.slug, p.id, "borrador")} className="btn">Regresar a borrador</ActionButton>
@@ -93,6 +105,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/posts/[id]">) {
       {generando && <p className="mb-6 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">Claude está redactando este post. La página se actualiza sola; suele tardar menos de un minuto.</p>}
       <AvisoTrabajo tarea={enCurso} detalle="Mientras tanto no se puede editar." />
       {yo?.tipo === "persona" && <LoLleva responsable={responsable} yo={yo.id} tomar={asignarPostDe.bind(null, b.slug, p.id, yo.id)} que="el post" />}
+      <AvisoNoSale aviso={aviso} className="mb-6" grande />
       {p.error && <p className="mb-6 rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad">{p.error}</p>}
 
       {!generando && p.imagenes > 0 && (

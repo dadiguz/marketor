@@ -131,6 +131,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
       </Section>
 
       <Section
+        id="meta"
         title="Facebook e Instagram"
         info="Cada marca usa una de las cuentas conectadas; una cuenta puede servir a varias marcas. Con cuenta, los posts aprobados tienen “Publicar ahora”, y con la publicación automática salen solos a su fecha y hora (uno con más de un día de atraso ya no sale solo)."
         aside={meta ? <Badge tone="ok">{meta.pagina}</Badge> : <Badge>Sin cuenta</Badge>}
@@ -149,6 +150,7 @@ async function Contenido({ params }: PageProps<"/marcas/[slug]/marca">) {
       </Section>
 
       <Section
+        id="linkedin"
         title="LinkedIn"
         info="Un perfil o una página de empresa conectada en Cuentas. Si el post tiene carrusel en PDF se publica como documento; si no, con sus imágenes."
         aside={linkedin ? <Badge tone="ok">{linkedin.nombre}</Badge> : <Badge>Sin cuenta</Badge>}

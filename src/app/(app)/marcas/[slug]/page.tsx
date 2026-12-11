@@ -10,7 +10,8 @@ import { PageTitle, Section, Empty, RedChip, Esqueleto } from "@/components/ui";
 import { ActionButton, AutoRefresh } from "@/components/client";
 import { PostCard } from "@/components/post-card";
 import { cambiarEstado, publicarAhora } from "@/app/actions";
-import { conexionesDe, puedePublicar, redesAuto } from "@/lib/cuentas";
+import { avisoDePost, conexionesDe, cuentaPara, publicable, redesAuto } from "@/lib/cuentas";
+import { PublicarAhora } from "@/components/publicar";
 import { REDES } from "@/lib/marca";
 import { PersonaFilter } from "@/components/persona-filter";
 import { deParam, equipo } from "@/lib/responsables";
@@ -63,9 +64,17 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]">) 
         <Section title={`Toca publicar (${toca.length})`} info={<>En las redes conectadas usa “Publicar ahora”{redesAuto(meta).length ? " (las que tienen publicación automática salen solas en menos de un minuto)" : ""}. En las demás, descarga el paquete, publícalo a mano y márcalo como publicado.</>}>
           <div className="space-y-3">
             {toca.map((p) => (
-              <PostCard key={p.id} slug={b.slug} post={p}>
-                {puedePublicar(meta, p.red) ? (
-                  <ActionButton action={publicarAhora.bind(null, b.slug, p.id)} className="btn btn-primary" confirm={`¿Publicar este post ahora en ${REDES[p.red]}? Queda público de inmediato.`} pendingLabel="Publicando…">Publicar ahora</ActionButton>
+              <PostCard key={p.id} slug={b.slug} post={p} aviso={avisoDePost(p, meta, b)}>
+                {publicable(meta, p.red) ? (
+                  <PublicarAhora
+                    id={p.id}
+                    action={publicarAhora.bind(null, b.slug, p.id)}
+                    red={REDES[p.red]}
+                    cuenta={cuentaPara(meta, p.red)}
+                    titulo={p.titulo}
+                    agendado={p.fecha ? `${fechaLarga(p.fecha)}${p.hora ? `, ${p.hora}` : ""}` : null}
+                    lleva={p.responsable_id && p.responsable_id !== yo?.id ? (p.responsable_nombre ?? null) : null}
+                  />
                 ) : (
                   <>
                     <a href={`/api/posts/${p.id}/paquete`} download className="btn">Descargar paquete</a>

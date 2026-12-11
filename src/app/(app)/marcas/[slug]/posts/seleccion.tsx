@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, useTransition, type ReactNode } from "react";
 import { asignarPostsDe, eliminarPosts } from "@/app/actions";
 import type { Miembro } from "@/lib/responsables";
 import { toast } from "@/components/toaster";
+import { Cuadro } from "@/components/cuadro";
 
 type Fila = { id: number; titulo: string; borrador: boolean };
 type Ctx = { elegidos: Set<number>; alternar: (id: number) => void };
@@ -32,7 +33,7 @@ export function Seleccion({ slug, filas, equipo, yo, children }: { slug: string;
   const [para, setPara] = useState<string>(yo !== null ? String(yo) : "");
   const [elegidos, setElegidos] = useState<Set<number>>(new Set());
   const [pendiente, empezar] = useTransition();
-  const cuadro = useRef<HTMLDialogElement>(null);
+  const [preguntando, setPreguntando] = useState(false);
   const visibles = useMemo(() => new Set(filas.map((f) => f.id)), [filas]);
   // Al cambiar de filtro o borrar, solo sigue elegido lo que sigue en la lista.
   const activos = useMemo(() => new Set([...elegidos].filter((id) => visibles.has(id))), [elegidos, visibles]);
@@ -52,12 +53,8 @@ export function Seleccion({ slug, filas, equipo, yo, children }: { slug: string;
   const todos = filas.length > 0 && activos.size === filas.length;
   const delicados = filas.filter((f) => activos.has(f.id) && !f.borrador);
 
-  useEffect(() => {
-    if (!activos.size) cuadro.current?.close();
-  }, [activos.size]);
-
   const borrar = () => {
-    cuadro.current?.close();
+    setPreguntando(false);
     empezar(async () => {
       const r = await eliminarPosts(slug, [...activos]);
       if (r?.error) toast(r.error, "error");
@@ -93,7 +90,7 @@ export function Seleccion({ slug, filas, equipo, yo, children }: { slug: string;
               </select>
               <button type="button" className="btn btn-sm" disabled={pendiente} onClick={asignar}>Asignar ({activos.size})</button>
             </span>
-            <button type="button" className="btn btn-sm btn-primary" disabled={pendiente} onClick={() => (delicados.length ? cuadro.current?.showModal() : borrar())}>
+            <button type="button" className="btn btn-sm btn-primary" disabled={pendiente} onClick={() => (delicados.length ? setPreguntando(true) : borrar())}>
               {pendiente ? "Un momento…" : `Eliminar seleccionados (${activos.size})`}
             </button>
             <button type="button" className="btn btn-sm btn-quiet" disabled={pendiente} onClick={() => setElegidos(new Set())}>Quitar selección</button>
@@ -101,19 +98,25 @@ export function Seleccion({ slug, filas, equipo, yo, children }: { slug: string;
         )}
       </div>
       {children}
-      <dialog ref={cuadro} className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-6 text-ink shadow-xl backdrop:bg-black/40" aria-labelledby="titulo-borrar">
-        <h2 id="titulo-borrar" className="font-serif text-xl">¿Eliminar {activos.size} post(s)?</h2>
+      <Cuadro
+        id="borrar"
+        abierto={preguntando && activos.size > 0}
+        alCerrar={() => setPreguntando(false)}
+        titulo={`¿Eliminar ${activos.size} post(s)?`}
+        acciones={
+          <>
+            <button type="button" className="btn" onClick={() => setPreguntando(false)}>Cancelar</button>
+            <button type="button" className="btn btn-primary" onClick={borrar}>Sí, eliminar {activos.size}</button>
+          </>
+        }
+      >
         <p className="mt-2 text-sm text-ink-2">
           {delicados.length} de ellos no {delicados.length === 1 ? "es borrador" : "son borradores"}: {delicados.length === 1 ? "está aprobado, agendado o publicado" : "están aprobados, agendados o publicados"}. Se borran de Marketor con sus imágenes y no se puede deshacer. Lo ya publicado en la red social no se toca.
         </p>
         <ul className="mt-3 max-h-40 list-disc space-y-1 overflow-y-auto pl-5 text-sm">
           {delicados.map((f) => <li key={f.id}>{f.titulo || "Sin título"}</li>)}
         </ul>
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <button type="button" className="btn" onClick={() => cuadro.current?.close()}>Cancelar</button>
-          <button type="button" className="btn btn-primary" onClick={borrar}>Sí, eliminar {activos.size}</button>
-        </div>
-      </dialog>
+      </Cuadro>
     </Contexto.Provider>
   );
 }

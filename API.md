@@ -82,7 +82,7 @@ mkt -X POST $MARKETOR/marcas/mi-marca/fuentes/leer -d '{}'                  # co
 mkt -X POST $MARKETOR/topics/57/generar -d '{"redes":["linkedin","instagram"]}'   # 202: un post por red
 mkt -X POST $MARKETOR/marcas/mi-marca/posts/proponer -d '{"cuantos":2,"redes":["linkedin"]}'
 mkt "$MARKETOR/marcas/mi-marca/posts?estado=borrador&asignado=yo"
-mkt $MARKETOR/posts/41                     # texto, diseño (láminas), imágenes, revisión, version, responsable, ocupado
+mkt $MARKETOR/posts/41                     # texto, diseño (láminas), imágenes, revisión, version, responsable, ocupado, publicacion
 curl -s -H "Authorization: Bearer $LLAVE" -o lamina1.webp "https://TU-DOMINIO/api/v1/archivo/posts/41/1.jpg?w=480"
 curl -s -H "Authorization: Bearer $LLAVE" -o post.zip $MARKETOR/posts/41/paquete
 ```
@@ -104,6 +104,7 @@ mkt -X DELETE $MARKETOR/posts/41
 ```
 
 - Cambiar el diseño vuelve a dibujar la imagen y borra la revisión anterior. `PATCH` responde el post con la versión nueva.
+- `GET /posts/{id}` trae `publicacion: { "automatica": bool, "motivo": string|null, "aviso": string|null }`: si al llegar su fecha y hora sale solo. Si no, `motivo` dice por qué: `sin_cuenta` (la marca no tiene cuenta de esa red asignada), `sin_ig` (la cuenta de Meta no tiene Instagram ligado), `auto_apagado` (la publicación automática de esa red está apagada), `vencida` (el token de LinkedIn venció) o `sin_soporte` (Marketor no publica en esa red). Al aprobar uno con fecha que no saldrá solo, `mensaje` lo avisa. Un post aprobado que no sale solo hay que publicarlo con `/publicar` o a mano.
 - `POST /posts/{id}/regenerar` crea un post nuevo con otro id: responde `{ "post": nuevo, "anterior": id, "tarea": … }`.
 - Si `version` no coincide: 409 "Este post cambió mientras lo tenías abierto". Vuelve a leer el post, revisa qué cambió y repite con la versión nueva; no sobrescribas sin mirar.
 

@@ -113,6 +113,11 @@ export const openapi = {
         asignado: { type: ["object", "null"], description: "Persona asignada (igual que `responsable`, con su id y nombre)" },
         responsable: RESPONSABLE_ACTUAL,
         ocupado: { type: ["object", "null"], description: "Si Claude lo está trabajando, la tarea" },
+        publicacion: obj({
+          automatica: { type: "boolean", description: "Si al llegar su fecha y hora sale solo (cuenta asignada a la marca y publicación automática de la red encendida)" },
+          motivo: { type: ["string", "null"], enum: ["sin_cuenta", "sin_ig", "auto_apagado", "vencida", "sin_soporte", null], description: "Por qué no sale solo; null si sale solo" },
+          aviso: { type: ["string", "null"], description: "El mismo motivo en una frase para la persona" },
+        }, ["automatica", "motivo"]),
       }),
     },
   },
@@ -183,7 +188,7 @@ export const openapi = {
     "/marcas/{slug}/posts/proponer": { post: op({ summary: "Proponer posts (usa topics sin usar o busca nuevos)", permiso: "escribir", status: 202, params: [SLUG], body: obj({ cuantos: { type: "integer" }, redes: { type: "array", items: RED }, gol: { type: "boolean" } }, ["cuantos", "redes"]) }) },
     "/marcas/{slug}/posts/eliminar": { post: op({ summary: "Eliminar varios posts", permiso: "escribir", params: [SLUG], body: obj({ ids: { type: "array", items: { type: "integer" } } }, ["ids"]) }) },
     "/posts/{id}": {
-      get: op({ summary: "Un post completo", params: [ID] }),
+      get: op({ summary: "Un post completo", description: "Incluye `publicacion`: si saldrá solo a su fecha y hora y, si no, el motivo (sin_cuenta, sin_ig, auto_apagado, vencida, sin_soporte).", params: [ID] }),
       patch: op({ summary: "Editar un post (exige version)", permiso: "escribir", params: [ID], body: obj({ version: VERSION, titulo: { type: "string" }, copy: { type: "string" }, tipo: TIPO, pilar_id: { type: ["integer", "null"] }, fecha: { type: ["string", "null"] }, hora: { type: ["string", "null"] }, diseno: { type: "object" } }, ["version"]) }),
       delete: op({ summary: "Eliminar un post", permiso: "escribir", params: [ID] }),
     },

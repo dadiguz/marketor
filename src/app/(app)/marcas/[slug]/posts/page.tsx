@@ -13,6 +13,10 @@ import { Casilla, Seleccion } from "./seleccion";
 import { PersonaFilter } from "@/components/persona-filter";
 import { deParam, equipo } from "@/lib/responsables";
 import { quienSiHay } from "@/lib/sesion";
+import { avisoDePost, conexionesDe, cuentaPara, publicable } from "@/lib/cuentas";
+import { fechaLarga } from "@/lib/fechas";
+import { publicarAhora } from "@/app/actions";
+import { PublicarAhora } from "@/components/publicar";
 
 const FILTROS = [
   ["todos", "Todos"],
@@ -36,6 +40,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
     return k === "aprobado" ? "agendado" : k === "generando" ? "borrador" : k;
   };
   const posts = filtro === "todos" ? todos : (todos).filter((p) => clave(p) === filtro);
+  const conexiones = await conexionesDe(b.id);
   const redes = (await redesDe(b.id)).filter((r) => r.activa).map((r) => ({ red: r.red, nombre: REDES[r.red] }));
   const base = `/marcas/${b.slug}/posts`;
   const conDe = (q: string) => (de === null ? q : `${q}${q.includes("?") ? "&" : "?"}de=${de}`);
@@ -71,7 +76,22 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/pos
             {posts.map((p) => (
               <div key={p.id} className="flex items-start gap-3">
                 <Casilla id={p.id} titulo={p.titulo} />
-                <div className="min-w-0 flex-1"><PostCard slug={b.slug} post={p} /></div>
+                <div className="min-w-0 flex-1">
+                  <PostCard slug={b.slug} post={p} aviso={avisoDePost(p, conexiones, b)}>
+                    {p.estado === "aprobado" && publicable(conexiones, p.red) && (
+                      <PublicarAhora
+                        id={p.id}
+                        action={publicarAhora.bind(null, b.slug, p.id)}
+                        red={REDES[p.red]}
+                        cuenta={cuentaPara(conexiones, p.red)}
+                        titulo={p.titulo}
+                        agendado={p.fecha ? `${fechaLarga(p.fecha)}${p.hora ? `, ${p.hora}` : ""}` : null}
+                        lleva={p.responsable_id && p.responsable_id !== yo?.id ? (p.responsable_nombre ?? null) : null}
+                        className="btn btn-sm btn-primary"
+                      />
+                    )}
+                  </PostCard>
+                </div>
               </div>
             ))}
           </div>

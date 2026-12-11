@@ -9,14 +9,15 @@ import { AuthError } from "next-auth";
 import { deleteSecret, setSecret } from "@/lib/secrets";
 import { validateApiKey } from "@/lib/llm";
 import { REDES, type Red } from "@/lib/marca";
+import { getPost } from "@/lib/posts";
 import { crearCuentas, paginasDe } from "@/lib/meta";
-import { asignarCuenta, quitarCuenta, type Proveedor } from "@/lib/cuentas";
+import { asignarCuenta, proveedorDe, quitarCuenta, type Proveedor } from "@/lib/cuentas";
 import { borrarCredenciales, guardarCredenciales } from "@/lib/linkedin";
 import { probarAlmacen } from "@/lib/almacen";
 import { probarPexels } from "@/lib/stock";
 import { ErrorServicio, marcaOError, persona } from "@/lib/servicios/comun";
 import {
-  aplicarPropuestasPost, cambiarEstadoPost, corregirLaminaPost, crearPostManual as crearPostManualS, descartarPropuestaPost, editarPost,
+  aplicarPropuestasPost, avisoPublicacionDe, cambiarEstadoPost, corregirLaminaPost, crearPostManual as crearPostManualS, descartarPropuestaPost, editarPost,
   asignarPost, asignarPosts, eliminarPost as eliminarPostS, eliminarPosts as eliminarPostsS, generarDesdeTopic, meterGolPost, proponerPostsDe as proponerPostsS, publicarPost, regenerarPost, revisarPost,
 } from "@/lib/servicios/posts";
 import {
@@ -33,7 +34,7 @@ import {
 import { asignarCuentaDe, guardarPublicacionDe, probarCuentaDe as probarCuentaS } from "@/lib/servicios/cuentas";
 import { agentePorNombre, crearLlave, revocarLlave, type Permiso } from "@/lib/llaves";
 
-export type FormState = { ok?: boolean; error?: string; message?: string } | null;
+export type FormState = { ok?: boolean; error?: string; message?: string; enlace?: { href: string; label: string } } | null;
 
 const texto = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const lineas = (fd: FormData, k: string) => texto(fd, k).split(/\r?\n/).map((l) => l.replace(/^\s*[-*]\s*/, "").trim()).filter(Boolean);
@@ -396,9 +397,11 @@ export async function guardarPost(slug: string, id: number, _: FormState, fd: Fo
 export async function cambiarEstado(slug: string, id: number, a: "aprobado" | "borrador" | "publicado"): Promise<FormState> {
   const yo = persona(await sesion());
   try {
-    const message = await cambiarEstadoPost(yo, await marcaOError(slug), id, a);
+    const b = await marcaOError(slug);
+    const message = await cambiarEstadoPost(yo, b, id, a);
+    const aviso = a === "aprobado" ? await avisoPublicacionDe(b, (await getPost(id))!) : null;
     refresh();
-    return { ok: true, message };
+    return { ok: true, message, enlace: aviso?.enlace ?? undefined };
   } catch (e) {
     return fallo(e);
   }
@@ -464,14 +467,16 @@ export async function quitarReferencia(slug: string, id: number): Promise<FormSt
 
 /* ---------- Publicación ---------- */
 
+/**
+ * Publica ya en la red. No refresca la página: el cuadro de "Publicar ahora" muestra el resultado y refresca al cerrarse
+ * (si refrescara aquí, el post saldría de la lista y el cuadro desaparecería sin mostrar nada).
+ */
 export async function publicarAhora(slug: string, id: number): Promise<FormState> {
   const yo = persona(await sesion());
   try {
-    await publicarPost(yo, await marcaOError(slug), id);
-    refresh();
-    return { ok: true, message: "Publicado." };
+    const { enlace } = await publicarPost(yo, await marcaOError(slug), id);
+    return { ok: true, message: "Publicado.", enlace: enlace ? { href: enlace, label: "Ver publicación" } : undefined };
   } catch (e) {
-    refresh();
     return fallo(e);
   }
 }
@@ -509,6 +514,25 @@ export async function elegirCuenta(slug: string, proveedor: Proveedor, _: FormSt
   }
   refresh();
   return { ok: true, message: id ? "Cuenta asignada a la marca." : "La marca ya no usa ninguna cuenta." };
+}
+
+/** Desde Cuentas: esta marca usa esta cuenta (de su proveedor). La publicación automática queda apagada. */
+export async function usarCuentaEn(cuentaId: number, slug: string): Promise<FormState> {
+  const yo = persona(await sesion());
+  try {
+    const b = await marcaOError(slug);
+    const proveedor = await proveedorDe(cuentaId);
+    if (!proveedor) return { error: "Esa cuenta ya no existe." };
+    await asignarCuentaDe(yo, b, cuentaId, proveedor);
+    refresh();
+    return {
+      ok: true,
+      message: `${b.nombre} ya usa esta cuenta. La publicación automática empieza apagada: enciéndela para que lo agendado salga solo.`,
+      enlace: { href: `/marcas/${b.slug}/marca#${proveedor === "linkedin" ? "linkedin" : "meta"}`, label: "Encenderla en Marca y redes" },
+    };
+  } catch (e) {
+    return fallo(e);
+  }
 }
 
 export async function quitarCuentaDe(id: number): Promise<FormState> {

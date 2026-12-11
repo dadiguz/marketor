@@ -1,6 +1,7 @@
 "use client";
 
-import { borrarAppLinkedIn, conectarCuenta, elegirCuenta, guardarAppLinkedIn } from "@/app/actions";
+import { useState } from "react";
+import { borrarAppLinkedIn, conectarCuenta, elegirCuenta, guardarAppLinkedIn, usarCuentaEn } from "@/app/actions";
 import { ActionButton, CopyButton, FormMessage, StatefulForm } from "./client";
 import { Info } from "./info";
 
@@ -62,7 +63,9 @@ export function ElegirCuentaForm({
         <>
           <div className="min-w-0 flex-1 basis-64">
             <label className="label" htmlFor={id}>{proveedor === "linkedin" ? "Cuenta de LinkedIn que usa esta marca" : "Cuenta que usa esta marca"}</label>
-            <select id={id} name="cuenta" className="select" defaultValue={actual ?? ""}>
+            {/* key: al cambiar la cuenta asignada, el selector se vuelve a montar con ella. React reinicia el formulario
+                después de la acción (y el navegador restaura selects al recargar): sin esto volvía a "Ninguna". */}
+            <select key={actual ?? "ninguna"} id={id} name="cuenta" className="select" defaultValue={actual ?? ""} autoComplete="off">
               <option value="">Ninguna (publicar a mano)</option>
               {cuentas.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -150,5 +153,37 @@ export function ConectarLinkedIn({ listo, etiqueta = "Conectar LinkedIn" }: { li
       </label>
       {!listo && <span className="text-sm text-ink-2">Primero guarda el Client ID y el Client Secret.</span>}
     </form>
+  );
+}
+
+/**
+ * Para una cuenta que ninguna marca usa: "Usar en {marca}". Con una sola marca es un botón; con varias, un selector.
+ * Si la marca ya usa otra cuenta de ese proveedor, se dice cuál reemplaza.
+ */
+export function UsarEnMarca({ cuentaId, marcas }: { cuentaId: number; marcas: { slug: string; nombre: string; actual: string | null }[] }) {
+  const [slug, setSlug] = useState(marcas.find((m) => !m.actual)?.slug ?? marcas[0]?.slug ?? "");
+  if (!marcas.length) return null;
+  const elegida = marcas.find((m) => m.slug === slug) ?? marcas[0];
+  return (
+    <span className="mt-2 flex flex-wrap items-center gap-2" data-usar-en>
+      {marcas.length > 1 && (
+        <>
+          <label htmlFor={`usar-${cuentaId}`} className="sr-only">Marca que usará la cuenta</label>
+          <select id={`usar-${cuentaId}`} className="input w-auto py-1 pr-8 text-sm" value={elegida.slug} onChange={(e) => setSlug(e.target.value)}>
+            {marcas.map((m) => (
+              <option key={m.slug} value={m.slug}>{m.nombre}{m.actual ? ` (hoy usa ${m.actual})` : ""}</option>
+            ))}
+          </select>
+        </>
+      )}
+      <ActionButton
+        action={usarCuentaEn.bind(null, cuentaId, elegida.slug)}
+        className="btn btn-sm"
+        pendingLabel="Asignando…"
+        confirm={elegida.actual ? `${elegida.nombre} hoy usa “${elegida.actual}”. ¿Cambiarla por esta cuenta? Su publicación automática queda apagada.` : undefined}
+      >
+        Usar en {elegida.nombre}
+      </ActionButton>
+    </span>
   );
 }

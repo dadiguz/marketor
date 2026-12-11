@@ -11,7 +11,7 @@ import { esperarPosts, generarPosts } from "../generar";
 import { MAX_PROPUESTAS, proponerPosts } from "../proponer";
 import { lanzar, ocupado } from "../tareas";
 import { publicar } from "../agenda";
-import { autoEn, conexionesDe } from "../cuentas";
+import { autoEn, avisoDePost, avisoPublicacion, conexionesDe, estadoPublicacion, type AvisoPublicacion } from "../cuentas";
 import { carpetaPost } from "../paths";
 import { asignadoPara, esPersona, responsableApi } from "../responsables";
 import { auditar, conOcupado, ErrorServicio, exigirClaude, hace, marcaPorId, noOcupado, SIN_PUBLICAR, type Quien } from "./comun";
@@ -43,6 +43,11 @@ export async function postYMarca(id: number): Promise<{ p: Post; b: Brand }> {
 /** En esa red la marca publica sola lo aprobado (publicación automática encendida y cuenta conectada). */
 export async function publicaSola(brandId: number, red: Red): Promise<boolean> {
   return autoEn(await conexionesDe(brandId), red);
+}
+
+/** Por qué un post aprobado con fecha no saldrá solo (null si sale solo o no está agendado). */
+export async function avisoPublicacionDe(b: Brand, p: Post): Promise<AvisoPublicacion | null> {
+  return avisoDePost(p, await conexionesDe(b.id), b);
 }
 
 /**
@@ -131,8 +136,17 @@ export async function postApi(p: Post, completo = true) {
     actualizado_en: p.actualizado_en,
   };
   if (!completo) return base;
+  const marcaB = marca ? await marcaPorId(p.brand_id) : null;
+  const c = await conexionesDe(p.brand_id);
+  const motivo = estadoPublicacion(c, p.red);
+  const aviso = marcaB ? avisoPublicacion(motivo, marcaB, p.red) : null;
   return {
     ...base,
+    /**
+     * Si al llegar su fecha y hora saldría solo (con la cuenta y la publicación automática de la marca), y si no, por qué:
+     * sin_cuenta, sin_ig, auto_apagado, vencida o sin_soporte. Dice lo de la red aunque el post todavía no esté aprobado.
+     */
+    publicacion: { automatica: motivo === "ok", motivo: motivo === "ok" ? null : motivo, aviso: aviso?.texto ?? null },
     diseno: disenoDe(p.diseno_json),
     carrusel_pdf: fs.existsSync(path.join(carpetaPost(p.id), "carrusel.pdf")) ? archivo(p, "carrusel.pdf") : null,
     paquete: p.imagenes ? `/api/v1/posts/${p.id}/paquete` : null,
@@ -304,7 +318,8 @@ export async function cambiarEstadoPost(yo: Quien, b: Brand, id: number, a: "apr
   }
   await auditar(yo, `post_${a}`, String(id));
   const fresco = (await getPost(id))!;
-  return a === "aprobado" ? (fresco.fecha ? `Aprobado y agendado: ${fechaLarga(fresco.fecha)} a las ${fresco.hora}.` : "Aprobado. Ponle fecha para agendarlo.") : a === "publicado" ? "Marcado como publicado." : "Regresó a borrador.";
+  const aviso = a === "aprobado" ? await avisoPublicacionDe(b, fresco) : null;
+  return a === "aprobado" ? (fresco.fecha ? `Aprobado y agendado: ${fechaLarga(fresco.fecha)} a las ${fresco.hora}.${aviso ? ` ${aviso.texto}` : ""}` : "Aprobado. Ponle fecha para agendarlo.") : a === "publicado" ? "Marcado como publicado." : "Regresó a borrador.";
 }
 
 /** Publica ya en la red (solo con permiso de publicar). */

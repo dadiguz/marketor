@@ -5,11 +5,23 @@ import { fechaLarga } from "@/lib/fechas";
 import { revisionDe } from "@/lib/revision";
 import { Badge, RedChip } from "./ui";
 import { Avatar } from "./persona";
+import type { AvisoPublicacion } from "@/lib/cuentas";
 
 export const miniatura = (p: Pick<Post, "id" | "actualizado_en">, n = 1, w?: 160 | 240 | 480 | 720) => `/api/archivo/posts/${p.id}/${n}.jpg?v=${encodeURIComponent(p.actualizado_en)}${w ? `&w=${w}` : ""}`;
 
-/** Fila de un post: miniatura, red, estado, fecha y acciones. */
-export function PostCard({ slug, post, children }: { slug: string; post: Post; children?: ReactNode }) {
+/** "No se publicará solo: …" con el enlace a donde se arregla. */
+export function AvisoNoSale({ aviso, className = "", grande }: { aviso: AvisoPublicacion | null | undefined; className?: string; grande?: boolean }) {
+  if (!aviso) return null;
+  return (
+    <p className={`${grande ? "rounded-xl px-4 py-3" : "rounded-lg px-3 py-2"} bg-warn-soft text-sm text-warn ${className}`} data-aviso-publicacion>
+      {aviso.texto}
+      {aviso.enlace && <> <Link href={aviso.enlace.href} className="font-medium underline underline-offset-4">{aviso.enlace.label}</Link></>}
+    </p>
+  );
+}
+
+/** Fila de un post: miniatura, red, estado, fecha y acciones. Con `aviso`, por qué no saldrá solo. */
+export function PostCard({ slug, post, children, aviso }: { slug: string; post: Post; children?: ReactNode; aviso?: AvisoPublicacion | null }) {
   const e = estadoDe(post);
   const rev = revisionDe(post.revision_json);
   const graves = rev?.observaciones.filter((o) => o.gravedad === "grave").length ?? 0;
@@ -40,6 +52,7 @@ export function PostCard({ slug, post, children }: { slug: string; post: Post; c
         </div>
         <Link href={`/marcas/${slug}/posts/${post.id}`} className="font-medium hover:underline">{post.titulo || "Sin título"}</Link>
         {post.error ? <p className="mt-1 text-sm text-bad">{post.error}</p> : <p className="mt-1 line-clamp-2 text-sm text-ink-2">{post.copy}</p>}
+        <AvisoNoSale aviso={aviso} className="mt-2" />
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>

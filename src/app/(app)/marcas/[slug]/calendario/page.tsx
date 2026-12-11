@@ -15,6 +15,7 @@ import { Avatar } from "@/components/persona";
 import { PersonaFilter } from "@/components/persona-filter";
 import { deParam, equipo } from "@/lib/responsables";
 import { quienSiHay } from "@/lib/sesion";
+import { avisoDePost, conexionesDe } from "@/lib/cuentas";
 
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
@@ -41,6 +42,7 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
   const conDe = (q: string) => (de === null ? q : `${q}${q.includes("?") ? "&" : "?"}de=${de}`);
   const base = `/marcas/${b.slug}`;
   const abierta = await propuestaAbierta(b.id);
+  const conexiones = await conexionesDe(b.id);
   const otroMes = (n: number) => iso(new Date(d.getFullYear(), d.getMonth() + n, 1)).slice(0, 7);
 
   return (
@@ -90,12 +92,14 @@ async function Contenido({ params, searchParams }: PageProps<"/marcas/[slug]/cal
                     {delDia.map((p) => {
                       const e = estadoDe(p);
                       const c = RED_COLOR[p.red] ?? RED_COLOR.x;
+                      const aviso = avisoDePost(p, conexiones, b);
+                      const titulo = [p.responsable_nombre ? `Lo lleva ${p.responsable_nombre}` : "", aviso?.texto ?? ""].filter(Boolean).join(". ");
                       return (
-                        <Link key={p.id} data-post={p.id} href={`${base}/posts/${p.id}`} title={p.responsable_nombre ? `Lo lleva ${p.responsable_nombre}` : undefined} className="block rounded-md px-1.5 py-1 text-[11px] leading-snug hover:brightness-95" style={{ background: c.bg, color: c.fg }}>
+                        <Link key={p.id} data-post={p.id} href={`${base}/posts/${p.id}`} title={titulo || undefined} className="block rounded-md px-1.5 py-1 text-[11px] leading-snug hover:brightness-95" style={{ background: c.bg, color: c.fg }}>
                           <span className="font-medium">{REDES[p.red]} {p.hora ?? ""}</span>
                           <span className="block truncate">{p.titulo || "Sin título"}</span>
                           <span className="flex items-center gap-1">
-                            <span className="min-w-0 flex-1 truncate opacity-80">{e.label}</span>
+                            <span className="min-w-0 flex-1 truncate opacity-80">{e.label}{aviso ? <span className="font-medium"> · no sale solo</span> : null}</span>
                             {p.responsable_nombre && <Avatar nombre={p.responsable_nombre} foto={p.responsable_foto} size={14} />}
                           </span>
                         </Link>

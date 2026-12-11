@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
 import { io } from "next/cache";
-import { listarCuentas, PROVEEDORES, type Cuenta } from "@/lib/cuentas";
+import { listarCuentas, marcasYSusCuentas, PROVEEDORES, type Cuenta } from "@/lib/cuentas";
 import { AVISO_DIAS, diasRestantes, estadoCredenciales, redireccionDe, seRenueva } from "@/lib/linkedin";
 import { PageTitle, Section, Empty, Badge, Esqueleto } from "@/components/ui";
 import { ActionButton } from "@/components/client";
 import { Avatar, Persona } from "@/components/persona";
-import { AppLinkedInForm, ConectarCuentaForm, ConectarLinkedIn } from "@/components/cuentas";
+import { AppLinkedInForm, ConectarCuentaForm, ConectarLinkedIn, UsarEnMarca } from "@/components/cuentas";
 import { probarCuentaDe, quitarCuentaDe } from "@/app/actions";
 
 /** Lo que pasó al volver de LinkedIn (?linkedin=…). Textos fijos: la dirección no puede inyectar mensajes. */
@@ -68,7 +68,9 @@ function Vencimiento({ c }: { c: Cuenta }) {
   return <span className="text-xs text-ink-2">{texto}{renueva ? " · se renueva sola" : ""}</span>;
 }
 
-function Fila({ c }: { c: Cuenta }) {
+type MarcaCuentas = Awaited<ReturnType<typeof marcasYSusCuentas>>[number];
+
+function Fila({ c, marcas }: { c: Cuenta; marcas: MarcaCuentas[] }) {
   const tipo = c.proveedor === "linkedin" ? (c.tipo === "organizacion" ? "Página de empresa" : "Perfil") : null;
   return (
     <li className="flex flex-wrap items-center gap-4 px-4 py-3 text-sm">
@@ -82,7 +84,18 @@ function Fila({ c }: { c: Cuenta }) {
             {tipo && <Badge tone="accent">{tipo}</Badge>}
             {c.ultimo_error && <Badge tone="bad">No responde</Badge>}
           </div>
-          <p className="mt-1 text-xs text-ink-2">{c.marcas ? `La usa: ${c.marcas}` : "Ninguna marca la usa todavía"}</p>
+          {c.marcas ? (
+            <p className="mt-1 text-xs text-ink-2">La usa: {c.marcas}</p>
+          ) : (
+            <>
+              <p className="mt-1 text-xs text-warn">Ninguna marca la usa: no publica nada hasta que la asignes a una marca y enciendas su publicación automática.</p>
+              {marcas.length > 0 ? (
+                <UsarEnMarca cuentaId={c.id} marcas={marcas.map((m) => ({ slug: m.slug, nombre: m.nombre, actual: c.proveedor === "linkedin" ? m.linkedin : m.meta }))} />
+              ) : (
+                <p className="mt-1 text-xs text-ink-2">Todavía no hay marcas.</p>
+              )}
+            </>
+          )}
           {c.ultimo_error && <p className="mt-1 text-xs text-bad">{c.ultimo_error}</p>}
         </div>
       </div>
@@ -100,7 +113,7 @@ const TONO = { ok: "bg-ok-soft text-ok", bad: "bg-bad-soft text-bad", warn: "bg-
 
 async function Contenido({ searchParams }: PageProps<"/cuentas">) {
   await io();
-  const [cuentas, li, h, sp] = await Promise.all([listarCuentas(), estadoCredenciales(), headers(), searchParams]);
+  const [cuentas, li, h, sp, marcas] = await Promise.all([listarCuentas(), estadoCredenciales(), headers(), searchParams, marcasYSusCuentas()]);
   const redireccion = redireccionDe(h);
   const aviso = avisoLinkedIn(sp);
   const listo = !!li.clientId && li.secreto;
@@ -120,7 +133,7 @@ async function Contenido({ searchParams }: PageProps<"/cuentas">) {
           <Empty>Todavía no hay cuentas conectadas.</Empty>
         ) : (
           <ul className="card divide-y divide-line">
-            {cuentas.map((c) => <Fila key={c.id} c={c} />)}
+            {cuentas.map((c) => <Fila key={c.id} c={c} marcas={marcas} />)}
           </ul>
         )}
       </Section>
